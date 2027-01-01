@@ -21,7 +21,10 @@ const propName = (p) => p?.key?.name ?? p?.key?.value;
 const isToolObject = (n) => n?.type === 'ObjectExpression'
   && n.properties.some((p) => p.type === 'Property' && propName(p) === 'inputSchema');
 
-/** Walks both trees side by side; lists every difference that is not one of the two allowed cuts. */
+const isToolName = (p) => p?.type === 'Property' && propName(p) === 'name'
+  && ['Literal', 'TemplateLiteral'].includes(p.value.type);
+
+/** Walks both trees side by side; lists every difference that is not one of the three allowed cuts. */
 function differences(before, after, path, inToolObject = false) {
   // .describe(x) cut from a chain: the object of the call must be what is left
   if (isDescribeCall(before) && !isDescribeCall(after)) return differences(before.callee.object, after, path);
@@ -30,6 +33,7 @@ function differences(before, after, path, inToolObject = false) {
     return differences(before.key, after.key, `${path}.key`);
   }
   if (Array.isArray(before)) {
+    if (inToolObject) before = before.filter((p) => !isToolName(p));
     if (!Array.isArray(after) || before.length !== after.length) return [path];
     return before.flatMap((item, i) => differences(item, after[i], `${path}[${i}]`, inToolObject));
   }
@@ -59,6 +63,12 @@ describe('plugin size: stripToolTexts', () => {
     expect(strip('const a = 1;')).toBeNull();
   });
 
+  it('plugin size: cuts the name of a tool, and only of a tool', () => {
+    expect(strip("const t = { id: 'x', name: 'XTool', inputSchema: s };").code).toBe("const t = { id: 'x',  inputSchema: s };");
+    expect(strip("const t = { inputSchema: s, name: `YTool` };").code).toBe('const t = { inputSchema: s,  };');
+    expect(strip("f({ id, name, inputSchema: s }); const a = { name: 'kept' };")).toBeNull();
+  });
+
   it('plugin size: a stripped chain accepts and refuses the same inputs', () => {
     const source = `return z.object({
       a: z.string().min(2).describe('a').default('dd').refine((v) => v !== 'no', 'no'),
@@ -80,7 +90,7 @@ describe('plugin size: stripToolTexts', () => {
     for (const input of inputs) expect(outcome(cut, input)).toEqual(outcome(full, input));
   });
 
-  it('plugin size: in every tool and type file only the two kinds of text are cut', () => {
+  it('plugin size: in every tool and type file only names and descriptions are cut', () => {
     let changed = 0;
     for (const file of files) {
       expect(STRIPPED.test(file)).toBe(true);
