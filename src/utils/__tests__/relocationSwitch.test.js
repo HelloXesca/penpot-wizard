@@ -11,6 +11,8 @@ const { relocationBuilt, setRelocationBuilt } = await import('../relocationSwitc
 const { probe } = await import('./relocationProbe')
 const { SWITCHES } = await import('../switches')
 const { BUILD_SCREENS_AGENT_IDS } = await import('../screenBuild')
+const { CODE_MODE_AGENTS } = await import('@/codeMode/agentMode')
+const { UI_HELPER_AGENT_IDS } = await import('@/codeMode/uiHelpers')
 const { loadBuiltinSkill } = await import('@/skills/builtinSkills')
 const { getToolById } = await import('@/stores/toolsStore')
 
@@ -52,14 +54,16 @@ describe('SRS-25 AC-11 the build switch of relocation', () => {
 
 describe('SRS-25 AC-11 what a user and an agent meet', () => {
   let off
-  let screens
+  // the file is also that of the version without build-screens, scripts for the two agents and the
+  // drawing helpers, which part 6.16 switches on
+  const others = [BUILD_SCREENS_AGENT_IDS, CODE_MODE_AGENTS, UI_HELPER_AGENT_IDS]
+  let listed
   beforeAll(async () => {
     setRelocationBuilt(false)
-    // the file is also that of the version without build-screens, which part 6.16 switches on
-    screens = BUILD_SCREENS_AGENT_IDS.splice(0)
+    listed = others.map((list) => list.splice(0))
     off = await probe()
   })
-  afterAll(() => { BUILD_SCREENS_AGENT_IDS.push(...screens) })
+  afterAll(() => { others.forEach((list, i) => list.push(...listed[i])) })
 
   // The file holds what relocationProbe.js gives on origin/develop before SRS-25 parts 3 and 4: it was made there, not
   // on this code. A change of a prompt, a tool or a skill made on purpose updates it (vitest -u) while the switch exists.
