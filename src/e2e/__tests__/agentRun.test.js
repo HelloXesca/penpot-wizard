@@ -3,6 +3,7 @@ import { createAgentRunner, drawFixtureOnEmptySpeedPage, flattenCalls, turnData,
 import { addSkillChecks } from '../skillsChecks.js'
 import { SPEED_PROMPTS } from '../speedPrompts.js'
 import { projectSearchOn } from '@/projectSearch/switch.js'
+import { CODE_MODE_AGENTS } from '@/codeMode/agentMode.js'
 
 function setup({ turnsMessages, failSend } = {}) {
   let agents = [{ id: 'designer', instance: 'orig', executionMode: 'tools', maxSteps: 5 }]
@@ -450,5 +451,44 @@ describe('SRS-26 AC-14: agent-run with project search off', () => {
     expect(r.ok).toBe(false)
     expect(projectSearchOn()).toBe(true)
     expect(t.agents[0].instance).toBe('orig')
+  })
+})
+
+describe('SRS-34 phase 2: agent-run fills the lists for one run only', () => {
+  const two = () => [
+    { id: 'designer', instance: 'orig', maxSteps: 5 },
+    { id: 'modifier', instance: 'orig-m' },
+  ]
+
+  it('SRS-34 AC-10: the listed agent is rebuilt for the run, and everything is put back', async () => {
+    const t = setup({ turnsMessages: [[asst('a')]] })
+    t.deps.setAgents(two())
+    const seen = []
+    t.deps.buildAgentRuntime = vi.fn((a) => { seen.push([a.id, [...CODE_MODE_AGENTS]]); return { tools: {}, instructions: 'i', maxSteps: 40 } })
+    t.deps.createAgentInstance = vi.fn((o) => `new-${o.agentId}-${o.maxSteps}`)
+    let during
+    const send = t.deps.sendUserMessage
+    t.deps.sendUserMessage = vi.fn(async (p) => { during = t.agents.map((a) => a.instance); return send(p) })
+    await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'designer', phase2: { codeMode: ['modifier', 'no-such-agent'] } })
+    expect(seen).toEqual([['modifier', ['modifier']]])
+    expect(during).toEqual(['orig', 'new-modifier-40'])
+    expect(CODE_MODE_AGENTS).toEqual([])
+    expect(t.agents.map((a) => a.instance)).toEqual(['orig', 'orig-m'])
+  })
+
+  it('SRS-34 AC-10: the lists are empty again after a run that throws', async () => {
+    const t = setup({ failSend: true })
+    t.deps.setAgents(two())
+    const r = await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'modifier', phase2: { codeMode: ['modifier'] } })
+    expect(r.ok).toBe(false)
+    expect(CODE_MODE_AGENTS).toEqual([])
+    expect(t.agents[1].instance).toBe('orig-m')
+  })
+
+  it('SRS-34 AC-10: the record says which arm the run was', async () => {
+    const t = setup({ turnsMessages: [[asst('a')], [asst('a')]] })
+    const run = createAgentRunner(t.deps)
+    expect((await run({ prompt: 'p', agentId: 'designer', phase2: {} })).speed.phase2).toEqual({ codeMode: [] })
+    expect((await run({ prompt: 'p', agentId: 'designer' })).speed).not.toHaveProperty('phase2')
   })
 })
