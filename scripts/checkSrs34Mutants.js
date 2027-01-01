@@ -44,11 +44,16 @@ const FAST_EDIT_MUTANTS = [
   { guard: 'G_PROTECT', inv: 'inv_protected', file: PLAN, from: 'writes.some((w) => protectedWhy(w, idx, locked))) continue;', to: 'false) continue;' },
   { guard: 'G_FRESH', inv: 'inv_fresh', file: WRITE, from: 'if (changed.length || locked.length)', to: 'if (locked.length)' },
   { guard: 'G_REAL', inv: 'inv_real', file: RUN, from: 'keep = !after.truncated && judged.helped;', to: 'keep = true;' },
-  { guard: 'G_SAFE', inv: 'inv_safe', file: PLAN, from: "else if (damageOf(tree, next, { guard, targets }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes)))", to: 'else if (false)' },
-  { guard: 'G_SAFE', inv: 'inv_safe', file: RUN, from: 'const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets) }), { meant }).length > 0;', to: 'const harm = false;' },
+  { guard: 'G_SAFE', inv: 'inv_safe', file: PLAN, from: "else if (damageOf(tree, next, { guard, targets, writes: c.writes, pageBackground: lintOptions?.pageBackground }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes)))", to: 'else if (false)' },
+  { guard: 'G_SAFE', inv: 'inv_safe', file: RUN, from: 'const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets), asked, pageBackground: opts.lintOptions.pageBackground, meant }), { meant }).length > 0;', to: 'const harm = false;' },
   { guard: 'G_MINE', inv: 'inv_mine', file: WRITE, from: ' || changedOf(run.after).length', to: '' },
   { guard: 'G_UNDO', inv: 'inv_undo', file: WRITE, from: '  await waitForLayout(1000);\n  kept =', to: '  deps.end({ runId });\n  await waitForLayout(1000);\n  kept =' },
   { guard: 'G_STOP', inv: 'inv_stop', file: RUN, from: "if (stopped()) return result('stopped');\n\n    const message", to: 'const message' },
+]
+
+// the score of a goal edit on the real page, which the walks of the model test do not reach
+const GOAL_SCORE_MUTANTS = [
+  { guard: 'G_REAL', inv: 'inv_real', file: RUN, from: 'score[0] <= picked.base[0] && score[1] <= picked.base[1] && ', to: '' },
 ]
 
 const DECISION_MUTANTS = [
@@ -95,6 +100,7 @@ const SUITES = [
   { test: 'src/utils/__tests__/streamUpdates.model.test.js', mutants: STREAM_MUTANTS },
   { test: 'src/assets/tools/__tests__/buildScreens.model.test.js', mutants: BUILD_MUTANTS },
   { test: 'src/utils/__tests__/fixRun.model.test.js', mutants: FAST_EDIT_MUTANTS },
+  { test: 'src/utils/__tests__/fixRun.test.js', mutants: GOAL_SCORE_MUTANTS },
   { test: 'src/utils/__tests__/fastEdit.model.test.js', mutants: DECISION_MUTANTS },
 ]
 

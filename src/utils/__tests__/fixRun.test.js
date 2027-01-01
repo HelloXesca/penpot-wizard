@@ -251,6 +251,17 @@ describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
     expect(w.tree).toEqual(goalScreen())
   })
 
+  // a new shape on the real page harms nothing that was there: only the score tells
+  it.each([
+    ['warning', text('new', 100, 450, 60, 20, { fills: [solid('#dddddd')] })],
+    ['layout error', text('new', 40, 4, 200, 34, { fontSize: 32, fills: [solid('#000000')] })],
+  ])('SRS-34 FR-10.5: a goal edit is put back when the real page gets a new %s', async (name, added) => {
+    const w = world(goalScreen(), { brk: (tree) => { findNode(tree, 'S').children.push(added) } })
+    const result = await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })
+    expect(result).toMatchObject({ status: 'unchanged', why: 'not-better' })
+    expect(w.tree).toEqual(goalScreen())
+  })
+
   it('SRS-34 FR-10.5: an edit that did not go the asked way is put back; nothing fitting writes nothing', async () => {
     const w = world(goalScreen(), { brk: (tree) => { findNode(tree, 'sub1').fontSize = 16 } })
     expect(await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })).toMatchObject({ status: 'unchanged', why: 'not-better' })

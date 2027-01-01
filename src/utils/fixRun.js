@@ -250,7 +250,7 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
 // FR-9.6: the real page is better, and nothing on it is harmed
 const judgeOf = (before, targets, opts, helped, meant, asked) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets), asked, pageBackground: opts.lintOptions.pageBackground }), { meant }).length > 0;
+  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets), asked, pageBackground: opts.lintOptions.pageBackground, meant }), { meant }).length > 0;
   return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 

@@ -4,7 +4,7 @@
 import { textContrasts } from '../plugin/beautyLint';
 import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
-import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
+import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, regionTree, surfacesOf } from './fixCopy';
 
 /** How much a relation may change. */
 const SLACK = 2;
@@ -293,25 +293,25 @@ const recoloured = (was, now) => !!now && was.fills?.[0]?.color !== now.fills?.[
 
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
- * themselves. `asked` and `pageBackground`: as for contrastHarm. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
+ * themselves. `asked` and `pageBackground`: as for contrastHarm, which is only asked when `harmful(damage, { meant })` is empty. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
  * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it); `contrast`.
  */
-export function damageOf(base, after, { guard = guardOf(base), targets, asked, pageBackground } = {}) {
+export function damageOf(base, after, { guard = guardOf(base), targets, asked, pageBackground, meant, writes } = {}) {
   const to = indexTree(after);
   const out = [];
   const found = (kind, id, side, space) => out.push({ kind, id, side, ...(space === undefined ? {} : { space }) });
   const box = (idx, id) => contentBox(idx.get(id).node);
   const changed = new Set();
-  for (const { node } of guard.regions.flat()) {
+  // the top boards that hold a write: only their texts can be read on something else. `writes`: the ones not checked
+  // before, when base and after differ by more than those
+  const fresh = writes && new Set(writes.map((w) => w.id));
+  const touched = new Set();
+  for (const { node, above } of guard.regions.flat()) {
     const now = to.get(node.id)?.node;
-    if (now && (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize)) changed.add(node.id);
+    if (!now) continue;
+    if (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize) changed.add(node.id);
+    if (fresh ? fresh.has(node.id) : changed.has(node.id) || recoloured(node, now)) touched.add(above[0] ?? node.id);
   }
-  // a move or a new fill changes what a text is read on; the texts of `base` are read once for a guard
-  if (changed.size || guard.regions.flat().some(({ node }) => recoloured(node, to.get(node.id)?.node))) {
-    guard.ratios ??= textContrasts(base, pageBackground, { every: true });
-    out.push(...contrastHarm(base, after, { asked, pageBackground, was: guard.ratios }));
-  }
-  if (!changed.size) return out;
   for (const id of changed) if (guard.covered.has(id)) found('behind', id, 'covered');
   for (const [id, on] of guard.surfaces) if (changed.has(id) || changed.has(on)) onSurface(guard, id, on, to, targets, found);
   for (const { a, b, shared, gap, wide, set } of guard.pairs) {
@@ -354,6 +354,14 @@ export function damageOf(base, after, { guard = guardOf(base), targets, asked, p
       }
       if (cutMore(s.node, to.get(s.node.id).node)) found('cut', s.node.id, 'box');
     }
+  }
+  // the dearest check, so last and only for a change that is harmless otherwise
+  if (harmful(out, { meant }).length) return out;
+  guard.ratios ??= new Map();
+  for (const id of touched) {
+    // the ratios of `base` are read once for a guard
+    if (!guard.ratios.has(id)) guard.ratios.set(id, textContrasts(regionTree(base, id), pageBackground, { every: true }));
+    out.push(...contrastHarm(base, regionTree(after, id), { asked, pageBackground, was: guard.ratios.get(id) }));
   }
   return out;
 }
