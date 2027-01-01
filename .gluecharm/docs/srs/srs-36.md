@@ -258,8 +258,8 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 - A layer that a run has not begun and that has left its screen counts as a change of that screen.
 - Continue that could not be checked because another page was opened is not marked; the next look judges it anew.
 - After Go back, in a screen with a layout the original's distance is not compared: its order or cell is its place.
-- `plugin.js` with the switch on grew: 403,652 of 409,600 bytes, against 401,719 on develop at 275ef0e with its switch turned on. With the switch off, as built now, 382,129. The plan expected it to shrink.
-- The e2e test build of the plugin is 451,350 bytes and over its limit of 440 KB (450,560), by 790; develop's is 449,417. One test fails on it (`seedNotInBundle.test.js`, SRS-23 AC-3).
+- `plugin.js`, after the merge of `feat/joint-2` (ea54f9b: smaller zod, the SRS-23 probe gone): 379,768 bytes with the switch off, as built now, and 401,288 of 409,600 with it on. The e2e test build is 430,285 of 450,560 either way. The plan expected this part to shrink the file; it grew.
+- The two unminified bundles keep their limits of 760 and 680 KB: with the switch on they are over 720 and 640 KB (758,350 characters in `pluginBundle.test.js`). With it off they fit the old limits.
 
 **Limits that stay**
 
@@ -273,9 +273,9 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 6. After Ignore nothing remembers a missing copy.
 7. A lock left open by the 6.14 version (version 3) is not read by 6.15: it is cleared without a question. `develop` never had moving switched on, and it must stay off there until this part is merged.
 
-**After the repairs of the review (commit 40dd275):** move tests 586 passed, 1 failed (the e2e size above), 1 skipped; ESLint clean.
+**After the merge of `feat/joint-2` (33f80a7):** move tests 586 passed, 1 failed, 1 skipped; ESLint clean on the changed files; `test:formal:srs36` no violation (seed `0xd6b23a0fed4c82e2`), mutants 12 of 12 and witnesses 11 of 11. The failure is the SRS-25 AC-11 snapshot (`relocationOff.develop.json`), which fails the same on `feat/joint-2` alone.
 
-**Open:** B1; the e2e size; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
+**Open:** B1; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
 
 
 **In develop (1 January 2027).** Moving components is off in develop: waits for the product owner's decision, because of two new faults (SRS-37 §3, numbers 36 and 37): after an interruption, Continue deletes a copy whose text or colour the user edited, without saying so (FR-4.7; not repaired), and undo pressed three times or more after Continue can leave a component missing without a question (FR-1.5; repaired on the branch of part 6.15). Faults D-G and D-H below are not repaired: after an interrupted move and a change by hand on a screen without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized; Ignore ends it). Part 6.15 narrows it.
