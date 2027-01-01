@@ -1,6 +1,7 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
+import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
 
@@ -226,9 +227,12 @@ function linesUp(guard, id, axis, to, gain = false) {
   return gained && (gain || !lost);
 }
 
-/** Letters that stick out of a box that does not grow with them. */
-const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.textBounds &&
-  (n.textBounds.width > n.width + EPS || n.textBounds.height > n.height + EPS);
+/** Lines that stick out of a box that does not grow with them: the lines of Q-6 (SRS-17 FR-7.1), not the letters' bounds. */
+const cutOff = (n) => {
+  if (n.type !== 'text' || n.growType === 'auto-width' || !n.textBounds) return false;
+  const lines = linesBox(n.textBounds, n.mixedLines ? null : n.fontSize, n.lineHeight);
+  return lines.width > n.width + EPS || lines.height > n.height + EPS;
+};
 
 /** The kinds `damageOf` returns. */
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];

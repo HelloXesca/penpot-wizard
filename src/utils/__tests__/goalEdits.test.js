@@ -352,3 +352,25 @@ describe('SRS-34 FR-10.3 one list of harm for the plan and the check (AC-21, AC-
     expect(named).toEqual([])
   })
 })
+
+describe('SRS-34 FR-9.4 a text is cut when its lines do not fit its box (SRS-17 FR-7.1)', () => {
+  // bounds as Penpot gives them: as tall as the letters, 1.3 x the size, not as a line
+  const words = (id, y, fontSize, height, more = {}) => text(id, 20, y, 200, height, {
+    fontSize, lineHeight: 1.2, growType: 'fixed', fills: [solid('#111111')],
+    textBounds: { x: 20, y, width: 80, height: Math.round(13 * fontSize) / 10 }, ...more,
+  })
+  const screen = (fontSize, height, other, more) => page([board('S', 0, 0, 400, 800, [words('t', 20, fontSize, height, more), words('o', 400, other, 40)])])
+  const bigger = (tree) => pick(tree, { shapeIds: ['t'], goal: 'bigger', amount: 'clearly' })
+
+  it('SRS-34 AC-21: 9 px in a box of 11 is not made 12 px: its line would hang out by 3.4 px', () => {
+    expect(bigger(screen(9, 11, 12)).status).toBe('nothing')
+  })
+
+  it('SRS-34 AC-23: 14 px in a box of 24 is made 20 px: its line of 24 fits, though the letters\' bounds are 26', () => {
+    const got = bigger(screen(14, 24, 20))
+    expect(got.status, got.why).toBe('ok')
+    expect(got.writes).toMatchObject([{ id: 't', fs: 20 }])
+    // sizes mixed in the text: the size of the first letter says nothing of the lines, so the bounds count
+    expect(bigger(screen(14, 24, 20, { mixedLines: true })).status).toBe('nothing')
+  })
+})
