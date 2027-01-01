@@ -417,7 +417,7 @@ Model: [`specs/quint/srs10_design_system.qnt`](../../../specs/quint/srs10_design
 - FR-4.1 to FR-4.5, FR-4.8 (what composites build, ΔE merging, reuse): unit tests (AC-4, AC-6) and V-1, V-2. Colour merging could be proved in Lean 4 later if it grows.
 - FR-5.1 to FR-5.3, FR-5.5 to FR-5.7: unit tests (AC-7). Penpot's own panel behaviour for themes is an assumption of the model, checked by V-6.
 - FR-6, FR-7: property plumbing, unit tests (AC-8, AC-9). SVG filtering (FR-6.6) is unit-tested with a corpus.
-- FR-1.6 and FR-6.3, the font of a text (part 6.33): a family is found by its whole name in any case, and written under that name; a missing variant names that font and its own variants. A lookup by name, no state to model: unit tests `src/plugin/drawHandlers/__tests__/fontNames.test.js`.
+- FR-1.6 and FR-6.3, the font of a text (part 6.33): a family is found by its whole name, the exact one first and then in any case, and written under that name, also by `modify-text-range`; a missing variant names that font and its own variants; a `fontId` decides which font's variants count. A lookup by name, no state to model: unit tests `src/plugin/drawHandlers/__tests__/fontNames.test.js`.
 - FR-8, NFR-5, NFR-6: file cards, downloads and wording: component tests (AC-10) and V-8.
 - FR-9.1, FR-9.2, FR-9.5, FR-9.6: unit tests (AC-11). Checkpoint pruning is not modelled.
 - FR-10.1 to FR-10.4, FR-10.6, FR-10.7, and which page a thread is on (FR-10.2): unit tests (AC-12). The model has no page for threads. Whether the model ignores instructions in comments cannot be formalised.

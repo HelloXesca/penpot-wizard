@@ -105,7 +105,9 @@ export function pickFontVariant(shape, params) {
   if (!fonts) return null;
   const family = params.fontFamily ?? shape.fontFamily;
   // SRS-10 FR-6.3: the whole name, as findByName also takes a part ("Inter" finds "Inter Tight")
-  const font = findFont(params.fontFamily)
+  // fontId first: it names one font, also of two with one name
+  const font = (params.fontId ? fonts.findById?.(params.fontId) : null)
+    ?? findFont(params.fontFamily)
     ?? (typeof shape.fontId === 'string' && shape.fontId !== 'mixed' ? fonts.findById?.(shape.fontId) : null)
     ?? (typeof family === 'string' && family !== 'mixed' ? findFont(family) : null);
   if (!font) return null;

@@ -1,6 +1,7 @@
 import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
+import { findFont } from '../api10/library';
 
 const NOT_AUTO_WIDTH = 'The box keeps the width given and grows in height, so its growType is auto-height, not auto-width.';
 const HEIGHT_NOT_USED = 'The height was not used: this text box grows with its words. To set a height, give growType "fixed".';
@@ -130,7 +131,10 @@ export function handleModifyTextRange(payload) {
       throw new Error('Failed to get text range');
     }
 
-    const rangeProps = props || {};
+    const rangeProps = { ...props };
+    // SRS-10 FR-6.3: a font by its own name, which the read-back below then expects
+    const font = findFont(rangeProps.fontFamily);
+    if (font) rangeProps.fontFamily = font.name;
     const appliedKeys = [];
     Object.keys(rangeProps).forEach((key) => {
       const value = rangeProps[key];

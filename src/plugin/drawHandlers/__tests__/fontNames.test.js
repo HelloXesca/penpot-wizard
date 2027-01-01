@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../../api10/testing/fakePenpot10'
 import { setParamsToShape } from '../helpers'
+import { handleModifyTextRange } from '../shapeHandlers'
+import { findFont } from '../../api10/library'
 
 let fake
 beforeEach(() => {
@@ -37,5 +39,37 @@ describe('font names', () => {
 
   it('an unknown font is written as typed, as before', () => {
     expect(write({ fontFamily: 'Nope Sans' }).fontFamily).toBe('Nope Sans')
+  })
+})
+
+describe('two fonts of one name', () => {
+  const inter = { name: 'Inter', fontId: 'gfont-inter' }
+  const upper = { name: 'INTER', fontId: 'custom-1' }
+  it.each([[[inter, upper]], [[upper, inter]]])('the exact name first, then any case (%#)', (list) => {
+    const has = (n) => list.filter((f) => f.name.toLowerCase().includes(n.toLowerCase()))
+    globalThis.penpot = { fonts: { all: list, findAllByName: has, findByName: (n) => has(n)[0] ?? null } }
+    expect(findFont('Inter')).toBe(inter)
+    expect(findFont('INTER')).toBe(upper)
+    expect(findFont('inter')).toBe(list[0])
+  })
+})
+
+describe('modify-text-range, and a font given by id', () => {
+  it('writes the font\'s own name and reads that back', () => {
+    const shape = { id: 't', type: 'text', characters: 'Hello', fontFamily: 'Roboto' }
+    shape.getRange = () => new Proxy({}, { set: (_, k, v) => { shape[k] = v; return true } })
+    globalThis.penpot = { fonts: fake.penpot.fonts, currentPage: { getShapeById: () => shape } }
+    const r = handleModifyTextRange({ shapeId: 't', start: 0, end: 2, props: { fontFamily: 'inter' } })
+    expect(r.success, r.message).toBe(true)
+    expect(shape.fontFamily).toBe('Inter')
+  })
+
+  it('a weight is checked against the font of fontId, not the old font of the text', () => {
+    const text = fake.penpot.createText('Hi')
+    setParamsToShape(text, { fontFamily: 'Roboto' })
+    text.fontId = 'gfont-roboto'
+    setParamsToShape(text, { fontId: 'gfont-inter', fontWeight: '500' })
+    expect([text.fontId, text.fontVariantId]).toEqual(['gfont-inter', '500'])
+    expect(() => setParamsToShape(text, { fontId: 'gfont-roboto', fontWeight: '500' })).toThrow(/^Font "Roboto" has no 500/)
   })
 })
