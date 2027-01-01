@@ -90,7 +90,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   try {
     if (grouping) {
       blockId = history.undoBlockBegin();
-      release = keepUndoOpen(history);
+      release = keepUndoOpen(history, blockId);
     }
     result = await handler(input, ctx);
   } catch (err) {

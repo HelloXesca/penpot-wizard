@@ -597,7 +597,7 @@ export function createScriptRunner(deps = {}) {
         if (history && typeof history.undoBlockBegin === 'function') {
           blockId = history.undoBlockBegin();
           undoBegun = true;
-          release = keepUndoOpen(history, limits.timeoutMs + KEEP_EXTRA_MS);
+          release = keepUndoOpen(history, blockId, limits.timeoutMs + KEEP_EXTRA_MS);
           enterOuterUndo(); // SRS-10 FR-1.3: api.* calls inside the run do not open their own block
         }
       } catch (err) {

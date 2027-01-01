@@ -77,7 +77,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) === session) closeSession(runId);
   }, ms);
-  session.release = keepUndoOpen(deps.getPenpot().history, ms);
+  session.release = keepUndoOpen(deps.getPenpot().history, blockId, ms);
   sessions.set(runId, session);
   enterOuterUndo(); // SRS-10 FR-1.3: tools called by the run do not open their own block
   return { undoGrouped: true };

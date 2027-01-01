@@ -25,7 +25,7 @@ export function inSlices(page) {
     if (block !== undefined) return;
     const history = pp().history;
     block = history?.undoBlockBegin?.();
-    if (block !== undefined) release = keepUndoOpen(history);
+    if (block !== undefined) release = keepUndoOpen(history, block);
   };
   return {
     hold,

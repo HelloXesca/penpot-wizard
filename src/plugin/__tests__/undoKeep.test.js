@@ -11,7 +11,7 @@ import { resetOuterUndo } from '../api10/undoDepth'
 
 let history
 const releases = []
-const keep = (...args) => { const r = keepUndoOpen(...args); releases.push(r); return r }
+const keep = (on, block, maxMs) => { const r = keepUndoOpen(on, block, maxMs); releases.push(r); return r }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -46,7 +46,7 @@ describe('SRS-3 FR-5.5: one block', () => {
 
   it.each([30, 55])('stays one step over %i s, and stops beating when released', async (seconds) => {
     const block = history.undoBlockBegin()
-    const release = keep(history)
+    const release = keep(history, block)
     await writeFor(seconds)
     release()
     release()
@@ -63,7 +63,7 @@ describe('SRS-3 FR-5.5: one block', () => {
     history.record('undone')
     history.undo()
     const block = history.undoBlockBegin()
-    keep(history)
+    keep(history, block)
     await pass(30)
     expect(history.redo).toEqual([['undone']])
     history.undoBlockFinish(block) // closed by somebody else, the beat goes on
@@ -75,7 +75,7 @@ describe('SRS-3 FR-5.5: one block', () => {
 
   it('what the user does while it is open joins the step', async () => {
     const block = history.undoBlockBegin()
-    const release = keep(history)
+    const release = keep(history, block)
     history.record('ours')
     await pass(40)
     history.record('by hand')
@@ -84,19 +84,23 @@ describe('SRS-3 FR-5.5: one block', () => {
     expect(history.undo()).toEqual(['ours', 'by hand'])
   })
 
-  it('is left to Penpot after its longest time', async () => {
-    history.undoBlockBegin()
-    keep(history)
+  it('finishes the block itself after its longest time, and a second finish does no harm', async () => {
+    const block = history.undoBlockBegin()
+    const release = keep(history, block)
+    history.record('ours')
     await pass(HOLD_MAX_MS / 1000 - 1)
     expect(history.open).toBe(1)
-    await pass(25)
+    await pass(1)
     expect(history.open).toBe(0)
+    history.record('by hand')
+    release()
+    history.undoBlockFinish(block)
+    expect(history.steps).toEqual([['ours'], ['by hand']])
   })
 
   it('stops when the history throws', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    history.undoBlockBegin()
-    keep(history)
+    keep(history, history.undoBlockBegin())
     const begin = vi.spyOn(history, 'undoBlockBegin').mockImplementation(() => { throw new Error('plugin closed') })
     await pass(BEAT_MS / 1000 * 4)
     expect(begin).toHaveBeenCalledTimes(1)
@@ -106,8 +110,7 @@ describe('SRS-3 FR-5.5: one block', () => {
   it('with the timers cleared, as when the plugin is closed, Penpot closes the block 20 s later', async () => {
     const ours = new Set()
     configureUndoKeep({ refs: { setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); ours.add(t); return t }, clearTimeout } })
-    history.undoBlockBegin()
-    keep(history)
+    keep(history, history.undoBlockBegin())
     await pass(30)
     ours.forEach(clearTimeout)
     await pass(21)
@@ -116,9 +119,9 @@ describe('SRS-3 FR-5.5: one block', () => {
 
   it('two blocks share one beat, and the first release leaves it running', async () => {
     const outer = history.undoBlockBegin()
-    const first = keep(history)
+    const first = keep(history, outer)
     const inner = history.undoBlockBegin()
-    keep(history)
+    keep(history, inner)
     first()
     history.undoBlockFinish(outer) // a script that reached its time limit while the tool still writes
     await writeFor(30)
@@ -141,6 +144,27 @@ describe('SRS-3 FR-5.5: where we open a block', () => {
     await pass(40)
     expect((await done).success).toBe(true)
     expect(sizes()).toEqual([30])
+  })
+
+  it('one call that never settles does not join the later runs into one step for ever', async () => {
+    usePenpot()
+    const call = (handler) => runGated('X', {}, handler, { undo: true })
+    call(() => { history.record('hung'); return new Promise(() => {}) })
+    for (let i = 0; i < 6; i += 1) {
+      const done = call(async () => {
+        history.record(`run${i}`)
+        await pass(0)
+        await new Promise((resolve) => { setTimeout(resolve, 40000) })
+        return { success: true }
+      })
+      await pass(40)
+      await done
+      history.record(`hand${i}`)
+      await pass(1)
+    }
+    expect(history.open).toBe(0)
+    expect(history.steps.slice(-6)).toEqual([['run3'], ['hand3'], ['run4'], ['hand4'], ['run5'], ['hand5']])
+    expect(history.steps[0]).toEqual(['hung', 'run0', 'hand0', 'run1', 'hand1', 'run2'])
   })
 
   it('a tool call that throws releases the beat', async () => {

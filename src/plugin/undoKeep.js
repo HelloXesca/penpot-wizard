@@ -8,11 +8,11 @@
 // Bundled into plugin.js (SES): no SES-rejected token classes in this file.
 
 export const BEAT_MS = 5000;
-/** After this a block is left to Penpot: one that is never finished must not take in the user's work for ever. */
+/** After this we finish the block ourselves: a call that never settles must not take in the user's work for ever. */
 export const HOLD_MAX_MS = 120000;
 
 let refs = {};
-const holds = new Map(); // id -> the time after which it is not kept
+const holds = new Map(); // id -> { history, block, until }
 let timer = null;
 
 /** plugin.js, after hardening: the private timer references (the globals are deleted). */
@@ -29,29 +29,38 @@ function stop() {
   timer = null;
 }
 
-function beat(getHistory) {
+function beat() {
   timer = null;
-  for (const [id, until] of holds) if (Date.now() >= until) holds.delete(id);
+  // Not left to Penpot: the beats of later blocks would keep it alive. Its owner may finish it again: no harm.
+  for (const [id, { history, block, until }] of holds) {
+    if (Date.now() < until) continue;
+    holds.delete(id);
+    try {
+      history.undoBlockFinish(block);
+    } catch (err) {
+      console.warn('[undoKeep] could not finish a block: ' + (err && err.message));
+    }
+  }
   if (!holds.size) return;
   try {
-    const history = getHistory();
+    const { history } = holds.values().next().value;
     history.undoBlockFinish(history.undoBlockBegin());
   } catch (err) {
     console.warn('[undoKeep] stopped: ' + (err && err.message));
     stop();
     return;
   }
-  timer = set(() => beat(getHistory), BEAT_MS);
+  timer = set(beat, BEAT_MS);
 }
 
 /**
  * Call after `undoBlockBegin`; call the returned function before `undoBlockFinish` (again does nothing).
- * `history` is the Penpot history the block was begun on.
+ * `history` is the Penpot history the block was begun on, `block` what the begin returned.
  */
-export function keepUndoOpen(history, maxMs = HOLD_MAX_MS) {
+export function keepUndoOpen(history, block, maxMs = HOLD_MAX_MS) {
   const id = Symbol('undo');
-  holds.set(id, Date.now() + maxMs);
-  if (timer === null) timer = set(() => beat(() => history), BEAT_MS);
+  holds.set(id, { history, block, until: Date.now() + maxMs });
+  if (timer === null) timer = set(beat, BEAT_MS);
   return () => {
     holds.delete(id);
     if (!holds.size) stop();

@@ -174,7 +174,9 @@ Operational learnings: the installed "Penpot Wizard" on the test account loaded 
 - **FR-5.2** The undo block SHALL be closed also on error/abort.
 - **FR-5.3** (rollback is NOT possible via the plugin API; it means deleting shapes from the ledger of created IDs) On failure, the system SHALL support an optional **rollback** mode (undo the partial block) selectable per call (`onError: 'keep' | 'rollback'`, default `keep` with a clear report). *Feasibility of programmatic undo through the plugin API is to be confirmed; if unavailable, rollback SHALL be done by deleting shapes created in the script (the host tracks created IDs).*
 - **FR-5.4** A rollback SHALL delete only what the run's calls made (what they returned, and what was inside it right after), on whatever page the run was. What was made out of older layers (flatten) counts as theirs. A layer that cannot be told to be the run's own is the user's: it SHALL NOT be deleted, nor reported as created, and a rollback that keeps a shape SHALL name it (in `rollbackFailures` and the log). Both engines.
-- **FR-5.5** (trial, part 6.38) A change of ours stays one undo step for as long as it runs. Penpot 2.20.2 closes an undo block by itself 20 s after the last one begun (spike 6.37, confirmed in Penpot with the 60 s script limit), so while one of our blocks is open the plugin begins and finishes an empty one every 5 s (`src/plugin/undoKeep.js`). It stops when our last block is finished, when Penpot refuses, when the plugin is closed, and at the latest after the block's own time (a script's limit plus 30 s, 120 s for a tool). It rests on Penpot's behaviour, not its API. **Known effect:** what the user changes by hand during the whole run joins the same undo step (before: during the first 20 s). **Not covered:** timers of a tab hidden for more than 5 minutes. Tests: `src/plugin/__tests__/undoKeep.test.js` against a model of Penpot's undo stack (`api10/testing/penpotUndo.js`). Formal: `npm run test:formal:srs3-undo` (`specs/quint/srs3_undo_keep.qnt`, `inv_oneStep` and `inv_closes`, 20,000 traces of 200 one-second steps: no violation; without the beat it is violated). A bounded check is evidence, not proof.
+- **FR-5.5** (trial, part 6.38) A change of ours stays one undo step for as long as it runs. Penpot 2.20.2 closes an undo block by itself 20 s after the last one begun (spike 6.37, confirmed in Penpot with the 60 s script limit), so while one of our blocks is open the plugin begins and finishes an empty one every 5 s (`src/plugin/undoKeep.js`). The beat stops when our last block is finished, when Penpot refuses, and when the plugin is closed. At the block's own time (a script's limit plus 30 s, 120 s for a tool) the plugin finishes that block itself, so that a call that never settles does not take in later work; what it writes after that is not in the step. It rests on Penpot's behaviour, not its API.
+  - **Known effects, for the whole run** (before: the first 20 s). What the user changes by hand joins the same undo step. Ctrl+Z pressed during a run takes back the step before the run, not the last hand edit, and that step cannot be redone after the run ends.
+  - **Not covered:** timers of a tab hidden for more than 5 minutes; tools that run over 120 s; a hung call still joins what is done in its first 120 s.
 
 ### FR-6: Performance
 - **FR-6.1** A typical "create 50 shapes" task SHALL complete in a single agent step and SHALL be measurably faster than the one-call-per-shape baseline (target defined in AC-2).
@@ -221,6 +223,7 @@ Operational learnings: the installed "Penpot Wizard" on the test account loaded 
 3. TypeScript vs JavaScript for the model's output; is type-checking worth its weight?
 4. How should the conversation UI visualise the work done by a script (progress per host call, live shape count)?
 5. Should `run-script` be allowed in sub-agents (Planner/Drawer) or only in the director?
+6. **Open, for the owner (FR-5.5):** one Ctrl+Z after a long run also takes back what the user did by hand while it ran. Recommendation: accept, and say it in the docs. The other way is Penpot's cut at 20 s, which leaves a long change that cannot be taken back.
 
 ## 12. Acceptance criteria
 
@@ -244,6 +247,7 @@ Operational learnings: the installed "Penpot Wizard" on the test account loaded 
 | **AC-16** | With `throwValidationErrors` on, invalid shape input surfaces as an error the model can act on in the next step; the flag is restored after the run (FR-4.12, S21). | Pending |
 | **AC-17** | Reported error line/column match the model's source (wrapper and inserted-text offsets corrected; syntax errors positioned by the parser) (FR-1.4, S22). | Pending |
 | **AC-18** | End-to-end: with a real model, the plugin builds a mobile to-do list mockup through `run-script`, rubric in plan v2 §13 passes, evidence (screenshots, recordings, metrics, classic-mode control run) is published in a private Claude artifact. | Pending |
+| **AC-19** | A script of 55 s and a `replace-color` that writes for more than 20 s are each taken back by one Ctrl+Z, and redone by one redo, with no `FORCE COMMIT` line in the console; after a call that never settles, a hand edit made 120 s later is its own step (FR-5.5). | Unit tests pass; in Penpot, part 6.38 |
 
 ## 13. Suggested phasing
 
@@ -318,6 +322,8 @@ Orchestration mutants (the unmodified model passes every invariant individually,
 | `G_RBONLY` (rollback without a failed run) | `rollbackOnlyOnFailure` | violation |
 
 `queueConsistent` and `rollbackComplete` hold in the product model but no single guard mutant targets them. FIFO order of the queue is not distinguishable with 2 runs (at most one waiter), so it is not checked.
+
+**Undo beat (FR-5.5):** [`specs/quint/srs3_undo_keep.qnt`](../../../specs/quint/srs3_undo_keep.qnt). Command: `npm run test:formal:srs3-undo` (part of `npm run test:formal`). Bounds: one block, one step a second, the call's end and the plugin's close drawn from 0 to 300 s, 20,000 random traces of 400 steps, seed `0x37`. Result (2027-01-02): `inv_oneStep`, `inv_closes` and `inv_plugin` hold; with no beat (`mut_no_beat`), with no time limit (`mut_no_limit`) and with a beat that goes on after the close (`mut_beats_after_close`) the matching invariant is violated; the three witnesses are reached. Not modelled: several blocks (a unit test has the hung tool), a history that throws, late timers, Penpot's own blocks.
 
 **Covered requirements:**
 
