@@ -2,12 +2,16 @@
 
 **Document ID:** SRS-10
 **Title:** Agents can do everything the Penpot Plugin API allows inside one file: manage pages, build and use libraries and design systems, manage token themes, set every shape property, edit prototypes, export images and code, save and restore versions, and work with comments
-**Version:** 0.8 (a change writes only what it is given, on branch `fix/modify-text-line-height`)
+**Version:** 0.9 (a large `replace-color` gives way to Penpot and keeps the tokens it does not change, on branch `fix/small-chat-faults`)
 **Status:** Implemented, for review. Unit, model-based and formal checks pass (§9, §10). NFR-3 (prompt size) is not met and is accepted for now (D-2); checks in Penpot (§8.2): V-1 to V-7 pass (V-1 after a font fix; V-7 after-only), V-8 passes (PNG, SVG, PDF downloaded by a person); V-9 passes (2026-12-30). The comment checks that were not run live now are (2026-12-30)
 **Last updated:** 2027-01-01
 **Source:** gap analysis in [`../plans/plugin-api-gaps.md`](../plans/plugin-api-gaps.md) (sections 2 to 10)
 
 SRS-9 is reserved for remote skills (see SRS-8 §1), so this document is SRS-10.
+
+### Changes from version 0.8
+
+- **FR-4.4:** found in Penpot on 1 January 2027. A shadow with an unlinked colour of another value made `replace-color` from hex to hex say "did not apply". Writing a stroke took its width token off. A script that recoloured about 2,000 shapes was told `SyncSliceExceeded` after the change was complete. Not tried in Penpot: the repair of the last two.
 
 ### Changes from version 0.7
 
@@ -177,6 +181,10 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 - **FR-4.2** `extract-design-system { scope?, mergeDistance? = 2, minUses? = 1 }` is read-only. It returns what the scope already uses: a palette (`shapesColors`, merging colours closer than `mergeDistance` in ΔE2000) with use counts and example shape ids; the text styles in use (font family, size, weight, line height) with counts; spacing (gaps and paddings of layouts) and corner radii with counts; and proposed names.
 - **FR-4.3** `promote-to-library { scope?, colors?: [{ color, name, path? }], typographies?: [{ … }], link = true }` creates library colours and typographies (reusing equal ones, FR-4.8). With `link`, it replaces the raw values in the scope with the library items: for colours it takes the matches from `shapesColors` (shape, property and index) and writes `asFill()` or `asStroke()` of the library colour at that index, because `replaceColor` to a library colour does nothing (Spike S-6); for texts it uses `applyTypography`. It reports how many shapes changed. Changing more than 50 shapes is destructive (FR-9.4).
 - **FR-4.4** `replace-color { scope?, from, to }` (`from` and `to`: a hex colour or `libraryColorId`) replaces a colour across the scope. Hex to hex writes the fills, strokes, gradient stops, shadows and text stretches itself and changes only the colour: every other value stays, also an unset one, and case is ignored. It does not use `penpot.replaceColor`, which also turns a stroke's unset alignment into `inner` and its style into `solid`, and misses a fill without an opacity (SRS-37 U-5). Covered by unit tests (`src/plugin/api10/__tests__/donutColour.test.js`), not by the formal model. When `to` is a library colour, the tool links the shapes as FR-4.3 does. Changing more than 50 shapes is destructive (FR-9.4).
+  - **Tokens.** Penpot takes tokens off a shape when its fills or strokes are written. After each write the tool applies again every token that is gone and whose property it did not change (stroke width; the same for any other), waits until it shows (while more arrive: at most 3 s without one, 20 s in all), and then reads the values again. A token that does not come back, or changes a value, is "another value was lost". The colour token of a fill or stroke that was recoloured stays off, and the result says how many shapes no longer follow which token (`unlinkedTokens`). A token is applied again only from an active set.
+  - **Many shapes.** After at most 500 ms of work the tool gives way to Penpot (a timer), so that no slice of a script is long; this is the same from chat and from a script of either engine. Before it first gives way it opens an undo block of its own inside the caller's, so the change stays one undo step. What the user edits while it runs goes into the same step. A hidden tab runs one timer a second, which makes a large change up to three times as long.
+  - **Another page.** Penpot ignores writes to a page that is not open (S-2), so before each shape the tool looks at the open page. If the user has opened another one it stops, and says how many shapes were changed and how many were not, and which page to open (`notChanged`), as `comment-issues` does (FR-10.6).
+  - **Stop and time limits.** A tool call cannot be cancelled (SRS-3): after Stop, or when the calling script reaches its time limit, `replace-color` finishes the change, still as one undo step. The script reports that it was stopped and that a call was still running.
 - **FR-4.5** Scope is one of `shapeIds`, `pageId` or `selection: true`. Default: the current page. At most 2000 shapes.
 - **FR-4.6** Before the first write, a composite tool checks its whole input: valid and unique names (token names match the Penpot pattern), fonts that exist, colours that parse, ids that exist, limits. On any problem it refuses with the full list and writes nothing. A colour or typography name whose last part is blank (such as "Brand / ") is refused.
 - **FR-4.7** If Penpot fails during the writes, the tool removes what this call created and the API can remove (components, token sets, themes, tokens, shapes), newest first. Library colours and typographies cannot be removed, so they stay. The result has `success: false`, `created`, `removed` and `couldNotRemove`, and the message tells the user what to delete from the Assets panel.
@@ -408,7 +416,8 @@ Model: [`specs/quint/srs10_design_system.qnt`](../../../specs/quint/srs10_design
 
 ### 10.2 Not covered (not formalised)
 
-- FR-4.4, that `replace-color` changes only the colour: unit tests with a stand-in that behaves like Penpot (`src/plugin/api10/__tests__/donutColour.test.js`).
+- FR-4.4, that `replace-color` changes only the colour and puts tokens back: unit tests with a stand-in that behaves like Penpot (`src/plugin/api10/__tests__/donutColour.test.js`). Giving way, the page and the undo block are in the model of §10.4.
+- FR-4.4, what only Penpot can show: that a token applied again shows, that a nested undo block keeps one undo step, and the time for 2,000 shapes.
 - FR-1 (registry shape, ids, results, timeouts, errors, SES): unit tests (AC-1, AC-2) and `npm run check:plugin`.
 - FR-1.3, NFR-1 (one undo block): unit test with a fake `history` (AC-2); one `Ctrl+Z` checked by hand (V-1).
 - FR-2.1 to FR-2.3, FR-2.5, FR-2.8: unit tests (AC-3). The page rules found by Spike S-2 are in the model (FR-2.6, FR-2.7).
@@ -498,3 +507,9 @@ As built, the handlers live in `src/plugin/api10/` (one file per area, registere
 | Formal | `specs/quint/srs10_design_system.qnt`; `test:formal:srs10` in `package.json`, run by `test:formal` |
 
 Suggested order: (1) spikes S-1 to S-6 (done; S-7 waits for Penpot); (2) FR-1 helpers (undo, composite run, checkpoint) and FR-5.1 token types fix; (3) pages and the wrong-page guard; (4) library, components, variants; (5) design-system composites and themes; (6) shape properties and prototyping; (7) export, versions, comments, viewport; (8) agent wiring, the built-in skills (FR-16) and the NFR-3 measurement; (9) the model-based test.
+
+### 10.4 FR-4.4: a large `replace-color` (version 0.9, 1 January 2027)
+
+Model: [`specs/quint/srs10_recolour.qnt`](../../../specs/quint/srs10_recolour.qnt). One call over 4 shapes that may give way between any two; while it waits the user can change pages and the caller can close its block. Invariants: `inv_oneUndoStep`, `inv_noIgnoredWrite`, `inv_ownBlockClosed`. Not modelled: tokens, time and reading.
+
+`quint run specs/quint/srs10_recolour.qnt --invariant=all_inv --max-samples=5000 --max-steps=25` (part of `npm run test:formal:srs10`): 5,000 traces of 25 steps, no violation. With `G_PAGE = false` and with `G_OWN = false` (scratch copies) it is violated. `w_noStoppedPartWay` and `w_noFinishAfterCallerClosed` are violated, so both states are reachable. A bounded check is evidence, not proof.
