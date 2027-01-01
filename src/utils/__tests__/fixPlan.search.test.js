@@ -64,6 +64,13 @@ describe('SRS-34 AC-20 the plan of fixes', () => {
     for (const l of result.left) expect(['no-fix', 'no-value', 'protected', 'in-layout', 'in-group', 'layout-unknown', 'harm', 'no-help', 'not-tried']).toContain(l.why)
   })
 
+  // what the panel does today, short of AC-20's 3 and 2: held exactly, so that a change shows
+  it('SRS-34 AC-20: with the allowed kinds, Search Results ends with 9 warnings and the 20 screens with 50', () => {
+    const run = (tree) => planFixes(tree, { lintOptions: {}, budgetMs: Infinity, now: () => 0 }).score[1]
+    expect(run(searchResults())).toBe(9)
+    expect(movedScreens().reduce((n, t) => n + run(t), 0)).toBe(50)
+  })
+
   it('SRS-34 FR-9.2: with the allowed kinds only, every other fix is left as not done by code', () => {
     const result = planFixes(searchResults(), { lintOptions: {}, budgetMs: 60000 })
     expect(result.steps.length).toBeGreaterThan(0)

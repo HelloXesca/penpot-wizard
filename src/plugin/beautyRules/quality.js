@@ -191,12 +191,14 @@ export function sideMargins(ctx, unit) {
   // a bar: a low framed part from side to side; a page's background is none
   const bands = all.filter((o) => o.node.type !== 'text' && framed(ctx, o) && o.box.h <= BAR && insets(o.box, U).left <= eps && insets(o.box, U).right <= eps);
   const boxes = content.map((p) => partBox(p));
+  // what covers nearly all the unit is its background (as in unitParts), never a card
+  const sheet = t.background * U.w * U.h - GUARD;
   const lim = t.anchor * W;
   content.forEach((p, i) => {
     const b = boxes[i];
-    // its place is its card's matter: an earlier framed part that it lies on and that does not span the unit
+    // its place is its card's matter: an earlier framed part, no background, that it lies on and that does not span the unit
     const onCard = all.some((o) => {
-      if (o.node === p.node || o.index > p.index || o.node.type === 'text' || !framed(ctx, o) || !liesOn(o.box, b) || floats(p.node, b, o.box)) return false;
+      if (o.node === p.node || o.index > p.index || o.node.type === 'text' || areaIn(o.box, U) >= sheet || !framed(ctx, o) || !liesOn(o.box, b) || floats(p.node, b, o.box)) return false;
       const card = insets(o.box, U);
       return card.left > eps || card.right > eps;
     });
