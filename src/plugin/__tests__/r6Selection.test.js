@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { buildLintTree, buildLintTreeSteps } from '../beautyTree'
 import { handleLintDesign } from '../lintHandlers'
 import { runLint } from '../../utils/beautyLintClient'
+import { TOLERANCES } from '../beautyRules/shared'
 import { board, fakePenpot, page, rect, text } from './beautyFixtures'
 
 const TYPES = ['borderRadius', 'spacing', 'fontSizes', 'borderWidth']
@@ -44,6 +45,7 @@ describe('SRS-26 R-6 with a selection', () => {
   it.each(Object.keys(CASES))('AC-7 (FR-1.2): %s: the selection gets the card the page check gives that layer', async (property) => {
     const [target, used] = CASES[property]
     const group = (extra) => board('g', 450, 200, 400, 200, [used('in', extra)])
+    // a sibling of the selection is read with its tokens by the read itself: a layer in a board is left to the search
     const places = {
       'a layer elsewhere': [used('u')],
       'inside a board': [group()],
@@ -52,6 +54,9 @@ describe('SRS-26 R-6 with a selection', () => {
       'inside a hidden board': [{ ...group(), hidden: true }],
       'a transparent layer': [used('u', { opacity: 0 })],
       'a tiny layer': [used('u', { width: 1, height: 1 })],
+      'a hidden layer in a board': [group({ hidden: true })],
+      'a transparent layer in a board': [group({ opacity: 0 })],
+      'a tiny layer in a board': [group({ width: 1, height: 1 })],
       'no layer': [],
     }
     const seen = {}
@@ -66,7 +71,41 @@ describe('SRS-26 R-6 with a selection', () => {
     expect(seen).toEqual({
       'a layer elsewhere': 1, 'inside a board': 1, 'inside a copy': 1, 'a hidden layer': 0, 'inside a hidden board': 0,
       'a transparent layer': 0, 'a tiny layer': 0, 'no layer': 0,
+      'a hidden layer in a board': 0, 'a transparent layer in a board': 0, 'a tiny layer in a board': 0,
     })
+  })
+
+  // the search repeats the skip values of the rules: a drift shows as another answer than the page's
+  it('AC-7: a layer just under and just over the skip limits counts for a selection as for the page', async () => {
+    const [target, used] = CASES.radius
+    const { minOpacity, minSize } = TOLERANCES.skip
+    const layers = {
+      'opacity under': { opacity: minOpacity }, 'opacity over': { opacity: minOpacity + 0.001 },
+      'size under': { width: minSize - 0.01, height: minSize - 0.01 }, 'one side long enough': { width: minSize, height: minSize - 0.01 },
+    }
+    const seen = {}
+    for (const [name, extra] of Object.entries(layers)) {
+      const nodes = () => [target(), board('g', 450, 200, 400, 200, [used('in', extra)])]
+      const whole = await cards(nodes())
+      const part = await cards(nodes(), ['a'])
+      expect([name, part.list]).toEqual([name, whole.list.filter(([id]) => id === 'a')])
+      seen[name] = part.list.length
+    }
+    expect(seen).toEqual({ 'opacity under': 0, 'opacity over': 1, 'size under': 0, 'one side long enough': 1 })
+  })
+
+  it('AC-7: a layer whose tokens cannot be read has none, and page and selection still answer', async () => {
+    const [target, used] = CASES.radius
+    const run = async (selected) => {
+      const fake = open([target(), board('g', 450, 200, 400, 200, [rect('bad', 460, 210, 40, 40), used('in')])], selected)
+      const g = Array.from(fake.penpot.currentPage.root.children).find((s) => s.id === 'g')
+      const bad = Array.from(g.children).find((s) => s.id === 'bad')
+      Object.defineProperty(bad, 'tokens', { configurable: true, get: () => { throw new Error('unreadable') } })
+      const result = await runLint({ rules: ['R-6'] }, { send: (type, payload) => handleLintDesign(payload) })
+      return [result.scope.kind, result.findings.map((f) => f.shapes[0].id)]
+    }
+    expect(await run([])).toEqual(['page', ['a']])
+    expect(await run(['a'])).toEqual(['selection', ['a']])
   })
 
   const nodes = () => [CASES.radius[0](), ...Array.from({ length: 30 }, (_, i) => rect(`f${i}`, i * 50, 300, 40, 40)), CASES.radius[1]('u')]

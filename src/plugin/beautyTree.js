@@ -512,7 +512,14 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     yield;
     const kids = childrenOf(it);
     // a shape with nothing under it and no token looked for: nothing else of it is read
-    if (shape && !kids.length && !typesOf(Object.keys(it.tokens || {})).some((t) => wanted.has(t))) return;
+    if (shape && !kids.length) {
+      // a layer that cannot be read has no token
+      try {
+        if (!typesOf(Object.keys(it.tokens || {})).some((t) => wanted.has(t))) return;
+      } catch {
+        return;
+      }
+    }
     const node = shape ? readNode(it, { need: ['tokens'] }) : it;
     const opacity = above * node.opacity;
     // the page itself always counts
