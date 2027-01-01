@@ -86,6 +86,8 @@ const DRAWER_RULES = [
   // SRS-34 FR-8.11: measured in spike 6.17 with these words in this place
   'Review in one round only; this replaces the review step of your workflow. Run check-layout on your board, look at it once with render-preview, repair what is wrong in one script, then run check-layout again.',
   'Go on after that only while check-layout reports errors. Do not call beauty-check, look-at or dismiss-suggestion, and leave the suggestions that check-layout lists as they are.',
+  // SRS-34 FR-8.11: the one suggestion to fix (SRS-26 R-1); without the scope the call changes the other screens too
+  'One exception: where check-layout says a colour is not linked to its library colour, link it in that repair script with api.replaceColor({ scope: { shapeIds: [your board id] }, from: { hex }, to: { libraryColorId } }), adding libraryId for a connected library. Never call it without that scope.',
   'Do not ask questions. Report in under 100 words: what you built, the last check-layout result, and what is missing.',
 ]
 

@@ -5,6 +5,7 @@ import {
   SKIPPED, createLimiter, drawerQuery, screenResult, summaryOf, BUILD_SCREENS_AGENT_IDS, getsBuildScreens,
 } from '../screenBuild'
 import { SWITCHES } from '../switches'
+import { ruleById } from '../guardrailRules'
 
 // seeded, so a failure repeats
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -88,14 +89,23 @@ describe('the Drawer message and the result', () => {
       'Go on after that only while check-layout reports errors. Do not call beauty-check, look-at or dismiss-suggestion, and leave the suggestions that check-layout lists as they are.',
     ]
 
-    it('FR-8.11: the two rules as measured, directly before the last rule', () => {
-      expect(rules.slice(-3, -1)).toEqual(round)
+    it('FR-8.11: the two rules as measured, then the one exception, directly before the last rule', () => {
+      expect(rules.slice(-4, -2)).toEqual(round)
+      expect(rules.at(-2)).toMatch(/^One exception: /)
       expect(rules.at(-1)).toMatch(/^Do not ask questions\./)
     })
 
     it('FR-8.11: no polishing tools, and more work only while the layout check reports errors', () => {
       expect(rules.join(' ')).toContain('Do not call beauty-check, look-at or dismiss-suggestion')
       expect(rules.join(' ')).toContain('only while check-layout reports errors')
+    })
+
+    it('FR-8.11: an unlinked library colour is linked, on the own board only', () => {
+      // the suggestion reaches a Drawer only while R-1 is sent by default
+      expect(ruleById('R-1').defaults.warning.send).toBe(true)
+      expect(rules.at(-2)).toContain('not linked to its library colour')
+      expect(rules.at(-2)).toContain('api.replaceColor({ scope: { shapeIds: [your board id] }')
+      expect(rules.at(-2)).toContain('Never call it without that scope')
     })
 
     it('FR-8.11: still 2 to 4 scripts for a screen, not one', () => {
