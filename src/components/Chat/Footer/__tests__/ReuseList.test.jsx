@@ -494,3 +494,33 @@ describe('SRS-26 the B-9 button in the list', () => {
     expect(container.textContent).toContain('The colour #D92D21.')
   })
 })
+
+describe('SRS-26 R-6 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  const token = { type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 } }
+  const use = (unavailable = null) => actionFor('use-token', { targets: [{ type: 'layer', id: 's-v' }], expects: [[{ property: 'radius', value: 8 }]], pageId: 'p', asset: token, lossless: true, unavailable })
+  const finding = (action) => F('v', { rule: 'R-6', level: 'hint', asset: token, action, message: 'Corner radius 8 has a token: radius.md' })
+
+  it('AC-2: one click sends one APPLY_FIX', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-v'], skipped: [], failed: [] } } })
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    render()
+    setLint([finding(use())])
+    click(byText('Show 1 hint'))
+    click(byText('Use token radius.md'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
+    expect(sent[0].payload.args).toEqual({ tokenId: 't' })
+    expect(container.querySelector('[data-testid="fix-result"]').textContent).toContain('Linked 1 value.')
+  })
+
+  it('AC-2 (FR-5.6): without a button it gives the reason and Ask the agent', () => {
+    render()
+    setLint([finding(use(UNAVAILABLE.tokenValue))])
+    click(byText('Show 1 hint'))
+    expect(container.textContent).toContain('Using a token here is not tested yet.')
+    expect(byText('Ask the agent')).toBeDefined()
+    expect(byText('Use token radius.md')).toBeUndefined()
+  })
+})

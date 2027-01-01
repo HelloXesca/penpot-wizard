@@ -65,6 +65,8 @@ export const BEAUTY_RULES = [
     description: 'Three or more parts of one screen are alike, and none is an instance of a component.' },
   { id: 'R-5', group: 'reuse', name: 'Detached by the agent', levels: ['hint'], show: true, suggest: true, sendHint: true,
     description: 'The agent detached an instance in this session, so it no longer follows its component.' },
+  { id: 'R-6', group: 'reuse', name: 'Value has a token', levels: ['hint'], show: true, suggest: false,
+    description: 'A corner radius, gap, padding, font size or stroke width equals an active token of that type, but no token is applied.' },
   { id: 'H-1', group: 'health', name: 'Component out of place', levels: ['warning'], show: true, suggest: false,
     description: 'A component is not in the home of the design system.' },
   { id: 'H-3', group: 'health', name: 'Unclear name', levels: ['warning', 'hint'], show: true, showHint: false, suggest: false,

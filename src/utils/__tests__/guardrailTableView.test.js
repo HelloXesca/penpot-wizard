@@ -13,18 +13,18 @@ const R = (id) => ruleById(id);
 const V0 = emptyGuardrailsV2();
 
 describe('SRS-20 AC-3 the Guardrails table view', () => {
-  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 53, Lint · 34, Opinion · 19 from the registry', () => {
+  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 54, Lint · 35, Opinion · 19 from the registry', () => {
     expect(filterButtons()).toEqual([
-      { id: 'all', label: 'All · 53' }, { id: 'lint', label: 'Lint · 34' }, { id: 'opinion', label: 'Opinion · 19' },
+      { id: 'all', label: 'All · 54' }, { id: 'lint', label: 'Lint · 35' }, { id: 'opinion', label: 'Opinion · 19' },
     ]);
-    expect(typeCount('lint')).toBe(34);
+    expect(typeCount('lint')).toBe(35);
     expect(typeCount('opinion')).toBe(19);
   });
 
   it('SRS-20 AC-3 FR-3.2: eight topic groups with their counts under All; the label counts follow the filter; no group is empty', () => {
     expect(topicGroups('all').map((g) => g.label)).toEqual([
       'Spacing · 8 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
-      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion', 'Reuse · 4 lint',
+      'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion', 'Reuse · 5 lint',
       'Design system · 6 lint',
     ]);
     expect(topicGroups('lint').map((g) => g.label)[0]).toBe('Spacing · 8 lint');
@@ -32,9 +32,9 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     for (const f of ['all', 'lint', 'opinion']) {
       for (const g of topicGroups(f)) expect(g.rules.length).toBeGreaterThan(0);
     }
-    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(34);
+    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(35);
     expect(topicGroups('opinion').flatMap((g) => g.rules)).toHaveLength(19);
-    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(53);
+    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(54);
     expect(inFilter('lint', R('J:overlap'))).toBe(false);
   });
 

@@ -33,6 +33,7 @@ export const LINT_EFFECTS = {
   'R-3': 'When the component changes, this copy stays as it is.',
   'R-4': 'Each change has to be made in every copy by hand, so the copies drift apart.',
   'R-5': 'Later changes to the component do not reach it.',
+  'R-6': 'When the token changes, this value stays behind.',
   // SRS-25 FR-6.8
   'H-1': 'People and agents look in one place, miss it there, and build it again.',
   'H-3': 'People cannot find it by its name, so they build it again.',

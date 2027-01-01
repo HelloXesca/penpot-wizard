@@ -1,0 +1,77 @@
+// R-6 Value has a token (SRS-26 FR-1.2, FR-5.5). Pure; runs in the panel. `ctx.options.reuse.valueTokens`: the tokens of
+// the active sets with a number, in set order (utils/reuseAssets.js).
+import { actionFor, tokenUnavailable } from '../../utils/fixActions';
+import { safeName } from '../../utils/selectionContext';
+import { TOKEN_PROPS } from '../../utils/tokenProps';
+import { boundTo, insideCopy } from './componentParts';
+import { fmt } from './shared';
+
+/** The value of a property, or null where the layer has none. A radius only with four equal corners. */
+function valueOf(n, property) {
+  if (property === 'radius') return n.cornersDiffer ? null : n.borderRadius;
+  if (property === 'fontSize') return n.type === 'text' ? n.fontSize : null;
+  if (property === 'strokeWidth') return n.strokes?.length === 1 ? n.strokes[0].width : null;
+  return n.layout ? n[property] : null;
+}
+
+/** The token types the page already applies to something. */
+const typesInUse = (ctx) => new Set(ctx.index.order.flatMap((info) => Object.values(TOKEN_PROPS)
+  .filter((p) => boundTo(info.node, p.attrs)).map((p) => p.type)));
+
+const assetOf = (t) => ({
+  type: 'token', id: t.id, libraryId: t.libraryId, libraryName: t.libraryName, name: safeName(t.name),
+  value: { type: t.tokenType, value: t.value }, ...(t.themed ? { themed: true } : {}),
+});
+
+function report(ctx, info, property, value, found) {
+  const { label, type } = TOKEN_PROPS[property];
+  const [pick, ...others] = found.map(assetOf);
+  const asset = others.length ? { ...pick, choices: others } : pick;
+  const n = info.node;
+  ctx.report({
+    rule: 'R-6', variant: `${property}:${value}`, level: 'hint', shapes: [info], unitLevel: false,
+    measured: { kind: 'token', property, value },
+    limit: 0,
+    excess: 0,
+    fix: { action: 'use-token', shapeId: n.id, value, text: `Use the token ${pick.name}` },
+    keyNumbers: {},
+    message: `${label} ${fmt(value)} has a token: ${pick.name}`,
+    asset,
+    action: actionFor('use-token', {
+      targets: [{ type: 'layer', id: n.id }],
+      pageId: ctx.options.reuse.pageId ?? null,
+      asset,
+      expects: [[{ property, value }]],
+      lossless: !pick.themed,
+      unavailable: tokenUnavailable(type),
+      main: n.component === 'main',
+    }),
+  });
+}
+
+function run(ctx) {
+  const tokens = ctx.options.reuse?.valueTokens ?? [];
+  if (!tokens.length) return;
+  const used = typesInUse(ctx);
+  if (!used.size) return;
+  for (const info of ctx.index.order) {
+    const n = info.node;
+    if (n.isPage || !info.inScope || insideCopy(info) || (n.mixed && n.type === 'text')) continue;
+    for (const [property, { type, attrs }] of Object.entries(TOKEN_PROPS)) {
+      if (!used.has(type) || boundTo(n, [...attrs, 'all'])) continue;
+      const value = valueOf(n, property);
+      if (!(value > 0)) continue;
+      const found = tokens.filter((t) => t.tokenType === type && Math.abs(t.value - value) <= ctx.tol.r6.value);
+      if (found.length) report(ctx, info, property, value, found);
+    }
+  }
+}
+
+export const r6 = {
+  id: 'R-6',
+  name: 'Value has a token',
+  levels: ['hint'],
+  need: ['reuse', 'tokens', 'radius', 'layout', 'text', 'strokes'],
+  reuse: true,
+  run,
+};

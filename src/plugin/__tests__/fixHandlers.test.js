@@ -284,3 +284,78 @@ describe('SRS-26 FR-1.7 the link of a near colour', () => {
     expect(fills(b)[0].fillColor).toBe('#D92D21')
   })
 })
+
+describe('SRS-26 FR-5.5 use-token', () => {
+  let token
+  beforeEach(() => {
+    token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+  })
+  const box = (radius = 8) => { const r = fake.penpot.createRectangle(); r.borderRadius = radius; return r }
+  const p = (shapes, over = {}) => payload(shapes, {
+    kind: 'use-token', expects: shapes.map(() => [{ property: 'radius', value: 8 }]),
+    asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 8 } }, args: { tokenId: token.id }, ...over,
+  })
+  const onWait = (fn) => { const wait = fake.penpot.waitForLayoutUpdate; let once = false; fake.penpot.waitForLayoutUpdate = () => { if (!once) { once = true; fn() } return wait() } }
+  const corners = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft']
+  const on = Object.fromEntries(corners.map((c) => [c, 'radius.md']))
+
+  it('AC-3: applies after the wait, in one undo block', async () => {
+    const a = box()
+    const b = box()
+    const begun = fake.history.begun
+    expect((await apply(p([a, b]))).payload).toMatchObject({ fixed: [a.id, b.id], skipped: [], failed: [] })
+    expect(a.tokens).toEqual(on)
+    expect(fake.history.begun - begun).toBe(1)
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('AC-3: a token already there is kept, and another value is left alone', async () => {
+    const mine = box()
+    fake.record(mine.id).tokens = { ...on }
+    const other = box(9)
+    expect((await apply(p([mine, other]))).payload).toMatchObject({ fixed: [], skipped: [mine.id, other.id] })
+    expect(mine.tokens).toEqual(on)
+  })
+
+  it('AC-3: a token the user puts on during the wait is kept', async () => {
+    const a = box()
+    onWait(() => { queueMicrotask(() => { fake.record(a.id).tokens = { ...on, borderRadiusTopLeft: 'radius.own' } }) })
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [], skipped: [a.id] })
+    expect(a.tokens).toEqual({ borderRadiusTopLeft: 'radius.own' })
+  })
+
+  it('AC-3: value edited, turn started or page changed during the wait: the token is taken off', async () => {
+    const edited = box()
+    onWait(() => { edited.borderRadius = 12 })
+    expect((await apply(p([edited]))).payload.skipped).toEqual([edited.id])
+    expect(edited.tokens).toEqual({})
+    const inTurn = box()
+    onWait(() => beginTurn({ turnId: 't', label: '' }))
+    expect((await apply(p([inTurn]))).payload).toMatchObject({ reason: 'turn', skipped: [inTurn.id] })
+    expect(inTurn.tokens).toEqual({})
+    endTurn({ turnId: 't' })
+    const other = fake.penpot.createPage()
+    const home = fake.penpot.currentPage
+    const away = box()
+    onWait(() => { fake.penpot.openPage(other) })
+    expect((await apply(p([away]))).payload).toMatchObject({ reason: 'page', unknown: [away.id], fixed: [] })
+    await fake.penpot.openPage(home)
+    // the page of the finding is not the open one: nothing at all
+    expect(await reason(p([box()], { pageId: 'elsewhere' }))).toBe('page')
+  })
+
+  it('AC-3: a gone or changed token changes nothing; a token Penpot does not apply is failed', async () => {
+    const a = box()
+    expect(await reason(p([a], { args: { tokenId: 'gone' } }))).toBe('asset-gone')
+    expect(await reason(p([a], { asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 4 } } }))).toBe('asset-changed')
+    expect(a.tokens).toEqual({})
+    fake.penpot.waitForLayoutUpdate = () => Promise.resolve()
+    expect((await apply(p([a]))).payload).toMatchObject({ failed: [a.id], fixed: [] })
+  })
+
+  it('AC-3: CHECK_FIX writes nothing', async () => {
+    const a = box()
+    expect((await check(p([a]))).payload.fixed).toEqual([a.id])
+    expect(fake.calls).not.toContain('shape.applyToken')
+  })
+})

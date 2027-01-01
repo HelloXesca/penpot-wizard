@@ -1,6 +1,7 @@
 // Reads Penpot shapes into the plain node tree the beauty lint works on (SRS-15 FR-1.1, FR-1.3, FR-19.8).
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
+import { TOKEN_PROPS, TOKEN_VALUE_TYPES } from '../utils/tokenProps';
 import { connectedLibraries } from './api10/common';
 import { openDetaches } from './api10/detached';
 
@@ -242,6 +243,13 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     }
   }
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
+  // SRS-26 R-6 reports a radius only where the four corners are equal
+  if (needs.has('radius') && needs.has('reuse') && (type === 'board' || type === 'rectangle')) {
+    group(() => {
+      const corners = TOKEN_PROPS.radius.attrs.map((k) => get(k, null)).filter(Number.isFinite);
+      if (corners.some((v) => v !== corners[0])) node.cornersDiffer = true;
+    });
+  }
   edges();
   if (needs.has('tokens') && type !== 'group') {
     group(() => {
@@ -262,17 +270,29 @@ const colourOf = (c) => ({
   id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
 });
 
-// SRS-26 FR-1.10: what R-1 compares with besides the open file's colours
-function colourTokens(pp) {
-  const out = [];
-  for (const set of Array.from(pp.library?.local?.tokens?.sets ?? [])) {
-    if (!set.active) continue;
+// SRS-26 FR-1.10: what R-1 (colours) and R-6 (numbers) compare with besides the open file's colours. `themed`: the
+// value can change with a theme, or another set has a token of this name.
+function activeTokens(pp) {
+  const colourTokens = [];
+  const valueTokens = [];
+  const names = new Map();
+  const catalog = pp.library?.local?.tokens;
+  for (const set of Array.from(catalog?.sets ?? [])) {
     for (const t of Array.from(set.tokens ?? [])) {
-      const hex = t.type === 'color' ? hexOf(t.resolvedValue) : null;
-      if (hex && out.length < MAX_LIBRARY_ITEMS) out.push({ id: t.id, name: String(t.name ?? ''), value: '#' + hex });
+      const name = String(t.name ?? '');
+      names.set(name, (names.get(name) ?? 0) + 1);
+      if (!set.active) continue;
+      if (t.type === 'color') {
+        const hex = hexOf(t.resolvedValue);
+        if (hex && colourTokens.length < MAX_LIBRARY_ITEMS) colourTokens.push({ id: t.id, name, value: '#' + hex });
+      } else if (TOKEN_VALUE_TYPES.includes(t.type)) {
+        const value = Number(t.resolvedValue);
+        if (Number.isFinite(value) && valueTokens.length < MAX_LIBRARY_ITEMS) valueTokens.push({ id: t.id, name, type: t.type, value });
+      }
     }
   }
-  return out;
+  const themes = Array.from(catalog?.themes ?? []).length > 0;
+  return { colourTokens, valueTokens: valueTokens.map((t) => ({ ...t, themed: themes || names.get(t.name) > 1 })) };
 }
 
 const libraryColoursOf = (lib) => {
@@ -477,7 +497,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     const reuse = {};
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
-      try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
+      try { Object.assign(reuse, activeTokens(pp)); } catch { Object.assign(reuse, { colourTokens: [], valueTokens: [] }); }
       reuse.detached = openDetaches(page.id);
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }

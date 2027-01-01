@@ -182,3 +182,15 @@ describe('SRS-26 a replacement that lost its page', () => {
     expect(resultText(a, { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toContain('An extra instance may be there.')
   })
 })
+
+describe('SRS-26 FR-5.5 use-token texts', () => {
+  const tk = (over = {}) => ({ type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 }, ...over })
+  const a = actionFor('use-token', { targets: [{ type: 'layer', id: 'a' }], expects: [[{ property: 'radius', value: 8 }]], asset: tk(), lossless: true })
+
+  it('AC-2: label, preview and what a theme loses', () => {
+    expect(a.label).toBe('Use token radius.md')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({ changes: 'Token radius.md on corner radius 8', stays: 'The value stays 8.', lost: 'Nothing is lost' })
+    expect(previewOf(a, { fixed: ['a'] }, tk({ themed: true })).lost).toBe('Nothing now. The value can change when the theme changes.')
+    expect(accessibleName(a, { layerName: 'Card' })).toBe('Link Card to token radius.md')
+  })
+})

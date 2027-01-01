@@ -11,7 +11,10 @@
 //   X  fix action (FR-3). Lossless: one click on a finding, compares value and link only. Lossy: preview,
 //      then apply. Apply reads every target again in the same step. A lossy fix may have to wait after it
 //      placed the new instances: then it checks again after the wait, and removes what it placed when it
-//      does not go on (FR-3.6).
+//      does not go on (FR-3.6). A token link is lossless and waits too: one click writes the targets that
+//      still match, and after the wait they are checked again; the token is taken off where it does not
+//      go on (FR-5.5). An undo during the wait and a page change, after which the token stays on and the
+//      target is reported as not known, are not modelled.
 //   A  what the agent is given: findings that are not hidden (FR-4.5, FR-6.6).
 //   S  library search: which libraries are connected and read; the empty-state claim (FR-4.6).
 //
@@ -76,7 +79,8 @@ module srs26_reuse_guardrails {
   var phase: str              // "none", "preview", or "waiting" (instances placed, not finished)
   var named: Set[int]         // the targets the preview names
   var seen: Design            // what the preview read
-  var temp: Set[int]          // targets for which a new instance was placed and is not yet settled
+  var temp: Set[int]          // targets for which a new instance was placed (or a token applied) and is not settled
+  var waitLossless: bool      // the fix that waits is a token link
   // last fix (ghosts, plus the report the user gets)
   var lastKind: str           // "none", "applied", "undone", "other"
   var lastPre: Design
@@ -128,7 +132,7 @@ module srs26_reuse_guardrails {
     assetState' = ASSETS.mapBy(a => "same"),
     turn' = false, moving' = false, onPage' = true,
     found' = Set(), atCheck' = NOTHING, ignored' = Set(), ignoredGroups' = Set(),
-    phase' = "none", named' = Set(), seen' = NOTHING, temp' = Set(),
+    phase' = "none", named' = Set(), seen' = NOTHING, temp' = Set(), waitLossless' = false,
     lastKind' = "none", lastPre' = NOTHING, lastPost' = NOTHING, lastSeen' = NOTHING,
     lastNamed' = Set(), lastLossless' = false, lastWaited' = false, lastNamedIgnored' = false,
     lastUndoSteps' = 0,
@@ -143,7 +147,7 @@ module srs26_reuse_guardrails {
   action keepWorld = all { assetState' = assetState, turn' = turn, moving' = moving, onPage' = onPage }
   action keepFound = all { found' = found, atCheck' = atCheck }
   action keepIgnored = all { ignored' = ignored, ignoredGroups' = ignoredGroups }
-  action keepFix = all { phase' = phase, named' = named, seen' = seen, temp' = temp }
+  action keepFix = all { phase' = phase, named' = named, seen' = seen, temp' = temp, waitLossless' = waitLossless }
   action keepLast = all {
     lastPre' = lastPre, lastPost' = lastPost, lastSeen' = lastSeen, lastNamed' = lastNamed,
     lastLossless' = lastLossless, lastWaited' = lastWaited, lastNamedIgnored' = lastNamedIgnored,
@@ -210,13 +214,13 @@ module srs26_reuse_guardrails {
       phase != "waiting",
       t != Set(),
       t.subseteq(LAYERS) or t.size() == 1,
-      phase' = "preview", named' = t, seen' = design, temp' = temp, lastKind' = lastKind,
+      phase' = "preview", named' = t, seen' = design, temp' = temp, waitLossless' = waitLossless, lastKind' = lastKind,
       keepDesign, keepWorld, keepFound, keepIgnored, keepLast, keepSearch,
     }
   }
   action closePreview = all {
     phase == "preview",
-    phase' = "none", named' = Set(), seen' = seen, temp' = temp, lastKind' = lastKind,
+    phase' = "none", named' = Set(), seen' = seen, temp' = temp, waitLossless' = waitLossless, lastKind' = lastKind,
     keepDesign, keepWorld, keepFound, keepIgnored, keepLast, keepSearch,
   }
 
@@ -257,7 +261,7 @@ module srs26_reuse_guardrails {
         else if (G_ONE_UNDO) pushed(undoStack, design)
         else changed.fold(undoStack, (st, l) => pushed(st, post.set(l, design.get(l)))),
       phase' = "none", named' = Set(), seen' = seen,
-      temp' = if (G_CLEAN) Set() else temp.exclude(done),
+      temp' = if (G_CLEAN) Set() else temp.exclude(done), waitLossless' = waitLossless,
       lastKind' = "applied",
       lastPre' = design, lastPost' = post, lastSeen' = ref, lastNamed' = ns,
       lastLossless' = lossless, lastWaited' = waited,
@@ -291,14 +295,35 @@ module srs26_reuse_guardrails {
     phase == "preview", allowed(named), named.subseteq(LAYERS),
     named.exists(l => design.get(l) == seen.get(l)),
     phase' = "waiting", temp' = named.filter(l => design.get(l) == seen.get(l)),
-    named' = named, seen' = seen, lastKind' = lastKind,
+    named' = named, seen' = seen, waitLossless' = false, lastKind' = lastKind,
     keepDesign, keepWorld, keepFound, keepIgnored, keepLast, keepSearch,
   }
-  // ... then check everything again, and remove the originals or the new instances.
+  // Lossless with a wait (a token link): one click, the targets that still match are written, wait ...
+  action clickWait(ls: Set[int], v: int): bool = {
+    val ns = fixable.filter(k => ls.contains(k.target) and LAYERS.contains(k.target)
+      and (not(G_SAME_ASSET) or k.value == v)).map(k => k.target)
+    val t = ns.filter(l => and {
+      not(design.get(l).lost),
+      not(G_RECHECK) or and {
+        design.get(l).value == atCheck.get(l).value,
+        not(G_LINK_STATE) or design.get(l).link == atCheck.get(l).link,
+      },
+    })
+    all {
+      phase == "none", t != Set(), allowed(ns),
+      phase' = "waiting", named' = t, seen' = atCheck, temp' = t, waitLossless' = true, lastKind' = lastKind,
+      lastNamedIgnored' = found.exists(k => ns.contains(k.target) and isIgnored(k)),
+      lastPre' = lastPre, lastPost' = lastPost, lastSeen' = lastSeen, lastNamed' = lastNamed,
+      lastLossless' = lastLossless, lastWaited' = lastWaited, lastUndoSteps' = lastUndoSteps, lastWorld' = lastWorld,
+      repApplied' = repApplied, repSkipped' = repSkipped, repFailed' = repFailed,
+      keepDesign, keepWorld, keepFound, keepIgnored, keepSearch,
+    }
+  }
+  // ... then check everything again, and remove the originals or the new instances (or take the token off).
   action finish(bad: Set[int]): bool = all {
     phase == "waiting",
     lastNamedIgnored' = lastNamedIgnored,
-    write(named, seen, bad, false, true, allowed(named), G_RECHECK_WAIT),
+    write(named, seen, bad, waitLossless, true, allowed(named), G_RECHECK_WAIT),
   }
 
   action undo = all {
@@ -360,6 +385,7 @@ module srs26_reuse_guardrails {
       ignore(l), ignoreGroup(a), restore(l), restoreGroup(a),
       openPreview(LAYERS, a), openPreview(ls, a), openPreview(Set(l), a), closePreview,
       click(LAYERS, a, Set()), click(ls, a, ls), click(Set(l), a, Set()),
+      clickWait(LAYERS, a), clickWait(ls, a), clickWait(Set(l), a),
       apply(Set()), apply(ls), place, finish(Set()), finish(ls),
       undo, giveToAgent, search(lib, lib), search(lib, Set(a)), showEmpty,
     }
@@ -438,8 +464,10 @@ module srs26_reuse_guardrails {
   val w_nothing_applied = not(fixRan and repSkipped == lastNamed)
   val w_link_after_text_edit = not(fixRan and lastLossless
     and repApplied.exists(l => lastPre.get(l).text != lastSeen.get(l).text))
-  val w_waited_applied = not(fixRan and lastWaited and repApplied != Set())
-  val w_waited_stopped = not(fixRan and lastWaited and repApplied == Set())
+  val w_waited_applied = not(fixRan and lastWaited and not(lastLossless) and repApplied != Set())
+  val w_waited_stopped = not(fixRan and lastWaited and not(lastLossless) and repApplied == Set())
+  val w_link_waited_applied = not(fixRan and lastWaited and lastLossless and repApplied != Set())
+  val w_link_waited_stopped = not(fixRan and lastWaited and lastLossless and repApplied == Set())
   val w_asset_fixed_off_page = not(fixRan and repApplied == Set(OWN_ITEM) and not(lastWorld.onPage))
   val w_undone = not(lastKind == "undone")
   val w_fixed_then_checked = not(fixRan and repApplied != Set() and repApplied.forall(l => atCheck.get(l).link == 1))

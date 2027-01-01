@@ -59,3 +59,23 @@ describe('SRS-26 the lint read for R-1', () => {
     expect(Object.keys(r.root.children[0].strokes[0])).toEqual(['color', 'opacity', 'width'])
   })
 })
+
+describe('SRS-26 the lint read for R-6', () => {
+  it('AC-7 (P-5): number tokens of active sets, themed with a second set of the name or a theme', () => {
+    const t = (name, value, type = 'borderRadius') => token(name, value, type)
+    const sets = [tokenSet(true, [t('md', 8), t('sp', 4, 'spacing'), t('op', 1, 'opacity')]), tokenSet(false, [t('md', 12)])]
+    const r = read({ library: { tokens: { sets } } })
+    expect(r.valueTokens).toEqual([
+      { id: 'md', name: 'md', type: 'borderRadius', value: 8, themed: true },
+      { id: 'sp', name: 'sp', type: 'spacing', value: 4, themed: false },
+    ])
+    expect(read({ library: { tokens: { sets, themes: [{}] } } }).valueTokens[1].themed).toBe(true)
+  })
+
+  it('P-6: marks a layer whose corners differ', () => {
+    const fake = fakePenpot(page([rect('a', 0, 0, 10, 10)]))
+    Object.assign(fake.penpot.currentPage.root.children[0], { borderRadiusTopLeft: 8, borderRadiusTopRight: 0, borderRadiusBottomRight: 8, borderRadiusBottomLeft: 8 })
+    globalThis.penpot = { library: { local: { id: 'me' }, connected: [] } }
+    expect(buildLintTree(fake.penpot, { need: ['radius', 'reuse'] }).root.children[0].cornersDiffer).toBe(true)
+  })
+})

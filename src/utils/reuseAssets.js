@@ -50,6 +50,9 @@ export function reuseAssets({ read = {}, index = null, mains = null }) {
   const tokens = (read.colourTokens ?? []).map((t) => ({
     type: 'token', id: t.id, libraryId: localId, libraryName: THIS_FILE, local: true, name: t.name, color: hexOf(t.value), opacity: 1,
   })).filter((t) => t.color);
+  const valueTokens = (read.valueTokens ?? []).map(({ type, ...t }) => ({
+    ...t, type: 'token', tokenType: type, libraryId: localId, libraryName: THIS_FILE, local: true,
+  }));
   const components = [];
   if (mains) {
     const not = (name, why) => {
@@ -69,8 +72,8 @@ export function reuseAssets({ read = {}, index = null, mains = null }) {
   }
   const pagePartial = !!read.truncated;
   const complete = usable && !pagePartial && (read.scope?.kind ?? 'page') === 'page' && !notCompared.length;
-  const assets = colours.length + tokens.length + components.length;
-  return { colours, tokens, mains: components, comparison: { compared, notCompared, pagePartial, complete, assets } };
+  const assets = colours.length + tokens.length + valueTokens.length + components.length;
+  return { colours, tokens, valueTokens, mains: components, comparison: { compared, notCompared, pagePartial, complete, assets } };
 }
 
 const namesOf = (comparison, why) => comparison.notCompared.filter((n) => n.why === why).map((n) => n.name);

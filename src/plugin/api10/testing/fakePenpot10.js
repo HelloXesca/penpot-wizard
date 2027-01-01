@@ -177,6 +177,15 @@ export function createFakePenpot10(options = {}) {
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
       get tokens() { return { ...(rec.tokens ?? {}) }; },
+      // as U-7: readable only after the layout wait, and applying it again takes it off. `options.tokenFails` never applies.
+      applyToken(token, properties) {
+        note('shape.applyToken');
+        if (writable(rec) && !options.tokenFails) pendingTokens.push({ rec, name: token.name, properties: [...properties] });
+      },
+      get borderRadiusTopLeft() { return rec.corners?.[0] ?? rec.borderRadius ?? 0; },
+      get borderRadiusTopRight() { return rec.corners?.[1] ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomRight() { return rec.corners?.[2] ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomLeft() { return rec.corners?.[3] ?? rec.borderRadius ?? 0; },
       // a test makes a layout board with record(id).flex = {}
       get flex() { return layoutView(rec, 'flex'); },
       get grid() { return layoutView(rec, 'grid'); },
@@ -711,6 +720,14 @@ export function createFakePenpot10(options = {}) {
   const pageById = (id) => pages.find((p) => p.id === id);
 
   // ---------- tokens ----------
+  const pendingTokens = [];
+  function settleTokens() {
+    for (const { rec, name, properties } of pendingTokens.splice(0)) {
+      const tokens = { ...(rec.tokens ?? {}) };
+      for (const p of properties) { if (tokens[p] === name) delete tokens[p]; else tokens[p] = name; }
+      rec.tokens = tokens;
+    }
+  }
   function tokenView(set, t) {
     return {
       get id() { return t.id; },
@@ -722,6 +739,7 @@ export function createFakePenpot10(options = {}) {
       get description() { return t.description; },
       set description(d) { t.description = d; },
       get resolvedValueString() { return String(t.value); },
+      get resolvedValue() { return Number.isFinite(Number(t.value)) ? Number(t.value) : String(t.value); },
       remove() { set.tokens = set.tokens.filter((x) => x !== t); },
       duplicate() { return tokenView(set, { ...t, id: nextId('token') }); },
       applyToShapes() {},
@@ -1023,7 +1041,7 @@ export function createFakePenpot10(options = {}) {
     generateMarkup(shapes, o = {}) { note('generateMarkup'); return o.type === 'svg' ? '<svg></svg>' : shapes.map((s) => `<div class="${s.name}"></div>`).join(''); },
     generateStyle() { note('generateStyle'); return options.bigCss ? 'a{}'.repeat(20000) : '.x { color: red; }'; },
     generateFontFaces() { note('generateFontFaces'); return Promise.resolve('@font-face { font-family: Inter; }'); },
-    waitForLayoutUpdate() { if (options.realGrid) layout(); return Promise.resolve(); },
+    waitForLayoutUpdate() { settleTokens(); if (options.realGrid) layout(); return Promise.resolve(); },
     waitForSave() { return Promise.resolve(); },
     alignHorizontal() {},
     alignVertical() {},

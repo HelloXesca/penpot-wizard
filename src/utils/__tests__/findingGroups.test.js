@@ -162,3 +162,11 @@ describe('SRS-26 FR-4.2 Reuse groups', () => {
     expect(groupView(group).countText).toBe('2')
   })
 })
+
+describe('SRS-26 FR-4.2 R-6 groups', () => {
+  it('AC-5: names the token', () => {
+    const asset = { type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 } }
+    const F = (key) => ({ key, rule: 'R-6', level: 'hint', shapes: [{ id: key, name: key }], owner: { id: 'u', path: [] }, measured: { kind: 'token' }, message: 'm', fix: { text: 'f' }, asset })
+    expect(groupView(groupFindings([F('a'), F('b')])[0]).what).toBe('2 values equal token radius.md but do not use it.')
+  })
+})

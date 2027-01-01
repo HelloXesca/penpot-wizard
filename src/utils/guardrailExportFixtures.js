@@ -76,6 +76,7 @@ const TREES = {
   'R-3:hint': () => scr([drawnBig()]),
   'R-4:hint': () => scr(['a', 'b', 'c'].map((id, i) => board(id, 16, 100 + i * 60, 120, 40, [text(`${id}t`, 24, 110 + i * 60, 60, 20)]))),
   'R-5:hint': () => scr([drawn()]),
+  'R-6:hint': () => scr([rect('a', 16, 100, 120, 40, { borderRadius: 8 }), rect('b', 16, 160, 120, 40, { borderRadius: 4, tokens: ['borderRadiusTopLeft'] })]),
 };
 
 const drawn = () => board('btn', 16, 100, 120, 40, [text('bt', 40, 110, 40, 20, { characters: 'Buy' })], { fills: [solid('#1f6fd1')] });
@@ -88,6 +89,7 @@ const OPTIONS = {
   'R-3:warning': { reuse: { mains: [{ ...MAIN, signature: partSignature(drawn()) }] } },
   'R-3:hint': { reuse: { mains: [{ ...MAIN, signature: partSignature(mapTree(drawnBig(), (n) => ({ ...n, fills: n.fills && [solid('#d92d20')] }))) }] } },
   'R-5:hint': { reuse: { detached: [{ id: 'btn', componentId: 'button', libraryId: 'acme', libraryName: 'Acme DS', name: 'Button' }] } },
+  'R-6:hint': { reuse: { valueTokens: [{ type: 'token', tokenType: 'borderRadius', id: 'md', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: 8 }] } },
   'R-1:warning': { reuse: { colours: [{ type: 'colour', id: 'danger', libraryId: 'acme', libraryName: 'Acme DS', local: false, name: 'Danger / Red', color: '#d92d20', opacity: 1 }], tokens: [] } },
 };
 
@@ -114,6 +116,7 @@ const NAMES = {
   'R-3:hint': { btn: 'Buy button', bt: 'Buy' },
   'R-4:hint': { a: 'Basic', b: 'Pro', c: 'Team' },
   'R-5:hint': { btn: 'Buy button', bt: 'Buy' },
+  'R-6:hint': { a: 'Card', b: 'Button' },
 };
 const PAGE_NAME = 'Landing';
 

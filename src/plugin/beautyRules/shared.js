@@ -35,6 +35,7 @@ export const TOLERANCES = Object.freeze({
   r3: Object.freeze({ size: 1, layers: 60 }),
   r4: Object.freeze({ size: 1, count: 3 }),
   r5: Object.freeze({ notes: 200 }),
+  r6: Object.freeze({ value: 0.001 }),
 });
 
 /** Per-rule shallow merge of `overrides` over TOLERANCES; the result is frozen. */
