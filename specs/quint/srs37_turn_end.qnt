@@ -69,7 +69,7 @@ module srs37_turn_base {
       call' = call,
       last' = step_("answer", t),
       saw' = { ...saw, late: saw.late or (not(isLive) and not(drop) and openConv != turn.get(t).conv), dropped: saw.dropped or drop,
-        back: saw.back or (isLive and page != home and G_BACK) },
+        back: saw.back or (isLive and page != home and G_BACK and not(call and G_LAST)) },
       exists_' = exists_, openConv' = openConv, home' = home, plugin' = plugin, block' = block,
     }
   }

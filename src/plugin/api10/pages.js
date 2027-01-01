@@ -49,8 +49,10 @@ export async function handleCreatePage(payload) {
   if (name) page.name = name;
   if (open) await pp().openPage(page);
   const after = pageById(page.id);
-  if (!after) return notApplied('the new page');
-  if (name && after.name !== name) return notApplied(`the page name "${name}"`, { pageId: page.id });
+  // a failure after the page was opened says so (SRS-37 FR-7.1)
+  const left = open && pp().currentPage?.id === page.id ? { openedPage: { id: page.id, name } } : {};
+  if (!after) return notApplied('the new page', left);
+  if (name && after.name !== name) return notApplied(`the page name "${name}"`, { pageId: page.id, ...left });
   if (open && pp().currentPage?.id !== page.id) return notApplied('opening the new page', { pageId: page.id });
   return ok(`Page "${after.name}" created${open ? ' and opened' : ''}.`, { pageId: page.id, name: after.name, opened: !!open });
 }

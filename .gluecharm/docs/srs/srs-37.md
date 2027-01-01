@@ -275,6 +275,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 - FR-5.1, FR-5.2: what Penpot does with undo, saving and shortcuts. AC-6, in Penpot. In FR-5.3 the model only says that no block is left. That the next undo takes back what was written is not in it, and the spike of FR-5.4 must show whether Penpot allows it at all.
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
+- FR-7.1: the model has one call or build at a time, and each opens one page. Several calls at once and a script that opens more than one page are covered by unit tests only.
 - FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 

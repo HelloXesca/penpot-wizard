@@ -160,7 +160,7 @@ async function callEnded(run) {
 
 /**
  * FR-7.1: a script can open a page (create-variant-set does), and only its result says so, as `openedPage`
- * { id, from }. Takes that note out of the result, which is for the agent.
+ * { id, from, ids }. Takes that note out of the result, which is for the agent.
  */
 export async function scriptPages(options, script) {
   const held = visit;
@@ -181,7 +181,7 @@ export async function scriptPages(options, script) {
       run ??= visit = { before: page.from, expected: page.from, own: new Set(), during: null, calls: 0 };
       if (agentOf(options) !== BUILDER_ID) run.turnOnly = true;
       run.expected = page.id;
-      run.own.add(page.id);
+      for (const id of page.ids) run.own.add(id);
     }
     if (held) await callEnded(held);
     else if (page && ended) await returnToUserPage({ afterBuild: true });

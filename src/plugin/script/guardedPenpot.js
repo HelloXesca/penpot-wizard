@@ -153,7 +153,7 @@ export function createLedger() {
   const seen = new Set();
   let ops = 0;
   let opsSucceeded = 0;
-  let openedPage = null; // SRS-37 FR-7.1: the page a call left open, and the one open before the first
+  let openedPage = null; // SRS-37 FR-7.1: the page left open, the one open before the first, and all that were opened
   let pendingCreates = 0;
   const ledger = {
     add(id) {
@@ -177,7 +177,7 @@ export function createLedger() {
       return openedPage;
     },
     noteOpened(page) {
-      openedPage = { id: page.id, from: openedPage?.from ?? page.from };
+      openedPage = { id: page.id, from: openedPage?.from ?? page.from, ids: [...(openedPage?.ids ?? []), page.id] };
     },
     get pendingCreates() {
       return pendingCreates;

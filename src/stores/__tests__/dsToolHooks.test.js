@@ -395,7 +395,7 @@ describe('SRS-37 FR-7.1: a turn that ends while something still runs', () => {
   })
 
   const script = (result) => scriptPages(other, async () => { go(1); await settle(); return result() })
-  const out = () => ({ success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[0] } })
+  const out = () => ({ success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[0], ids: [b.pageIds[1]] } })
 
   it('a script that opened a page: the turn goes back, and the agent does not get the note', async () => {
     expect(await script(out)).toEqual({ success: true })
@@ -406,6 +406,17 @@ describe('SRS-37 FR-7.1: a turn that ends while something still runs', () => {
   it('a script that opens a page after open-page is not taken for a move of the user', async () => {
     await openPage({ pageId: b.pageIds[2] }, other)
     await script(out)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('open-page earlier in the turn, then one script that opens two pages', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    await scriptPages(other, async () => {
+      go(2); go(1)
+      await settle()
+      return { success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[1], ids: [b.pageIds[2], b.pageIds[1]] } }
+    })
     await returnToUserPage(); await wait()
     expect(cur()).toBe(0)
   })

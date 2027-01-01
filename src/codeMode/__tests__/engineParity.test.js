@@ -126,7 +126,7 @@ describe('SRS-37 FR-7.1: pages and scripts on both engines', () => {
   it.each(['plugin', 'quickjs'])('%s: the result says which page the script left open, also when it failed', async (engine) => {
     const r = await run(engine, 'await api.createVariantSet({});')
     expect(r.success).toBe(false)
-    expect(r.openedPage).toEqual({ id: 'p2', from: 'p1' })
+    expect(r.openedPage).toEqual({ id: 'p2', from: 'p1', ids: ['p2'] })
   })
 
   it.each(['plugin', 'quickjs'])('%s: a script cannot open a page with create-page', async (engine) => {
