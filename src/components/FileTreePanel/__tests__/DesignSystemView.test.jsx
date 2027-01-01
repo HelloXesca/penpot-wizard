@@ -14,6 +14,7 @@ import { dispatchClientQuery } from '@/plugin/dispatch'
 import { ClientQueryType as T } from '@/types/types'
 import { storedOf } from '@/utils/dsHome'
 import { setRelocationBuilt } from '@/utils/relocationSwitch'
+import { SWITCHES } from '@/utils/switches'
 import { buildFile, names } from '@/utils/__tests__/dsHomeFixtures'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -65,6 +66,8 @@ afterEach(() => {
 
 describe('the design system view', () => {
   it('AC-3 (FR-1.3): the view names the home and the reason', async () => {
+    setRelocationBuilt(false)
+    onTestFinished(() => setRelocationBuilt(SWITCHES.relocation))
     await open([{ name: 'Page 1' }])
     expect(view().querySelector('h3').textContent).toBe('Design system')
     // SRS-25 §9.4: with relocation switched off nothing stands between the title and the home
@@ -98,7 +101,7 @@ describe('the design system view', () => {
 
   it('AC-3: a chosen board that became a component says so, with relocation switched on', async () => {
     setRelocationBuilt(true)
-    onTestFinished(() => setRelocationBuilt(false))
+    onTestFinished(() => setRelocationBuilt(SWITCHES.relocation))
     const b = await open([{ name: 'Page 1', loose: ['Card'] }])
     b.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', storedOf({ pageId: b.pageIds[0], boardId: b.ids.Card }))
     await act(async () => { await readHome({ force: true }) })

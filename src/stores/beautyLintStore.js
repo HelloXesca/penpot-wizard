@@ -112,6 +112,13 @@ function shownLevelOf(f, v2, opinion) {
   return routeShow(v2, f.rule, level) ? level : null;
 }
 
+/** Keys of the findings of the last check that the list does not show because the user hid their level. */
+export function levelHiddenKeys() {
+  const result = $beautyLint.get().result;
+  const found = [...(result?.findings ?? []), ...(result?.cut ?? [])];
+  return found.filter((f) => !shownLevelOf(f, $guardrailsV2.get(), $opinionList.get())).map(keyOf);
+}
+
 function isVisible(f, v2, file, opinion) {
   if (!shownLevelOf(f, v2, opinion)) return false;
   return !file.ignored[keyOf(f)] && !file.dismissed[keyOf(f)];

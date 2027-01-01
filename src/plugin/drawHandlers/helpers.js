@@ -32,6 +32,15 @@ export function findLibraryTypography(typographyId, libraryId) {
   throw new Error(`Typography ${typographyId} not found${libraryId ? ` in library ${libraryId}` : ''}. Use get-library to list typographies.`);
 }
 
+/**
+ * Links a text to a library style. Penpot's `shape.applyTypography` saves a connected library's style under the open
+ * file's id, where there is no such style; `applyToText` of the style saves the library's id.
+ */
+export function applyTextStyle(shape, typography) {
+  if (typeof typography.applyToText === 'function') typography.applyToText(shape);
+  else shape.applyTypography(typography);
+}
+
 const stripLink = ({ libraryColorId: _c, libraryId: _l, ...rest }) => rest;
 
 /**
@@ -177,9 +186,7 @@ export function setParamsToShape(shape, params) {
   // FR-3.6: the typography first, so explicit text properties override it
   if (typographyId) {
     if (shape.type !== PenpotShapeType.TEXT) throw new Error('typographyId only applies to text shapes.');
-    const typography = findLibraryTypography(typographyId, libraryId);
-    if (typeof shape.applyTypography === 'function') shape.applyTypography(typography);
-    else typography.applyToText(shape);
+    applyTextStyle(shape, findLibraryTypography(typographyId, libraryId));
   }
 
   if (shape.type === PenpotShapeType.TEXT) {

@@ -65,6 +65,8 @@ export async function loadBuilder(rootDir = root) {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   const mod = await vite.ssrLoadModule('/src/utils/guardrailExport.js');
+  // the website describes main, where moving components is off: its button is never named there (SRS-37 FR-1.3)
+  (await vite.ssrLoadModule('/src/utils/relocationSwitch.js')).setRelocationBuilt(false);
   return { build: mod.buildGuardrailExport, close: () => vite.close() };
 }
 

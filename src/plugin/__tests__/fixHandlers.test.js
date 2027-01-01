@@ -463,6 +463,15 @@ describe('SRS-26 FR-5.2 use-text-style', () => {
     asset: { type: 'typography', id: style.id, value: six }, args: { typographyId: style.id, libraryId: fake.penpot.library.local.id }, ...over,
   })
 
+  it('AC-3 (FR-5.2): a style of a connected library is linked under that library, not under the open file', async () => {
+    fake = createFakePenpot10({ connected: [{ id: 'lib-type', name: 'Type', colors: [], typographies: [{ id: 'body', name: 'Body', ...six }] }] })
+    globalThis.penpot = fake.penpot
+    const a = word()
+    const over = { asset: { type: 'typography', id: 'body', value: six }, args: { typographyId: 'body', libraryId: 'lib-type' } }
+    expect((await apply(p([a], over))).payload).toMatchObject({ fixed: [a.id] })
+    expect(fake.record(a.id)).toMatchObject({ typographyRefId: 'body', typographyRefFile: 'lib-type' })
+  })
+
   it('AC-3: applies the style and keeps content, colour and opacity', async () => {
     const a = word()
     expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })

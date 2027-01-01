@@ -53,5 +53,7 @@ describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
     expect(json.version).toBe(PINNED_VERSION)
     expect(json.plugin.commit).toMatch(/^([0-9a-f]{40}(-dirty)?|unknown)$/)
     expect(json.rules).toHaveLength(59)
+    // whatever the switch says, the export is that of relocation off
+    expect(text).not.toContain('Plan the move puts it in the home.')
   }, 30000)
 })

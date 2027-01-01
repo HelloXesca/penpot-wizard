@@ -3,15 +3,16 @@
  * the message of each Drawer, the block of the two directors and the tool's answer.
  */
 
+import { SWITCHES } from './switches.js'
+
 export const BUILD_SCREENS_ID = 'build-screens'
 export const SCREEN_CALL = 'build-screen'
 export const MAX_DRAWERS = 4
 export const MIN_SCREENS = 2
 export const MAX_SCREENS = 8
 
-/** The agents that get the tool and its block. Empty: nobody has them. */
-// Off (SRS-34 §10 says why); 'web-projects-director' and 'penpot-wizard' turn it on.
-export const BUILD_SCREENS_AGENT_IDS = []
+/** The agents that get the tool and its block. Empty: nobody has them. Its switch is in switches.js. */
+export const BUILD_SCREENS_AGENT_IDS = SWITCHES.buildScreens ? ['web-projects-director', 'penpot-wizard'] : []
 export const getsBuildScreens = (agent) => BUILD_SCREENS_AGENT_IDS.includes(agent?.id) && agent.delegates !== false
 
 export const BUILD_SCREENS_INSTRUCTIONS = `<build_screens>

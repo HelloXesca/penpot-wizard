@@ -187,3 +187,43 @@ export function scopeText({ hasResult, kind, truncated, dropped, selectionTotal 
   };
   return `${covers()} ${MEASURED}`;
 }
+
+/** SRS-34 FR-9.1, FR-9.7: the button Fix now of the Page check list. Drafts for the product owner. */
+export const FIX_NOW = Object.freeze({
+  label: 'Fix now',
+  running: 'Fixing\u2026',
+  undo: 'Undo with Ctrl+Z (Cmd+Z on Mac).',
+  nothing: 'Nothing here can be fixed by code.',
+  notBetter: 'The fix did not make the page better, so it was undone.',
+  changed: 'The page changed meanwhile. Try again.',
+  yours: 'You changed the page meanwhile, so the fix was kept as it is.',
+  tooLarge: 'The page is too large to fix at once.',
+  layoutStale: 'Penpot is still laying out the page. Try again.',
+  layoutUnavailable: 'This Penpot cannot check a fix, so nothing was changed.',
+  busy: 'Something else is changing the page. Try again.',
+  failed: 'The fix did not work, so nothing was changed.',
+  stopped: 'Stopped. Nothing was changed.',
+  unknown: 'The fix may be on the page. Look at it before you go on.',
+  unchecked: 'The fix could not be checked.',
+  gone: 'The fix did not help and could not be undone by the plugin.',
+});
+
+const WHY = {
+  'not-better': 'notBetter', harm: 'notBetter', page: 'changed', changed: 'changed', 'too-large': 'tooLarge',
+  'layout-stale': 'layoutStale', 'layout-unavailable': 'layoutUnavailable',
+};
+const findings = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
+
+/** The line for a result of runFix (utils/fixRun.js). */
+export function fixNowText({ status, why, unchecked, outcomeUnknown, edit }) {
+  if (status === 'applied') {
+    const left = edit.findingsLeft
+      ? ` ${edit.findingsLeft} ${edit.findingsLeft === 1 ? 'is' : 'are'} left for you or the agent.` : '';
+    return `Fixed ${findings(edit.findingsFixed)}.${left} ${unchecked ? `${FIX_NOW.unchecked} ` : ''}${FIX_NOW.undo}`;
+  }
+  if (status === 'kept') return why === 'user-changed' ? FIX_NOW.yours : FIX_NOW.gone;
+  if (status === 'busy') return FIX_NOW.busy;
+  if (status === 'stopped') return FIX_NOW.stopped;
+  if (status === 'failed') return outcomeUnknown ? `${FIX_NOW.unknown} ${FIX_NOW.undo}` : FIX_NOW.failed;
+  return FIX_NOW[WHY[why] ?? 'nothing'];
+}
