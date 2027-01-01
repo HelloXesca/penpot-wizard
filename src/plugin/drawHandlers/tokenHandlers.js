@@ -538,6 +538,8 @@ export function handleModifyTokensSet(payload) {
         const finalValue = value !== undefined ? value : existing.value;
         const finalName = newName || existing.name;
         const finalDescription = description !== undefined ? description : (existing.description || undefined);
+        // a token that already has the new name stays, so its presence says nothing about this one
+        const taken = finalName !== existing.name && tokens.some((t) => t.name === finalName);
         let old;
         try {
           const kept = { type: existing.type, name: existing.name, value: existing.value, description: existing.description || undefined };
@@ -548,7 +550,7 @@ export function handleModifyTokensSet(payload) {
         } catch (err) {
           let reason = err?.message || String(err);
           // SRS-38 FR-3.5: a value that cannot be set must not cost the token
-          if (old && !getTokens().some((t) => t.name === finalName)) {
+          if (old && (taken || !getTokens().some((t) => t.name === finalName))) {
             try {
               setDescription(addTokenCompat(targetSet, old.type, old.name, old.value), old.description);
               reason += '. The token keeps its old value';

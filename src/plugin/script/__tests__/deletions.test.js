@@ -3,6 +3,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../../api10/testing/fakePenpot10'
 import { createScriptRunner } from '../scriptRunner'
+import { beginSession, endSession, configureUndoSession } from '../undoSession'
+import { beginRun, endRun } from '../../textFit'
+import { z } from 'zod'
+import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
+import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
+import { runScript, createMutex } from '@/codeMode/runScript'
+import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
 import { takeRefused } from '../protected'
 import { dispatchClientQuery } from '../../dispatch'
 import { resetTurnState } from '../../api10/turnState'
@@ -31,10 +38,18 @@ beforeEach(() => {
 })
 afterEach(() => { delete globalThis.penpot })
 
+// api.* as the chat tools: one request each
+const ask = (id, type, shape) => ({ id, inputSchema: z.object(shape), function: (input) => dispatchClientQuery(type, input) })
+const apiTools = () => [
+  ask('create-component', T.CREATE_COMPONENT, { shapeIds: z.array(z.string()) }),
+  ask('delete-shape', T.DELETE_SHAPE, { shapeId: z.string() }),
+  ask('modify-tokens-set', T.MODIFY_TOKENS_SET, { setId: z.string(), tokensToRemove: z.array(z.string()) }),
+]
+
 async function run(code) {
   const prepared = prepareScript(code)
-  const reply = await createScriptRunner({ tools: [] }).handleScriptRun({
-    runId: 'run', source: prepared.source, lineOffset: prepared.lineOffset, surface: 'penpot', onError: 'keep',
+  const reply = await createScriptRunner({ tools: apiTools() }).handleScriptRun({
+    runId: 'run', source: prepared.source, lineOffset: prepared.lineOffset, surface: 'both', onError: 'keep',
     limits: { timeoutMs: 2000, maxSyncSliceMs: 500, layoutWaitMs: 200, saveWaitMs: 200 },
   })
   return reply.payload
@@ -65,7 +80,10 @@ describe('SRS-38 FR-1: a script deletes nothing protected', () => {
     const before = there()
     const out = await run(`try { ${code()} } catch (e) { return e.message }`)
     expect(out.result).toContain(tool)
-    expect(out.refusedDeletions).toEqual([{ kind, name: expect.any(String), tool }])
+    expect(out.refusedDeletions).toEqual([{ kind, id: expect.any(String), name: expect.any(String), tool }])
+    expect(out.result).toContain('itself, not in a script, with ')
+    // a token goes by its name in its set, the rest by their id
+    expect(out.result).toContain(kind === 'token' ? `setId "${ids.set}" and tokensToRemove ["ink"]` : `"${out.refusedDeletions[0].id}"`)
     expect(there()).toEqual(before)
   })
 
@@ -81,7 +99,7 @@ describe('SRS-38 FR-1: a script deletes nothing protected', () => {
   it('the next script cannot delete what an earlier one made', async () => {
     await run(`const s = ${lib}.tokens.addSet({ name: 'tmp' })`)
     const out = await run(`${lib}.tokens.sets[1].remove()`)
-    expect(out.refusedDeletions).toEqual([{ kind: 'token set', name: 'tmp', tool: 'remove-tokens-set' }])
+    expect(out.refusedDeletions).toEqual([{ kind: 'token set', id: expect.any(String), name: 'tmp', tool: 'remove-tokens-set' }])
   })
 
   it('a board of the script with the original of the user moved into it stays', async () => {
@@ -92,9 +110,80 @@ describe('SRS-38 FR-1: a script deletes nothing protected', () => {
   it('an object of an unknown kind is refused', async () => {
     fake.penpot.library.local.tokens.later = { name: 'new thing', remove: () => { throw new Error('ran') } }
     const out = await run(`${lib}.tokens.later.remove()`)
-    expect(out.refusedDeletions).toEqual([{ kind: 'object', name: 'new thing', tool: null }])
+    expect(out.refusedDeletions).toEqual([{ kind: 'object', id: undefined, name: 'new thing', tool: null }])
     expect(out.error.message).toContain('the user can do it in Penpot')
   })
+})
+
+describe('SRS-38 FR-1.4: what is own, by raw calls and by api.*', () => {
+  it('a component made from an original of the user is not own, nor one from a layer that holds it', async () => {
+    for (const given of [ids.original, ids.holder]) {
+      const out = await run(`const c = ${lib}.createComponent([${shape(given)}]); c.mainInstance().remove()`)
+      expect(out.refusedDeletions?.[0]).toMatchObject({ kind: 'layer' })
+    }
+    expect(fake.penpot.currentPage.getShapeById(ids.original)).toBeTruthy()
+    const viaApi = await run(`const r = await api.createComponent({ shapeIds: [${JSON.stringify(ids.holder)}] });
+      ${shape(ids.holder)}.remove()`)
+    expect(viaApi.refusedDeletions?.[0]).toMatchObject({ kind: 'layer' })
+  })
+
+  it('a set or a token added under a name of the user is not own', async () => {
+    const out = await run(`const s = ${lib}.tokens.addSet({ name: 'brand' });
+      const t = ${lib}.tokens.sets[0].addToken({ type: 'color', name: 'ink', value: '#222222' });
+      try { t.remove() } catch (e) {} s.remove()`)
+    expect(out.refusedDeletions?.map((r) => r.kind)).toEqual(['token', 'token set'])
+  })
+
+  it('made by api.*, removed by a raw call, and the other way round', async () => {
+    const out = await run(`const a = penpot.createBoard(); const made = await api.createComponent({ shapeIds: [a.id] });
+      ${lib}.components[1].mainInstance().remove();
+      const b = penpot.createBoard(); const c = ${lib}.createComponent([b]);
+      await api.deleteShape({ shapeId: c.mainInstance().id });
+      ${lib}.tokens.sets[0].addToken({ type: 'color', name: 'mine', value: '#333333' });
+      await api.modifyTokensSet({ setId: ${JSON.stringify(ids.set)}, tokensToRemove: ['mine'] }); return 1`)
+    expect(out.error).toBeUndefined()
+    expect(out.refusedDeletions).toBeUndefined()
+    expect(fake.penpot.library.local.tokens.sets[0].tokens.map((t) => t.name)).toEqual(['ink'])
+  })
+
+  it('two originals of one name give two entries, each with its id', async () => {
+    const board = fake.penpot.createBoard()
+    board.name = 'Button'
+    const other = fake.penpot.library.local.createComponent([board]).mainInstance()
+    const out = await run(`for (const id of ${JSON.stringify([ids.original, other.id])}) {
+      try { penpot.currentPage.getShapeById(id).remove() } catch (e) {} }`)
+    expect(out.refusedDeletions.map((r) => r.id)).toEqual([ids.original, other.id])
+  })
+})
+
+describe('SRS-38 AC-3: the refusals are in the result of run-script, in both engines', () => {
+  const engines = {
+    plugin: () => {
+      const runner = createScriptRunner({ tools: apiTools() })
+      return createPluginEngine({ send: async (type, payload) => (type === 'SCRIPT_RUN' ? runner.handleScriptRun(payload) : { success: true, payload: { evaluator: 'function' } }) })
+    },
+    quickjs: () => {
+      configureUndoSession({ getPenpot: () => fake.penpot })
+      const send = async (type, payload) => {
+        if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
+        if (type === 'SCRIPT_END') return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds) } }
+        return dispatchClientQuery(type, payload)
+      }
+      return createQuickjsEngine({ send, getTools: apiTools })
+    },
+  }
+
+  it.each(Object.keys(engines))('%s', async (engine) => {
+    const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+    registry.register(engines[engine]())
+    const r = await runScript({
+      code: `try { await api.deleteShape({ shapeId: ${JSON.stringify(ids.original)} }) } catch (e) {} return 1`,
+      agentCodeMode: { engine, limits: { timeoutMs: 5000, maxSyncSliceMs: 500 } },
+      deps: { registry, mutex: createMutex(), debug() {} },
+    })
+    expect(r.engine).toBe(engine)
+    expect(r.refusedDeletions, JSON.stringify(r)).toEqual([{ kind: 'layer', id: ids.original, name: 'Button', tool: 'delete-shape' }])
+  }, 30000)
 })
 
 describe('SRS-38 FR-3.1: the tool requests refuse without the card', () => {
@@ -132,5 +221,19 @@ describe('SRS-39 AC-1: applyTypography in a script', () => {
     expect(out.error).toBeUndefined()
     expect(fake.record(t.id)).toMatchObject({ fontFamily: 'Inter', fontSize: '16' })
     expect(fake.record(t.id).rangeTypos).toEqual([{ start: 0, end: 5, id: made.payload.typographies[0].id }])
+  })
+
+  it('a name that is not in the set is no reason to refuse: "not found", and the rest is done', async () => {
+    const reply = await dispatchClientQuery(T.MODIFY_TOKENS_SET, { setId: ids.set, tokensToRemove: ['nope'] })
+    expect(reply.success, reply.message).toBe(true)
+    expect(reply.payload.errors[0].reason).toContain('not found')
+    expect(takeRefused()).toEqual([])
+  })
+
+  it('a bad change onto a name that exists still loses no token (FR-3.5)', async () => {
+    fake.penpot.library.local.tokens.sets[0].addToken({ type: 'color', name: 'paper', value: '#FFFFFF' })
+    const reply = await dispatchClientQuery(T.MODIFY_TOKENS_SET, { setId: ids.set, tokensToModify: [{ name: 'ink', newName: 'paper', type: 'nope' }] })
+    expect(reply.payload.errors[0].reason).toContain('keeps its old value')
+    expect(fake.penpot.library.local.tokens.sets[0].tokens.map((t) => t.name).sort()).toEqual(['ink', 'paper'])
   })
 })

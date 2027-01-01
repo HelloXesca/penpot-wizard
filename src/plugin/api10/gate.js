@@ -15,7 +15,7 @@ import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
 import { beforeRequest, afterRequest } from './touched';
 import { afterTool, beforeTool } from '../textFit';
-import { deletionRefusal } from '../script/protected';
+import { deletionRefusal, watchMade } from '../script/protected';
 import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
 import {
   checkPageWrite,
@@ -82,6 +82,9 @@ export async function runGated(type, payload, handler, meta = {}) {
   const pre = beforeRequest(type, payload, meta);
   const ctx = { ensureCheckpoint, turn: getTurnState };
   const texts = beforeTool(type, input); // SRS-40 FR-2.1
+  // SRS-38 FR-1.4: what api.* makes in a script is the script's own too
+  const made = outerUndoOpen() && /COMPONENT|VARIANT|TOKEN|DESIGN_SYSTEM/.test(type)
+    ? watchMade([].concat(input?.shapeIds ?? []).map((id) => pp()?.currentPage?.getShapeById(id))) : null;
   const history = pp()?.history;
   const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
   // SRS-23 FR-2.4: every write marks the project index, and counts as running until its handler ends.
@@ -95,6 +98,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   } catch (err) {
     result = fail(errorText(err));
   } finally {
+    made?.();
     if (writes) endProjectWrite(write, meta.projectLists);
     // Also after a failure: the comment may have been written.
     if (meta.projectComments) noteCommentWrite();

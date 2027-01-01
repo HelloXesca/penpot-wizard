@@ -148,7 +148,8 @@ The card itself came from a security review (19 December 2026) and was never wri
 **Built, 1 January 2027, not yet tried in Penpot.** All decisions D-1 to D-6 are taken as recommended, provisionally.
 
 - FR-1.1, FR-1.3, FR-1.4 and `remove()` of FR-1.2: `src/plugin/script/protected.js` and the guard of both script engines (`deletions.test.js`).
-- FR-2.1, FR-2.2: the error names the tool; the result lists every refused deletion.
+- FR-2.1, FR-2.2: the error names the tool and the id to call it with; the result lists every refused deletion, one entry per object.
+- FR-1.4: one list of own things per run, for raw calls and `api.*`. Not own: a component made from an original of the user or from a layer that holds one, and a token set, token or theme added under a name that was there.
 - FR-3.1 for `delete-shape` and `modify-tokens-set`, FR-3.2 to FR-3.4: the card (`approvalCard.test.js`). FR-3.5: the old token is put back.
 - FR-4.1, FR-4.2 and the instructions: the script guide, the shared instructions and the README.
 
