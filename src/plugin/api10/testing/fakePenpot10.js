@@ -186,10 +186,10 @@ export function createFakePenpot10(options = {}) {
         if (!pendingTokens.length) setTimeout(settleTokens, options.tokenDelayMs ?? 20);
         pendingTokens.push({ rec, name: token.name, properties: [...properties] });
       },
-      get borderRadiusTopLeft() { return rec.corners?.[0] ?? rec.borderRadius ?? 0; },
-      get borderRadiusTopRight() { return rec.corners?.[1] ?? rec.borderRadius ?? 0; },
-      get borderRadiusBottomRight() { return rec.corners?.[2] ?? rec.borderRadius ?? 0; },
-      get borderRadiusBottomLeft() { return rec.corners?.[3] ?? rec.borderRadius ?? 0; },
+      get borderRadiusTopLeft() { return rec.corners?.[0] ?? rec.borderRadiusTopLeft ?? rec.borderRadius ?? 0; },
+      get borderRadiusTopRight() { return rec.corners?.[1] ?? rec.borderRadiusTopRight ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomRight() { return rec.corners?.[2] ?? rec.borderRadiusBottomRight ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomLeft() { return rec.corners?.[3] ?? rec.borderRadiusBottomLeft ?? rec.borderRadius ?? 0; },
       // a test makes a layout board with record(id).flex = {}
       get flex() { return layoutView(rec, 'flex'); },
       get grid() { return layoutView(rec, 'grid'); },
