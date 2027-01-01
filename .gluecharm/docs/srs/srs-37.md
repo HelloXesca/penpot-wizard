@@ -92,7 +92,7 @@ All switches are in one file, `src/utils/switches.js` ("the switch file"), each 
 | Several screens at once | `buildScreens` | 19 to 24 | SRS-34 phase 3 |
 | Fast edits | `fastEdits` | 25 to 30 | SRS-34 phase 6 |
 
-The lines of the two for scripts and of `drawingHelpers` are read by no code until their parts are built.
+The lines of the two for scripts and of `drawingHelpers` are read since part 6.16 PR-4.
 
 ## 5. Faults that no SRS covers
 

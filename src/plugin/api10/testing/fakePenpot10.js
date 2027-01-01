@@ -23,6 +23,8 @@
 // cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
 // its place again, and brings a new one inside. A saved version is laid out too.
 //
+// `options.uuids`: ids that the tools' schemas take. `options.readable`: `in` sees the properties of a shape, as get-shape needs.
+//
 // `options.realRow` (SRS-36 part 6.14): `layout()` packs the children of a flex board that are not absolute along
 // `flex.dir`, from its corner and in child order, so that a wider layer pushes the later ones.
 //
@@ -64,7 +66,7 @@ export function createFakePenpot10(options = {}) {
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-  const nextId = (p) => `${p}-${++seq}`;
+  const nextId = (p) => (options.uuids ? `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}` : `${p}-${++seq}`);
   // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
   const control = {};
   const note = (n) => {
@@ -324,6 +326,8 @@ export function createFakePenpot10(options = {}) {
         }
         return undefined;
       },
+      // `'fills' in shape` is true in Penpot, and get-shape asks that way
+      ...(options.readable ? { has: (target, key) => key in target || (typeof key === 'string' && key in rec) } : {}),
       set(target, key, value) {
         if (RELATIVE[key]) {
           note(`set:${key}`);

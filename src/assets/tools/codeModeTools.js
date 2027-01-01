@@ -1,7 +1,7 @@
 // Code-mode tools: `run-script` and `describe-api` (SRS-3 FR-1.1, FR-3.1, FR-3.2, FR-4.5, AC-8).
 //
 // createCodeModeTools(agentCtx?) -> [runScriptDef, describeApiDef]   (registry-shaped definitions)
-//   agentCtx = { codeMode?: agent.codeMode config,
+//   agentCtx = { codeMode?: agent.codeMode config, ui?: scripts and docs have the `ui` helpers,
 //                singleTools?: false for an agent that has no single tools (SRS-34 FR-6.1) }
 //   execute (`function`) takes (args, options) like every tool here; `options.abortSignal` (AI SDK)
 //   is forwarded to runScript, which never throws.
@@ -54,6 +54,7 @@ const SINGLE_TOOLS_USE = 'use the single-operation tools for one-off edits.';
 
 export function createCodeModeTools(agentCtx = {}) {
   const codeMode = agentCtx?.codeMode;
+  const ui = agentCtx?.ui === true;
 
   const runScriptTool = {
     id: RUN_SCRIPT_ID,
@@ -78,6 +79,8 @@ export function createCodeModeTools(agentCtx = {}) {
         code: input?.code,
         onError: input?.onError,
         agentCodeMode: config,
+        dropEmpty: agentCtx?.singleTools === false, // SRS-34 FR-6.1
+        ui,
         signal: options?.abortSignal,
         toolCallId: options?.toolCallId,
         deps: { apiFnNames },
@@ -106,9 +109,9 @@ export function createCodeModeTools(agentCtx = {}) {
       const allIds = scriptableTools.map((t) => t.id);
       const { names, group } = input || {};
       if (!(Array.isArray(names) && names.length) && !group) {
-        return { success: true, message: 'API index', payload: { index: buildApiIndex(tools, { allIds }) } };
+        return { success: true, message: 'API index', payload: { index: buildApiIndex(tools, { allIds, ui }) } };
       }
-      const { text, unknown } = describeApi(tools, { names, group, allIds });
+      const { text, unknown } = describeApi(tools, { names, group, allIds, ui });
       return {
         success: unknown.length === 0 || text.length > 0,
         message: unknown.length ? `Unknown or out-of-scope: ${unknown.join(', ')}` : 'API signatures',

@@ -1,5 +1,5 @@
 // Part 6.16: one list of build switches, and each reader follows its line.
-// @covers SRS-25 AC-11, SRS-34 FR-8.1
+// @covers SRS-25 AC-11, SRS-34 FR-5, FR-6.1, FR-8.1
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { SWITCHES } from '../switches'
@@ -14,6 +14,9 @@ const readers = async (switches) => {
     buildScreens: (await import('../screenBuild')).BUILD_SCREENS_AGENT_IDS.length > 0,
     fastEdits: (await import('../fastEditSwitch')).fastEditsBuilt(),
     fixNow: (await import('../fixNowSwitch')).fixNowBuilt(),
+    scriptsComponentBuilder: (await import('../../codeMode/agentMode')).CODE_MODE_AGENTS.includes('component-builder'),
+    scriptsModifier: (await import('../../codeMode/agentMode')).CODE_MODE_AGENTS.includes('modifier'),
+    drawingHelpers: (await import('../../codeMode/uiHelpers')).UI_HELPER_AGENT_IDS.length > 0,
   }
 }
 
@@ -25,12 +28,12 @@ describe('SRS-25 AC-11 the list of switches', () => {
   })
 
   it.each([false, true])('every reader follows its line: %s', async (on) => {
-    expect(await readers(all(on))).toEqual({ relocation: on, buildScreens: on, fastEdits: on, fixNow: on })
+    expect(await readers(all(on))).toEqual(all(on))
   })
 
   // FR-1.3: one line, one feature
-  it.each(['relocation', 'buildScreens', 'fastEdits', 'fixNow'])('SRS-37 FR-1.3: %s off alone leaves the others on', async (key) => {
-    expect(await readers({ ...all(true), [key]: false })).toEqual({ relocation: true, buildScreens: true, fastEdits: true, fixNow: true, [key]: false })
+  it.each(Object.keys(SWITCHES))('SRS-37 FR-1.3: %s off alone leaves the others on', async (key) => {
+    expect(await readers({ ...all(true), [key]: false })).toEqual({ ...all(true), [key]: false })
   })
 })
 

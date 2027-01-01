@@ -3,13 +3,15 @@
 //
 // PUBLIC API
 //   schemaToTs(zodSchema, { maxDepth? })     -> compact TypeScript type text
-//   buildApiIndex(tools, { groups? })        -> grouped index, one line per function
-//   describeApi(tools, { names?, group?, allIds? }) -> { text, unknown: string[] }
+//   buildApiIndex(tools, { groups?, ui? })   -> grouped index, one line per function
+//     ui: the agent has the `ui` helpers (SRS-34 FR-5.5): they are a group of their own, not on api
+//   describeApi(tools, { names?, group?, allIds?, ui? }) -> { text, unknown: string[] }
 //   scriptableFnNames(tools)                 -> Map<toolId, fnName>
 // Descriptions are the tools' own text (they already embed positionAdvice/parentAdvice).
 
 import { z } from 'zod';
 import { buildFunctionNames } from './naming.js';
+import { UI_DOCS, UI_INDEX } from './uiHelpers.js';
 
 const DEFAULT_MAX_DEPTH = 3;
 const MAX_DESC_CHARS = 110;
@@ -99,7 +101,7 @@ const groupOf = (t) => t.group || 'other';
  * Grouped index for the prompt and for describe-api with no arguments.
  * `names` come from the FULL tool list so they match the plugin's facade names.
  */
-export function buildApiIndex(tools, { groups, allIds } = {}) {
+export function buildApiIndex(tools, { groups, allIds, ui = false } = {}) {
   const names = buildFunctionNames(allIds || tools.map((t) => t.id));
   const order = [];
   const byGroup = new Map();
@@ -111,23 +113,32 @@ export function buildApiIndex(tools, { groups, allIds } = {}) {
   }
   return order
     .map((g) => `${g}:\n${byGroup.get(g).map((t) => `  api.${names.get(t.id)} - ${firstSentence(t.description)}`).join('\n')}`)
+    .concat(ui ? [UI_INDEX] : [])
     .join('\n');
 }
 
 /** Full signatures for selected functions (by fn name or tool id) or a whole group. */
-export function describeApi(tools, { names, group, allIds } = {}) {
+export function describeApi(tools, { names, group, allIds, ui = false } = {}) {
   const fn = buildFunctionNames(allIds || tools.map((t) => t.id));
   const byName = new Map(tools.map((t) => [fn.get(t.id), t]));
   const byId = new Map(tools.map((t) => [t.id, t]));
   let selected = [];
   const unknown = [];
+  const isUi = (key) => ui && /^ui(\.\w+)?$/.test(key);
+  let docs = false;
   if (Array.isArray(names) && names.length) {
     for (const n of names) {
       const key = String(n).replace(/^api\./, '');
+      if (isUi(key)) {
+        docs = true;
+        continue;
+      }
       const t = byName.get(key) || byId.get(key);
       if (t) selected.push(t);
       else unknown.push(String(n));
     }
+  } else if (group && isUi(group)) {
+    docs = true;
   } else if (group) {
     selected = tools.filter((t) => groupOf(t) === group);
     if (!selected.length) unknown.push(String(group));
@@ -136,6 +147,6 @@ export function describeApi(tools, { names, group, allIds } = {}) {
   const text = selected.map((t) => {
     const doc = [oneLine(t.description), ...paramDocs(t.inputSchema)].map((l) => ` * ${l}`).join('\n');
     return `/**\n${doc}\n */\napi.${fn.get(t.id)}(args: ${schemaToTs(t.inputSchema)}): Promise<any>; // payload of the tool`;
-  }).join('\n\n');
-  return { text, unknown };
+  });
+  return { text: (docs ? [UI_DOCS, ...text] : text).join('\n\n'), unknown };
 }

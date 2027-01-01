@@ -27,15 +27,15 @@ export const SWITCHES = Object.freeze({
   // again goes on when something was repaired. SRS-34 §5 and §10.
   // SRS-37 faults: 14-16.
   fixNow: true,
-  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper).
-  // Fault 31 is repaired by part 6.23, not yet tried in Penpot.
+  // Scripts for the Component Builder (SRS-34 FR-6). Known faults: the pictures are not compared blind yet; with the
+  // pages read and the scripts of the joint repairs it is not tried in Penpot (fault 31 is repaired by part 6.23).
   // SRS-37 faults: 31.
-  scriptsComponentBuilder: false,
-  // Scripts for the Modifier. Not decided yet. Details wait until the pictures are compared.
+  scriptsComponentBuilder: true,
+  // Scripts for the Modifier (SRS-34 FR-6). Known faults: details wait until the pictures are compared.
   // SRS-37 faults: 18.
-  scriptsModifier: false,
-  // Drawing helpers. Known faults: screens took longer with the helpers (140 s against 79 s); the smaller sets
-  // U1 to U3 are not decided.
+  scriptsModifier: true,
+  // Drawing helpers (SRS-34 FR-5). Known faults: no gain seen. Requests with them were slower and dearer, and in the
+  // 6 last runs the agent called none of them (spike 6.19, SRS-34 §10).
   // SRS-37 faults: 17.
-  drawingHelpers: false,
+  drawingHelpers: true,
 });

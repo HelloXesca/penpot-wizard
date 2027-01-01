@@ -7,7 +7,16 @@
 //   run-research: S-3 cross-page placement and 2000 components (slow); not part of run-all
 //   run-research-s1: S-1 connected-library read (plugin side, read-only); not part of run-all
 //   run-v4: automated SRS-8 check V-4 (/name), real model turns; not part of run-all
-//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false }
+//   run-srs23-signals | run-srs23-reads | run-srs23-person-local | run-srs23-person-remote | run-srs23-lib-watch
+//     | run-srs23-lib-writer: SRS-23 measurements; run-srs23-search: project search (step 2); run-srs23-index: the index (step 3). Not part of run-all. The person checks need no reply:
+//     they show the instruction (progress.say) and watch the file. Start LIB-watch and LIB-writer with the
+//     panel buttons: every open E2E tab polls the same command, so both tabs would run it.
+//   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
+//   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
+//   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
+//   adhoc args: { code, engine?, onError?, ui?: true, dropEmpty? }; ui: the script has the `ui` helpers;
+//     dropEmpty: as for an agent on CODE_MODE_AGENTS (SRS-34 FR-6.1)
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui? } }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
 //   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
@@ -88,7 +97,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'adhoc') {
-      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep' });
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: true } : {}), ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
@@ -96,7 +105,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       const what = args?.speed === undefined || args.speed === null
         ? { prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer') }
         : { speed: String(args.speed), clean: args.clean === true };
-      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined, projectSearch: args?.projectSearch === false ? false : undefined });
+      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined, projectSearch: args?.projectSearch === false ? false : undefined, phase2: args?.phase2 && typeof args.phase2 === 'object' ? args.phase2 : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'trial') return post({ commandId: id, trial: await handlers.trial(args ?? {}) });
