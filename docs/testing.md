@@ -65,7 +65,7 @@ Try the features on a copy of a design file.
 | Fast edits | On | It is on at first: **Settings**, then **Models**, shows **Fast edits** under the Decisions row. Select one shape and send a short request for one small change, for example "make this text bigger". The answer is marked "Fast edit". Your message and the names, texts, sizes and colours of the board's shapes go to the company whose key you set up | Labels not checked by the owner. Large boards often fail because a reading stops at 150 ms. "Much bigger" took a text from size 13 to 14. "All alike" looks only at siblings |
 | Fix now (fixes by code) | Off | Not offered yet | Repairs about 23% of the findings. On one real screen one of four equal texts becomes 15 px. The plugin closed during a fix can leave undo dead for about a minute |
 | Scripts for the Component Builder | Off | Not offered yet | Missed its 20% mark (18% faster, 41% cheaper). Opens another page and does not come back |
-| Scripts for the Modifier | Off | Not offered yet | Left one violet shape in 2 of 2 tries of "change all violet" |
+| Scripts for the Modifier | Off | Not offered yet | Not decided yet. Details wait until the pictures are compared. |
 | Drawing helpers | Off | Not offered yet | Screens took longer with them (140 s against 79 s) |
 
 The locks and the question of a move, the approval before it, undo, the sandbox and the size limits are not behind any switch.

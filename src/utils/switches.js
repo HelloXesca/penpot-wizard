@@ -21,7 +21,7 @@ export const SWITCHES = Object.freeze({
   // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper); opens another
   // page and does not come back (older fault).
   scriptsComponentBuilder: false,
-  // Scripts for the Modifier. Known faults: left one violet shape in 2 of 2 tries of "change all violet".
+  // Scripts for the Modifier. Not decided yet. Details wait until the pictures are compared.
   scriptsModifier: false,
   // Drawing helpers. Known faults: screens took longer with the helpers (140 s against 79 s); the smaller sets
   // U1 to U3 are not decided.

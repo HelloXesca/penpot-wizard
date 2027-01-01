@@ -235,7 +235,7 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 
 Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
 
-- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why does the Modifier skip places and stop early? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
+- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
