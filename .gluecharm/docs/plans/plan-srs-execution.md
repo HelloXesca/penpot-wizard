@@ -231,8 +231,8 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Then it tries** the most promising ways in Penpot, smallest first, with at least three runs per side. The mark is set before the runs and includes the time to the first finished screen and the average wait, not only the total.
 - **Limit:** $1.50, inside the budget of the run.
 - **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
-- **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost; the blind look is open (SRS-34 §10).
-- **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`; the tries in Penpot and the blind look are open.
+- **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost, and the owner's blind look (SRS-34 §10).
+- **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`.
 - **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: it drew everything with `ui.*`, which takes only hex, the other seven did not (strong evidence from one screen, no proof). The director is now asked to name the library's items in the style and the Drawers to use them as they create layers (SRS-34 FR-8.12); linking afterwards was taken out at review (big repairs: 2 of 3). The row of a stopped screen says only "Stopped". If typed hex values come back in Penpot, the next repair is big number 3. Not yet tried in Penpot.
 - **6.8, drawing helpers:** removed by the owner's decision, 1 January 2027 (no gain seen; SRS-34 §10). The Drawers' library rule no longer names them.
 - **6.35 (not planned yet):** `replace-color` with a hex into a library colour writes the library colour's opacity and does not leave copies alone.
@@ -241,7 +241,7 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 
 Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
 
-- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed. The helpers are removed (1 January); the part about the Modifier stays.
+- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (with scripts it left violet places in 2 of 2 tries, because the agent types the list of colours by hand)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed. The helpers are removed (1 January); the part about the Modifier stays.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why does "much bigger" take a text only from size 13 to 14, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes. **Closed on 1 January 2027:** the causes are found and written in SRS-34 §10, "Spike 6.20"; the repair is 6.29, and four questions wait for the product owner.
 
 ### Cases that no SRS covered, and older faults (parts 6.21 to 6.30)
@@ -289,7 +289,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 - **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off. On the same day the product owner first decided to leave it off, and later to switch it on in `develop` (part 6.16) and to have a spike (part 6.17).
 - **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
   - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
-  - *Modifier:* find why scripts for the Modifier are not good enough yet (details wait until the pictures are compared), repair that, and measure again. Every checklist must pass.
+  - *Modifier:* find why scripts for the Modifier are not good enough yet (violet places are left, because the agent types the list of colours by hand), repair that, and measure again. Every checklist must pass.
   - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 

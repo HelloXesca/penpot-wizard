@@ -11,9 +11,10 @@ export const SWITCHES = Object.freeze({
   // can leave a component missing without a question (repaired on the branch of part 6.15, the first one not).
   // SRS-37 faults: 1-13, 36, 37.
   relocation: false,
-  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18). Open: this version
-  // is not tried in Penpot, the blind look, and about 12% more cost than one agent expected once its big reads are
-  // limited (SRS-37 FR-13). One small fault is kept with the test notes until the blind look. SRS-34 §10.
+  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18) and a failed script
+  // of a Drawer is rolled back (FR-8.13). The owner's blind look passed, and about 12% more cost than one agent, an
+  // estimate once its big reads are limited (SRS-37 FR-13), is accepted; clearly more is not. Open: this version is
+  // not tried in Penpot. SRS-34 §10.
   // SRS-37 faults: 19-24.
   buildScreens: true,
   // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;
@@ -27,11 +28,13 @@ export const SWITCHES = Object.freeze({
   // again goes on when something was repaired. SRS-34 §5 and §10.
   // SRS-37 faults: 14-16.
   fixNow: true,
-  // Scripts for the Component Builder (SRS-34 FR-6). Known faults: the pictures are not compared blind yet; with the
-  // pages read and the scripts of the joint repairs it is not tried in Penpot (fault 31 is repaired by part 6.23).
+  // Scripts for the Component Builder (SRS-34 FR-6). The owner compared the pictures: 3/1/1
+  // and 5/5/5 (new better / old better / same). Known faults: with the pages read and the scripts of the joint repairs
+  // it is not tried in Penpot (fault 31 is repaired by part 6.23).
   // SRS-37 faults: 31.
   scriptsComponentBuilder: true,
-  // Scripts for the Modifier (SRS-34 FR-6). Known faults: details wait until the pictures are compared.
+  // Scripts for the Modifier (SRS-34 FR-6). Known faults: a change asked for
+  // "everywhere" can leave places, because the agent types the list of colours by hand (SRS-34 §10).
   // SRS-37 faults: 18.
   scriptsModifier: true,
 });

@@ -82,3 +82,23 @@ describe('SRS-34: another page opened during a build', () => {
     expect(Array.from(penpot.currentPage.root.children)).toHaveLength(1)
   })
 })
+
+describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
+  // the Drawer asks for nothing: 'keep' is what a script gets without onError
+  const fails = "const r = penpot.createRectangle(); throw new Error('Value not valid')"
+
+  it('leaves nothing on the page, outside its board or inside', async () => {
+    const screenPage = { id: penpot.currentPage.id, refused: () => 'x' }
+    for (const onError of [undefined, 'keep']) {
+      const reply = await runScriptTool.function({ code: fails, onError }, { toolCallId: 's', experimental_context: { screenPage } })
+      expect(reply.success).toBe(false)
+      expect(Array.from(penpot.currentPage.root.children)).toEqual([])
+    }
+  })
+
+  it('a script that belongs to no screen keeps what it made', async () => {
+    const reply = await runScriptTool.function({ code: fails }, { toolCallId: 's' })
+    expect(reply.success).toBe(false)
+    expect(Array.from(penpot.currentPage.root.children)).toHaveLength(1)
+  })
+})

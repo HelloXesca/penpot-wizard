@@ -26,7 +26,7 @@
 
 **Out:** repairing anything of §3, which belongs to the SRS named there; the code of the switches (part 6.16); behaviour that an approved SRS asks for, such as removing the oldest conversation when the storage is full (SRS-33).
 
-**Blind comparison.** The product owner still has to compare pairs of pictures (names `phase1-*`, `phase2-*`, `phase2c-*`, `p64-*`). Where a detail could give away which picture is which, this document says "details wait" and nothing more. SRS-34 §10 holds such details: read it after the comparison.
+**Blind comparison.** The product owner compared the pictures on 1 January 2027 (SRS-34 §10). Nothing is held back in this document any more.
 
 ## 3. Faults that another SRS covers
 
@@ -56,11 +56,11 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 16 | A fix that is put back leaves an empty undo step; a hand edit in the same 0.1 s joins the step | SRS-34 FR-9.5, FR-9.6, §5 | No part yet (known limit) |
 | | **Scripts** | | |
 | 17 | Closed: with the drawing helpers, requests were slower and dearer. The helpers are removed by the owner's decision, 1 January 2027 | SRS-34 FR-5 (removed), NFR-4, NFR-6 | Removed, 6.8 |
-| 18 | Scripts for the Modifier: not decided. Details wait | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
+| 18 | Scripts for the Modifier: a change asked for "everywhere", such as all violet, leaves some places. The agent types the list of colours by hand (2 of 2 tries with scripts, part 6.8) | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
 | | **Several screens at once** | | |
-| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
-| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
-| 21 | One more open point. Details wait | SRS-34 FR-8, §10 | No part yet |
+| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18; the look passes and about 12% more cost is accepted (1 January 2027); this version not yet tried in Penpot |
+| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, the look passes; not yet tried in Penpot |
+| 21 | A script of a Drawer that failed could leave a loose shape on the page, outside its board, and the screen was reported done. Seen in one run | SRS-34 FR-8.13, AC-31 | Repaired in develop with a test; not tried in Penpot |
 | 22 | Stop while the empty boards are removed can say "0 of 4 screens built" although they are there | SRS-34 FR-8.7 | No part yet |
 | 23 | A script that already runs when the user opens another page can draw on that page. The guard for scripts that start later was not tried again in Penpot | SRS-34 FR-8.9, §5, SRS-10 FR-2.6 | No part yet (known limit) |
 | 24 | After a reload during a build, empty boards stay | SRS-34 FR-8.8 | No part yet (known limit) |
@@ -82,7 +82,7 @@ Not in the table: Font weight 500 with "Source Sans Pro" is refused with the lis
 
 ## 4. The switches
 
-All switches are in one file, `src/utils/switches.js` ("the switch file"), each with the numbers of its faults in §3 (part 6.16). The table of [the test guide](../../../docs/testing.md#before-a-release-to-main) says which are on. Read that table and the comments of the file only after the blind comparison.
+All switches are in one file, `src/utils/switches.js` ("the switch file"), each with the numbers of its faults in §3 (part 6.16). The table of [the test guide](../../../docs/testing.md#before-a-release-to-main) says which are on.
 
 | Feature | Line of the switch file | Faults of §3 | Its SRS |
 |---|---|---|---|
@@ -111,7 +111,7 @@ The two lines for scripts are read since part 6.16 PR-4.
 | **U-11** | Drawn work is not saved for a while | One plugin run that draws without a pause: 10,000 layers were sent 20 s later, in one request, when the drawing had stopped. Later builds of 8 screens did not show it; the longest time without a save was 1.5 s, or 8.5 s with scripts of 8 s | A reload in that time loses the work | Wait until Penpot says that it has saved | Assumed: Penpot sends nothing while a plugin keeps it busy |
 | **U-12** | `get-current-page` gives an agent the whole page, however large it is | Ask for four screens without building them at once. Near the end the agent reads the page again. 2 of 2 such runs (part 6.4) | Cost, no harm to the design. The two reads had 374,000 and 474,000 characters (109,000 and 135,000 tokens) and cost about $0.016 and $0.022, of $0.043 and $0.037 for the whole runs: about 37% and 60%. On a larger page the model's own limit could be reached; not tried | None | Read in the code: `getCurrentPage` in `src/plugin/mainHandlers.js` cuts only the list of colours. Layers, and the layers of every component, have no limit |
 
-**Sources:** SRS-34 §10 (U-3, U-4, U-5, U-7, U-8, U-11; read it only after the blind comparison), SRS-26 "Results of part 6.1" (U-3), SRS-25 §9.4 (U-9), and the notes of the run of 30 December 2026 to 1 January 2027, which are kept outside the repository (U-1, U-2, U-5, U-6, U-10 to U-12). For U-12 the sizes and the cost of the reads are as the test run reported them; the cost of the whole runs is from its log.
+**Sources:** SRS-34 §10 (U-3, U-4, U-5, U-7, U-8, U-11), SRS-26 "Results of part 6.1" (U-3), SRS-25 §9.4 (U-9), and the notes of the run of 30 December 2026 to 1 January 2027, which are kept outside the repository (U-1, U-2, U-5, U-6, U-10 to U-12). For U-12 the sizes and the cost of the reads are as the test run reported them; the cost of the whole runs is from its log.
 
 **Why U-12 is here.** SRS-10 FR-1.4 limits what a tool reads, but it is a rule for the new tools of SRS-10, and `get-current-page` is older. It also counts items, not characters. SRS-3 C-9 names large reads only as a risk, and SRS-3 FR-1.3 limits only what a script returns.
 

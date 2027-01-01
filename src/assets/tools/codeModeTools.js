@@ -76,7 +76,8 @@ export function createCodeModeTools(agentCtx = {}) {
       let result = await scriptPages(options, () => runScript({
         pageId: screen?.id,
         code: input?.code,
-        onError: input?.onError,
+        // SRS-34 FR-8.13: a failed script of a screen would leave loose shapes beside its board
+        onError: screen ? 'rollback' : input?.onError,
         agentCodeMode: config,
         dropEmpty: agentCtx?.singleTools === false, // SRS-34 FR-6.1
         signal: options?.abortSignal,
