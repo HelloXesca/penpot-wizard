@@ -51,14 +51,17 @@ for s in EST:
             com='; '.join(f"{p['id']} {p['name']}: {p['status']}"+(f" ({p['note']})" if p['note'] else '')+reps(p) for p in act if p['status'] not in fin) or 'Between parts'
         else:run='-';e=prev+h*pace;com='Waiting'
         prev=max(prev,e);eta='~'+when(e)
-    rows.append({'id':s,'name':NAME[s],'finished':len(done),'not_working':bad(q),'total':len(q),'state':'finished' if q and len(done)==len(q) else 'running' if act else 'waiting','running':run,'eta':when(b if q and len(done)==len(q) else e),'parts':[{**p,'result':R[p['id']],'rounds':p.get('rounds'),**dict(zip(('small','big','no_kind'),off.repairs(p))),'running':dur(st(p),f(p['finished']) if p.get('finished') else f(p['updated']) if p['status'] in fin else n) if p['status']!='waiting' else ''} for p in q]})
+    rows.append({'id':s,'name':NAME[s],'finished':len(done),'not_working':bad(q),'total':len(q),'state':'finished' if q and len(done)==len(q) else 'running' if act else 'waiting','running':run,'eta':when(b if q and len(done)==len(q) else e),'parts':[{**p,'result':R[p['id']],'had_spike':off.had_spike(p,P),'rounds':p.get('rounds'),**dict(zip(('small','big','no_kind'),off.repairs(p))),'running':dur(st(p),f(p['finished']) if p.get('finished') else f(p['updated']) if p['status'] in fin else n) if p['status']!='waiting' else ''} for p in q]})
     print(f"| {s}. {NAME[s]} | {len(done)} of {len(q)}{nw(q)} | {run} | {eta} | {com} |")
 print(f"| **Total** | **{sum(p['status'] in fin for p in P)} of {len(P)}{nw(P)}** | **{dur(f(j['started']),n)}** | **~{when(prev)}** | Spent ${j['spent_usd']:.2f} of ${j['budget_usd']} |")
 print('\nBlocked:',j['blocked'] or 'nothing')
 print(f'More than {LIMIT} big repairs:',', '.join(f"{p['id']} ({off.repairs(p)[1]})" for p in P if off.repairs(p)[1]>LIMIT) or 'none')
 print('Running parts with a repair of a kind not recorded:',', '.join(f"{p['id']} ({off.repairs(p)[2]})" for p in P if p['status'] not in fin|{'waiting'} and off.repairs(p)[2]) or 'none')
 print('Finished but not described on /done or /off:',', '.join(off.missing()) or 'none')
+print('Off without a spike:',', '.join(off.no_spike(P)) or 'none')
+print('Finished but without a changelog post:',', '.join(off.unposted()) or 'none')
+print('Off or left out, but with a post:',', '.join(p['id'] for p in P if p['status'] in off.OFF and p.get('post')) or 'none')
 print('\nRunning parts (raw):')
 for p in P:
     if p['status'] not in fin|{'waiting'}:print(' ',p['id'],p['lane'],p['name'],'|',p['status'],'| running',dur(st(p),n),'| last update',p['updated'],'| PR',p['pr'])
-if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':F-bad(P),'not_working':bad(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'big_limit':LIMIT,'stages':rows}))
+if J:_p(json.dumps({'now':when(T.now()),'finished':sum(p['status'] in fin for p in P),'successful':F-bad(P),'not_working':bad(P),'total':len(P),'running':dur(f(j['started']),n),'eta':when(prev),'pace':round(pace,2),'eta_ms':int(prev.timestamp()*1000),'spent':j['spent_usd'],'budget':j['budget_usd'],'blocked':j['blocked'],'no_spike':off.no_spike(P),'big_limit':LIMIT,'stages':rows}))
