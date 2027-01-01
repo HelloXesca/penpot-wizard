@@ -197,7 +197,7 @@ describe('SRS-36 FR-2 the locks together', () => {
 
   it('counts what was moved and names what is wrong', () => {
     const units = [unit(), unit({ id: 'x', st: 'checked', copy: 'gone' })]
-    const out = judge({ file: lock(units, { rest: { s: rest } }) }, { m: read(HOLE), x: read({ main: null }) })
+    const out = judge({ file: lock(units, { rest: { s: rest } }) }, { m: read(HOLE), x: read() })
     expect(out.summary).toEqual({
       total: 2, moved: 1, changed: false, elsewhere: false,
       faults: [{ id: 'm', left: ['missing'], changed: false, back: true, x: undefined, name: 'Button', screen: 'Login', home: 'Components' }],
@@ -213,6 +213,20 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect([same.summary.elsewhere, answers(same.summary)]).toEqual([false, { go: true, restore: true, back: false }])
     const changed = judge({ file: lock(units, { rest: other }) }, design(5))
     expect([changed.summary.elsewhere, answers(changed.summary)]).toEqual([true, { go: true, restore: false, back: true }])
+  })
+
+  it.each([
+    ['deleted', { main: null }],
+    ['resized', { main: { parent: 'home', box: [-800, 0, 130, 40, 0] } }],
+  ])('FR-3.4: a moved component that somebody %s takes the version away', (_name, r) => {
+    const units = [unit(), unit({ id: 'x', st: 'checked' })]
+    const out = judge({ file: lock(units) }, { m: read(HOLE), x: read(r) })
+    expect([out.summary.elsewhere, answers(out.summary).restore]).toEqual([true, false])
+  })
+
+  it('with nothing unfinished and no version, says why', () => {
+    const none = interruptedText({ moved: 1, total: 2, faults: [] }, { go: true, restore: false, back: false })
+    expect(none.note).toContain("so the plugin doesn't restore a version")
   })
 
   it('FR-3.2: a component is left out when its parent, name or size changed', () => {

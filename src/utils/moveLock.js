@@ -198,8 +198,8 @@ export function mayGo(lock, verdicts, when = 'found') {
 }
 
 /**
- * FR-3.4: true when a screen of the run with nothing unfinished is not as kept: somebody changed it, and restoring the
- * version would take that back. Where a variant set left, the layout has run since: nobody can tell.
+ * FR-3.4: true when a screen of the run with nothing unfinished is not as kept, or a moved component is not as it was:
+ * somebody changed it, and restoring the version would take that back. Where a variant set left, the layout has run since: nobody can tell.
  */
 function changedElsewhere(lock, reads, verdicts) {
   const around = aroundOf(lock, reads);
@@ -208,6 +208,8 @@ function changedElsewhere(lock, reads, verdicts) {
   return lock.units.some((u) => {
     const read = reads[u.id];
     const kept = lock.rest?.[u.p];
+    // a component that was moved and checked, and since then deleted, moved on or resized
+    if (u.st === 'checked' && (verdicts[u.id].state === 'gone' || !sameBox(read.main.box.slice(2), u.box.slice(2)))) return true;
     return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!read && !!kept && !read.gone && !asKept(read, kept, around);
   });
 }

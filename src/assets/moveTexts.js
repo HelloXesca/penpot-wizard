@@ -126,6 +126,7 @@ export const MOVE_TEXTS = {
     return `Go back puts ${listed(names)} back into ${one ? screen : 'their screens'}${takes}. Nothing else changes.`;
   },
   cantPutBack: "The plugin can't put it back safely. The version from before the move is in Penpot's history. Restoring it there also removes every change made since then.",
+  cantGoBack: "Something was changed since the move stopped, so the plugin doesn't restore a version. The one from before the move is in Penpot's history. Restoring it there also removes every change made since then.",
   ignoreKeeps: (what) => `Ignore changes nothing: ${what}`,
   ignoreMissing: (name, screen, home) => `${name} stays missing in ${screen}. Its original is in ${home}.`,
   ignoreExtra: (name, screen) => `the extra copy of ${name} stays in ${screen}.`,
@@ -182,6 +183,6 @@ export function interruptedText({ moved, total, faults }, can) {
   return {
     text: `${T.interrupted(moved, total)} ${said.length ? lines(said, line) : T.nothingMissing}`,
     stays: faults.length ? lines(faults, kept) : null,
-    note: (can.back && alone()) || (!can.restore && T.cantPutBack) || null,
+    note: (can.back && alone()) || (!can.restore && (faults.length ? T.cantPutBack : T.cantGoBack)) || null,
   };
 }

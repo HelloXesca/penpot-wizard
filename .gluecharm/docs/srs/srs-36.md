@@ -63,8 +63,9 @@
 - **FR-3.2 Continue.** Offered only when no unfinished component's screen is changed. The plugin first saves a version. Then it sets each unfinished component right: it removes the copy it left beside the original, places a missing copy in the kept place, brings the original inside its home, or writes a layout value that is already there. It never writes the place of a copy that exists, another layer, the screen, a cell or an order. Then it checks by the same verdict and moves the rest. The check is tried once: a component that does not pass it is marked in the lock, counts as changed from then on, and Continue is not offered again for it. The click approves the list in the message. If a component has changed since the first approval, it is left out and named, or, if nothing else is left, a new plan is made. Continue asks again, without writing, when the words or the buttons of the message have changed.
 - **FR-3.3 Ignore.** Always offered. Changes nothing in the design and removes both locks. What stays is said before the click, and a missing copy is said once more afterwards. After that the plugin does not remember it.
 - **FR-3.4 Go back.** Two kinds, never both.
-  - While no screen of the run differs from what the plugin left, **Go back to the version from before** restores the saved version. It asks first, with the text of SRS-25, and then **once more**, because the plugin cannot see what was changed elsewhere in the file since the move stopped.
+  - While no screen of the run differs from what the plugin left, and no moved component was deleted, moved on or resized, **Go back to the version from before** restores the saved version. It asks first, with the text of SRS-25, and then **once more**, because the plugin cannot see what was changed elsewhere in the file since the move stopped.
   - When a screen of the run differs, the version is not offered: it would take the user's change back. **Go back** then puts only the unfinished components back into their screens and removes their copies, one undo step each. It is offered only where the place is certain for every one of them: not marked; no copy but the one the lock names; the original has the kept size and rotation; the screen has the kept size, rotation, flip and layout (it may have moved); the other layers are the same, in the same order (they may have moved or changed size, not in a grid); a copy that is there has the kept order or cell and, without a layout, the kept place. After writing, the plugin checks the original's order, cell and size (without a layout also its place and that no other layer moved) and `validate()`. A check that fails says so and marks the component; it never says done.
+  - When the version is not offered and nothing is unfinished, the message says that something was changed since the move stopped, and points to Penpot's history.
   - Where neither is offered, the message says why and points to Penpot's history.
 - **FR-3.5 Only a click.** A chat message, an agent or a script never answers the question (SRS-25 FR-5.4).
 - **FR-3.6 Texts (proposal, D-3).** Each button is described by its line. When Continue goes away while it has the focus, the focus goes to the first button left.
@@ -257,7 +258,7 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 - A layer that a run has not begun and that has left its screen counts as a change of that screen.
 - Continue that could not be checked because another page was opened is not marked; the next look judges it anew.
 - After Go back, in a screen with a layout the original's distance is not compared: its order or cell is its place.
-- `plugin.js` with the switch on grew: 400,399 of 409,600 bytes, against 398,724 before (develop at 10d0f45). The plan expected it to shrink.
+- `plugin.js` with the switch on grew: 400,381 of 409,600 bytes, against 398,724 before (develop at 10d0f45). The plan expected it to shrink.
 
 **Limits that stay**
 
