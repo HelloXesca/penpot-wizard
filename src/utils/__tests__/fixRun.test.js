@@ -11,7 +11,7 @@ import { abandonAll, beginSession, configureUndoSession, endSession, hasSession,
 import { indexTree } from '../fixCopy'
 import { runAdjust, runFix, pluginWrites } from '../fixRun'
 import { goalResultText } from '../goalEdits'
-import { flex, goalScreen, scr } from './fixFixtures'
+import { EVERY_KIND, flex, goalScreen, scr } from './fixFixtures'
 
 const KEYS = { width: 'width', height: 'height', borderRadius: 'borderRadius', rowGap: 'rowGap', columnGap: 'columnGap', topPadding: 'paddingTop', rightPadding: 'paddingRight', bottomPadding: 'paddingBottom', leftPadding: 'paddingLeft' }
 
@@ -66,7 +66,7 @@ const shiftTree = (node, key, d) => {
 
 const messy = () => scr([text('t', 20, 20, 100, 20, { fills: [solid('#777777')] }), rect('a', 24, 100, 100, 40), rect('b', 25, 200, 100, 40)])
 // no time limit on the plan: what a test sees must not depend on the machine's load
-const planOptions = { budgetMs: Infinity }
+const planOptions = { budgetMs: Infinity, kinds: EVERY_KIND }
 const run = (w, extra = {}, deps = {}) => runFix({ ...extra }, { send: w.send, planOptions, ...deps })
 const settles = (w) => w.sent.filter((s) => s.type === T.PLAN_SETTLE).map((s) => s.payload.keep)
 

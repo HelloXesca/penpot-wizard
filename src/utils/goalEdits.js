@@ -501,7 +501,7 @@ const short = (name) => (String(name).length > 60 ? `${String(name).slice(0, 59)
 const shown = (v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 
 const NOT_CHANGED = {
-  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found', group: 'in a group that also changes', 'in-group': 'inside a group',
+  'in-layout': 'placed by auto layout', protected: 'hidden, locked or linked', 'nothing-fits': 'no value fits', time: 'time limit', gone: 'not found', group: 'in a group that also changes', 'in-group': 'inside a group', 'not-by-code': 'not done by code',
 };
 
 const oneEdit = (edit) => (edit.kind === 'line-up'
@@ -518,6 +518,7 @@ const NOTHING = {
   'not-better': 'Nothing changed: in Penpot the edit added a layout error or a warning, so it was taken back.',
   harm: 'Nothing changed: in Penpot the edit moved a shape too close to an edge or off centre, so it was taken back.',
   'in-group': 'Nothing changed: the shape is inside a group, where it cannot be moved yet.',
+  'not-by-code': 'Nothing changed: this kind of fix is not done by code. Ask the agent.',
   changed: 'Nothing was changed. The design changed while the edit was worked out.',
   protected: 'Nothing changed: the shape is hidden, locked, in a component or linked to a token or the library.',
   page: 'Nothing changed: the open page is not the one the edit was worked out for.',

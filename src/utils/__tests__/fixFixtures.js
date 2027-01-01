@@ -103,3 +103,6 @@ export function goalScreen() {
     rect('box3', 280, 800, 80, 60, { fills: [solid('#224488')], name: 'Box 3' }),
   ], { name: 'Home' })])
 }
+
+/** Every kind of fix, for the tests of how a plan is searched and run: the panel itself allows fewer (ALLOWED_KINDS). */
+export const EVERY_KIND = { has: () => true }

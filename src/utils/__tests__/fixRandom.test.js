@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { DEFAULT_RULE_IDS, lintDesign } from '../../plugin/beautyLint'
 import { applyWrites } from '../fixCopy'
 import { planFixes } from '../fixPlan'
+import { judge as deskJudge, screen as deskScreen } from './randomDesk'
 import { judge, screen } from './randomScreens'
 import { treeToSvg } from './treeSvg'
 
@@ -39,6 +40,32 @@ describe('SRS-34 AC-20 random screens', () => {
       }
     }
     process.stdout.write(`\n== random screens: ${SEEDS} seeds, ${changed} changed, ${gone} of ${found} findings with a fix repaired, ${worse.length} screens worse ${JSON.stringify(kinds)}\n`)
+    expect(worse.slice(0, 20)).toEqual([])
+  })
+})
+
+// A second source (randomDesk.js) with its own judge: tables, forms, price cards, charts and dialogs over a scrim.
+const DIALOG = new Set(['dlg', 'dt', 'dp', 'no', 'not', 'ok', 'okt', 'x'])
+
+describe('SRS-34 AC-20 random desktop and phone pages', () => {
+  it(`SRS-34 FR-9.4: nothing is worse and nothing behind a scrim is touched on ${SEEDS} pages`, { timeout: 600000 }, () => {
+    const worse = []
+    let [changed, dialogs] = [0, 0]
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const drawn = deskScreen(seed, 1)
+      const plan = planFixes(drawn.tree, { lintOptions, budgetMs: Infinity, now: () => 0 })
+      changed += plan.writes.length ? 1 : 0
+      const scrim = JSON.stringify(drawn.tree).includes('"id":"dlg"')
+      dialogs += scrim ? 1 : 0
+      if (scrim) for (const w of plan.writes) if (!DIALOG.has(w.id)) worse.push([seed, 'behind the scrim', w.id])
+      // the judge knows no scrim: a dialog shape "meeting" a shape of the hidden page is nothing anybody sees
+      const seen = deskJudge(deskScreen(seed, 0), drawn, applyWrites(drawn.tree, plan.writes)).filter((p) => {
+        const ids = p[1].split(/\/| on /)
+        return !(scrim && ids.length === 2 && DIALOG.has(ids[0]) !== DIALOG.has(ids[1]))
+      })
+      if (seen.length) worse.push([seed, ...seen[0]])
+    }
+    process.stdout.write(`\n== random pages: ${SEEDS} seeds (${dialogs} with a dialog), ${changed} changed, ${worse.length} worse\n`)
     expect(worse.slice(0, 20)).toEqual([])
   })
 })

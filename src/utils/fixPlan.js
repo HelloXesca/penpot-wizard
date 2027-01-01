@@ -4,7 +4,7 @@
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { anchorsOf, applyWrites, better, contentBox, indexTree, painted, regionsOf, scoreRegion, sumScores, surfaceAmong } from './fixCopy';
-import { alike, damageOf, guardOf } from './fixGuard';
+import { alike, damageOf, guardOf, spreadsLefts } from './fixGuard';
 import { TOLERANCES } from '../plugin/beautyRules/shared';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
@@ -144,6 +144,18 @@ function growAway(idx, byId) {
     }
   }
 }
+
+/**
+ * FR-9.2: the kinds of fix code makes, as `rule action`. A kind is in only if it did no harm on the random screens and
+ * the trees read from Penpot, and was seen to repair something there (SRS-34 §10). All other findings stay for the
+ * agent (`not-by-code`): among them paddings, corner radii, colours, moving overlaps apart, and Q-9 sizes of buttons.
+ */
+export const ALLOWED_KINDS = new Set([
+  'B-1 move', 'B-2 align', 'B-5 font-size', 'B-11 font-size', 'B-11 move', 'Q-1 margin', 'Q-2 inset', 'Q-4 spacing',
+  'Q-6 resize', 'Q-9 font-size',
+]);
+const kindOf = (finding) => `${finding.rule} ${finding.fix?.action}`;
+const isFix = (finding) => FIX_ACTIONS.includes(finding.fix?.action);
 
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
 export function writesOfFinding(finding, idx) {
@@ -341,11 +353,12 @@ const orderedFindings = (state) =>
       b.finding.excess - a.finding.excess || a.i - b.i)
     .map((x) => x.finding);
 
-function candidates(state, locked) {
+function candidates(state, locked, kinds) {
   const idx = indexTree(state.tree);
   const seen = new Set();
   const out = [];
   for (const finding of orderedFindings(state)) {
+    if (!kinds.has(kindOf(finding))) continue;
     const { writes, targets } = writesOfFinding(finding, idx);
     if (!writes || writes.some((w) => protectedWhy(w, idx, locked))) continue;
     const identity = JSON.stringify(writes);
@@ -365,7 +378,7 @@ const byScore = (a, b) => (better(a.score, b.score) ? -1 : better(b.score, a.sco
  */
 export function planFixes(tree, {
   lintOptions, skipKeys = new Set(), locked = new Set(), maxSteps = 20, width = 4, budgetMs = 300,
-  branch = 2, tries = 6, now = () => performance.now(), lint = lintDesign, layout = analyzeLayout,
+  branch = 2, tries = 6, now = () => performance.now(), lint = lintDesign, layout = analyzeLayout, kinds = ALLOWED_KINDS,
 } = {}) {
   const started = now();
   let lints = 0;
@@ -392,7 +405,7 @@ export function planFixes(tree, {
       let here = 0;
       const idx = indexTree(state.tree);
       const made = state.steps.flatMap((s) => s.writes);
-      for (const c of candidates(state, locked)) {
+      for (const c of candidates(state, locked, kinds)) {
         if (state.dead.has(c.identity) || groupAndInside(idx, [...made, ...c.writes])) continue;
         if (now() - started >= budgetMs) {
           cut = 'time';
@@ -405,7 +418,7 @@ export function planFixes(tree, {
         let child = null;
         if (next.unmodelled) state.unmodelled.add(c.identity);
         // FR-9.4: a veto, not a score: an error fixed could otherwise pay for it
-        else if (damageOf(tree, next, { guard, targets }).length) state.harm.add(c.identity);
+        else if (damageOf(tree, next, { guard, targets }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes))) state.harm.add(c.identity);
         else {
           const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
           const scored = state.regions.map((r) => changed.get(r.id) ?? r);
@@ -450,6 +463,7 @@ export function planFixes(tree, {
   const writes = mergedWrites(tree, best.tree, best.steps.flatMap((s) => s.writes));
   const idx = indexTree(best.tree);
   const whyOf = (finding) => {
+    if (isFix(finding) && !kinds.has(kindOf(finding))) return 'not-by-code';
     const made = writesOfFinding(finding, idx);
     if (!made.writes) return made.why === 'no-change' ? 'no-help' : made.why;
     const kept = made.writes.map((x) => protectedWhy(x, idx, locked)).filter(Boolean);

@@ -16,6 +16,7 @@ import { abandonAll, beginSession, configureUndoSession, endSession, hasSession,
 import { ClientQueryType as T } from '../../types/types'
 import { better, indexTree } from '../fixCopy'
 import { runAdjust, runFix } from '../fixRun'
+import { EVERY_KIND } from './fixFixtures'
 
 const WALKS = 300
 const STEPS = 25
@@ -157,13 +158,13 @@ async function walk(seed, reached) {
   const onLint = () => { if (r() < stopChance / 8) controller.abort() }
   onLint.ids = ids
   onLint.edge = edge
-  const planOptions = { lint: makeLint(onLint), layout: () => ({ issues: [] }), maxSteps: 2, budgetMs: 60000 }
+  const planOptions = { lint: makeLint(onLint), layout: () => ({ issues: [] }), maxSteps: 2, budgetMs: 60000, kinds: EVERY_KIND }
   const request = { signal: controller.signal, skipKeys: new Set(['k-s3']) }
   let result = null
   // startPlan
   const running = (kind === 'fix'
     ? runFix(request, { send, planOptions })
-    : runAdjust({ ...request, shapeIds: (r() < 0.2 ? ['s0', 's5'] : ['s0', 's1', 's2']).map((n) => ids.get(n)), goal: 'line-up' }, { send, planOptions: { lint: planOptions.lint, layout: planOptions.layout, budgetMs: 60000 } }))
+    : runAdjust({ ...request, shapeIds: (r() < 0.2 ? ['s0', 's5'] : ['s0', 's1', 's2']).map((n) => ids.get(n)), goal: 'line-up' }, { send, planOptions: { lint: planOptions.lint, layout: planOptions.layout, budgetMs: 60000, kinds: EVERY_KIND } }))
     .then((res) => { result = res })
 
   const userEdits = () => {

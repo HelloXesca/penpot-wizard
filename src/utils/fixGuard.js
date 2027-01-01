@@ -2,7 +2,7 @@
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
-import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, regionsOf, surfacesOf } from './fixCopy';
+import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
 
 /** How much a relation may change. */
 const SLACK = 2;
@@ -70,6 +70,31 @@ function evenRuns(kids) {
   return out;
 }
 
+/**
+ * Ids that something is drawn over: all that is under a see-through sheet across the screen (a dialog's scrim), and what
+ * a shape drawn later, four times its size or more, covers in part. Nothing of it is touched.
+ */
+function coveredOf(regions) {
+  const out = new Set();
+  const area = (b) => (b.x1 - b.x0) * (b.y1 - b.y0);
+  for (const region of regions) {
+    const [root] = region;
+    for (let i = 1; i < region.length; i += 1) {
+      const { node } = region[i];
+      if (!painted(node)) continue;
+      const top = frameBox(node);
+      const sheet = area(top) >= 0.9 * area(frameBox(root.node)) && ((node.opacity ?? 1) < 1 || (node.fills ?? []).some((f) => (f.opacity ?? 1) < 1));
+      for (let j = 1; j < i; j += 1) {
+        const under = region[j];
+        const box = contentBox(under.node);
+        if (region[i].above.includes(under.node.id)) continue;
+        if (sheet || (overlap(box, top) && area(top) >= 4 * area(box) && !liesOn(box, top))) out.add(under.node.id);
+      }
+    }
+  }
+  return out;
+}
+
 /** What there is to keep on the tree a plan starts from. Worked out once. */
 export function guardOf(base) {
   const idx = indexTree(base);
@@ -94,7 +119,7 @@ export function guardOf(base) {
   }
   const held = new Map();
   for (const on of surfaces.values()) held.set(on, (held.get(on) ?? 0) + 1);
-  return { base, idx, regions, surfaces, pairs, runs, likes, held, roots: new Set(regionsOf(base).map((r) => r.id)) };
+  return { covered: coveredOf(regions), base, idx, regions, surfaces, pairs, runs, likes, held, roots: new Set(regionsOf(base).map((r) => r.id)) };
 }
 
 /** How close a shape may be brought to the edge of its surface. */
@@ -190,7 +215,7 @@ const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.te
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
  * themselves. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
- * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`.
+ * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it).
  */
 export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
   const to = indexTree(after);
@@ -203,14 +228,15 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
     if (now && (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize)) changed.add(node.id);
   }
   if (!changed.size) return out;
+  for (const id of changed) if (guard.covered.has(id)) found('behind', id, 'covered');
   for (const [id, on] of guard.surfaces) if (changed.has(id) || changed.has(on)) onSurface(guard, id, on, to, targets, found);
   for (const { a, b, shared, gap, wide, set } of guard.pairs) {
     if (!changed.has(a) && !changed.has(b)) continue;
     const [p, q] = [box(to, a), box(to, b)];
     for (const [axis, lines] of Object.entries(shared)) {
       if (!lines.length || lines.some((line) => Math.abs(line(p) - line(q)) <= SLACK + EPS)) continue;
-      // cards, rows and alike shapes get in line one at a time: one that joins a line elsewhere may leave the other
-      if (!(wide || set) || ![a, b].some((id) => changed.has(id) && linesUp(guard, id, axis, to, true))) found('apart', a, `${axis} ${b}`);
+      // alike shapes get in line one at a time: one that joins a line elsewhere may leave the other
+      if (!set || ![a, b].some((id) => changed.has(id) && linesUp(guard, id, axis, to, true))) found('apart', a, `${axis} ${b}`);
     }
     // the space between two small things is theirs; between cards and rows it is the spacing rules' matter
     const meant = targets?.has(a) && targets?.has(b) && [a, b].every((id) => { const on = guard.surfaces.get(id); return !on || !resized(guard.idx.get(on).node, to.get(on).node); });
@@ -239,4 +265,25 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
     }
   }
   return out;
+}
+
+/**
+ * A margin move that keeps its size may not spread the left edges of what stands with it further apart, and must end on
+ * a left edge that a shape beside it has: one that only lines up a right edge has to resize.
+ */
+export function spreadsLefts(before, after, writes) {
+  const [from, to] = [indexTree(before), indexTree(after)];
+  const moved = writes.filter((w) => w.x !== undefined && w.w === undefined);
+  return moved.some(({ id }) => {
+    const { node, parent } = from.get(id);
+    const now = to.get(id).node;
+    const [was, will] = [contentBox(node), contentBox(now)];
+    const others = (parent.children ?? []).filter((k) => !k.hidden && k.id !== id);
+    const spread = (idx, own, at) => {
+      const lefts = [own.x0, ...others.map((k) => contentBox(idx.get(k.id).node).x0).filter((x) => Math.abs(x - at) <= CLOSE)];
+      return Math.max(...lefts) - Math.min(...lefts);
+    };
+    if ([was.x0, will.x0].some((at) => spread(to, will, at) > spread(from, was, at) + EPS)) return true;
+    return !others.some((k) => Math.abs(contentBox(to.get(k.id).node).x0 - will.x0) <= EPS);
+  });
 }

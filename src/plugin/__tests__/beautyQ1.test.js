@@ -57,6 +57,15 @@ describe('SRS-17 AC-3 Q-1 side margins', () => {
     expect(n([R('a', 16, 20, 48), R('b', 80, 20)])).toBe(0)
   })
 
+  it('SRS-17 FR-2.1: a background rectangle over the whole screen hides no margin', () => {
+    const rows = [0, 1, 2].map((i) => rect(`r${i}`, 16, 20 + i * 70, 358, 60))
+    const tiles = [0, 1, 2].map((i) => rect(`t${i}`, 30 + i * 114, 300, 102, 80))
+    const run = (kids) => margins(q1(page([board('S', 0, 0, 390, 800, kids, { name: 'Home' })]))).map((f) => f.message)
+    const found = run([...rows, ...tiles])
+    expect(found).toEqual(['"Home" uses 2 side margins: 16 and 30 px'])
+    expect(run([rect('bg', 0, 0, 390, 800), ...rows, ...tiles])).toEqual(found)
+  })
+
   it('SRS-17 AC-3 SRS-17 FR-2.4: the target is the most used margin; a tie goes to the topmost part; a wide part gets dx and width', () => {
     const t = (xs, ys) => margins(q1(scr(xs.map((x, i) => R(String.fromCharCode(97 + i), x, ys[i]))))).map((f) => f.measured.target)
     expect(t([32, 32, 16, 16], [20, 100, 200, 300])).toEqual([32])

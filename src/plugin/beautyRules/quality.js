@@ -162,6 +162,9 @@ export function visibleBoxes(ctx, info, levels = ctx.tol.q5.levels) {
 
 // ---------------------------------------------------------------- margins (FR-2.1, FR-2.2, FR-2.4)
 
+/** The height of a tab bar or tool bar at most. */
+const BAR = 120;
+
 /** One of at least three parts of one size side by side, with equal steps between them. */
 function spreadEvenly(boxes, b) {
   const like = (a, c) => Math.abs(a - c) <= 2;
@@ -185,8 +188,8 @@ export function sideMargins(ctx, unit) {
   const W = U.w;
   const { content, all } = unitParts(ctx, unit);
   if (W <= 0 || content.length > t.maxParts) return out;
-  // a band: a framed part from side to side
-  const bands = all.filter((o) => o.node.type !== 'text' && framed(ctx, o) && insets(o.box, U).left <= eps && insets(o.box, U).right <= eps);
+  // a bar: a low framed part from side to side; a page's background is none
+  const bands = all.filter((o) => o.node.type !== 'text' && framed(ctx, o) && o.box.h <= BAR && insets(o.box, U).left <= eps && insets(o.box, U).right <= eps);
   const boxes = content.map((p) => partBox(p));
   const lim = t.anchor * W;
   content.forEach((p, i) => {

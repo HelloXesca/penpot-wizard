@@ -14,7 +14,8 @@ describe('SRS-34 AC-21 trial steps', () => {
   })
 
   it('SRS-34 AC-21: a forced worse reading asks for the old values back, and no name is returned', async () => {
-    const tree = scr([text('Secret name', 20, 20, 100, 20, { fills: [solid('#777777')] })])
+    // one label 3 px off the line of the two above it: a fix that is done by code
+    const tree = scr([text('a', 16, 20, 100, 20), text('b', 16, 60, 100, 20), text('Secret name', 19, 100, 100, 20)])
     const settles = []
     sendMessageToPlugin.mockImplementation(async (type, payload) => {
       if (type === T.LINT_DESIGN) return { success: true, payload: { tree: structuredClone(tree), pageBackground: '#ffffff', libraryColours: [], scope: { pageId: 'p1' } } }
