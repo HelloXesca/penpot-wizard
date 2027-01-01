@@ -93,28 +93,34 @@ describe('SRS-37 U-8: calls that overlap', () => {
   })
 })
 
-describe('SRS-37 U-8: writing children while a call holds the order flag false', () => {
-  /** As in Penpot: with the flag false, `children` is read and written top first. */
-  function boardWhileACallRuns() {
+describe('SRS-37 U-8: writing children, also while a call holds the order flag false', () => {
+  /**
+   * As measured in Penpot (3 of 3 each, 2027-01-01, no call running): `children` is read in the order of the flag,
+   * bottom first in a script, and written top first. `kids` holds the layers bottom first.
+   */
+  function board(callRunning) {
     let kids = ['a', 'b', 'c'].map((name) => ({ name }))
-    const flags = { naturalChildOrdering: false }
-    const inOrder = (list) => (flags.naturalChildOrdering ? [...list] : [...list].reverse())
-    const board = { get children() { return inOrder(kids) }, set children(v) { kids = inOrder(v) } }
+    const flags = { naturalChildOrdering: !callRunning }
+    const real = {
+      get children() { return flags.naturalChildOrdering ? [...kids] : [...kids].reverse() },
+      set children(v) { kids = [...v].reverse() },
+    }
     const guard = { checkNow() {}, state: () => ({}) }
-    const guarded = createGuardedPenpot({ flags, board }, { guard, ledger: createLedger() })
+    const guarded = createGuardedPenpot({ flags, board: real }, { guard, ledger: createLedger() })
     return { guarded, names: () => kids.map((k) => k.name) }
   }
 
-  it('writing back what was read changes nothing', () => {
-    const { guarded, names } = boardWhileACallRuns()
+  // a call that is not awaited must not change what a script's write does, whatever Penpot does with it
+  it.each([['no call running', false], ['a call running', true]])('with %s, writing back what was read reverses the layers', (_w, running) => {
+    const { guarded, names } = board(running)
     // eslint-disable-next-line no-self-assign -- the setter is what is tested
     guarded.board.children = guarded.board.children
-    expect(names()).toEqual(['a', 'b', 'c'])
+    expect(names()).toEqual(['c', 'b', 'a'])
   })
 
-  it('board.children.reverse() reverses once, as in Penpot\'s types', () => {
-    const { guarded, names } = boardWhileACallRuns()
+  it.each([['no call running', false], ['a call running', true]])('with %s, writing children.reverse() changes nothing', (_w, running) => {
+    const { guarded, names } = board(running)
     guarded.board.children = guarded.board.children.reverse()
-    expect(names()).toEqual(['c', 'b', 'a'])
+    expect(names()).toEqual(['a', 'b', 'c'])
   })
 })
