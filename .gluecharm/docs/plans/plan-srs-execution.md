@@ -213,6 +213,7 @@ Added on 1 January 2027: the product owner allowed a fourth big repair for the t
 Added on 1 January 2027. The product owner wants to try everything that is built by hand in `develop`, also what missed a check. For `develop` only, this replaces "merged switched off if a check failed" and the decision to leave several screens at once off.
 
 - **On by default in `develop`:** moving components with its ways for other pages (5.3, 5.4), several screens at once (6.4), fast edits (5.6), fixes by code with the smallest possible button (6.3), and the scripts and drawing helpers of part 6.8. Each is merged as soon as it is ready.
+- **Moving components waits (added the same day):** two new faults that lose work without saying so (SRS-37 §3, 36 and 37) switch it off until the product owner decides. Several screens at once and fast edits are on.
 - **One list of switches** in the code. Each switch has its known faults next to it and goes off with one line.
 - **The protections stay:** locks, the approval before a move, undo, the sandbox and the limits. On does not mean that checks are taken out.
 - **Fast edits** use only the company and the key that the user has set up, with the model that did best in our tests.

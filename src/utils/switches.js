@@ -5,7 +5,10 @@ export const SWITCHES = Object.freeze({
   // Moving components (SRS-25, SRS-36). Known faults: after an interrupted move and a change by hand on a screen
   // without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized;
   // Ignore ends it). SRS-36 §10. Part 6.15 narrows it.
-  relocation: true,
+  // Off: waits for the product owner's decision (SRS-37 FR-2.1). After an interrupted move: Continue deletes a copy
+  // whose text or colour the user edited, without saying so; and undo pressed three times or more after Continue
+  // can leave a component missing without a question (repaired on the branch of part 6.15, the first one not).
+  relocation: false,
   // Several screens at once (SRS-34 FR-8). Known faults: 47% dearer and the total time is not reliably lower,
   // though the average wait is shorter. The cause, the long check-and-polish loop of each drawer, is worked on in
   // part 6.17. One small fault is kept with the test notes until the blind look. SRS-34 §10.

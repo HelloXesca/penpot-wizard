@@ -48,6 +48,8 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 11 | In a group that shrank, a missing copy can land in a wrong place | SRS-36 FR-3.2, §10 limit 3 | No part yet (known limit) |
 | 12 | A layer that somebody moves in the 0.1 to 0.2 s before a check is taken for a shift by the plugin; the run stops and asks | SRS-36 FR-4.2 | No part yet (known limit) |
 | 13 | The time per component is not measured against its limit. Seen: 164 to 281 ms, with other tests running | SRS-36 NFR-1, AC-7 | 6.15 |
+| 36 | After an interruption, **Continue** deletes a copy whose text or colour the user edited, without saying so | SRS-36 FR-4.7 | No part yet |
+| 37 | Undo pressed three times or more after **Continue** can leave a component missing without a question | SRS-36 FR-1.5 | Repaired on the branch of 6.15 |
 | | **Fixes by code** | | |
 | 14 | One of four equal texts in a row gets another size | SRS-34 FR-9.4 | 6.13, after spike 6.12 |
 | 15 | Few findings are repaired: 70 of 298 (23%) on 11 real screens. Two limits are missed: 9 warnings where 3 are allowed, 50 where 2 are allowed | SRS-34 AC-20 | 6.13, after spike 6.12 |
