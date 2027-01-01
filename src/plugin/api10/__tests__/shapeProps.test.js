@@ -68,6 +68,14 @@ describe('typographies and font variants on texts (FR-3.6, FR-6.3)', () => {
     expect(fake.record(t.id).typographyId).toBeUndefined()
   })
 
+  it('links a style of a connected library under that library (FR-3.6)', () => {
+    fake = createFakePenpot10({ connected: [{ id: 'lib-type', name: 'Type', typographies: [{ id: 'body', fontFamily: 'Inter', fontSize: '16' }] }] })
+    globalThis.penpot = fake.penpot
+    const t = fake.penpot.createText('Hello')
+    setParamsToShape(t, { typographyId: 'body', libraryId: 'lib-type' })
+    expect(fake.record(t.id)).toMatchObject({ typographyRefId: 'body', typographyRefFile: 'lib-type' })
+  })
+
   it('refuses typographyId on a shape that is not a text', () => {
     const typo = fake.penpot.library.local.createTypography()
     expect(() => setParamsToShape(fake.penpot.createRectangle(), { typographyId: typo.id })).toThrow(/only applies to text/)

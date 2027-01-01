@@ -286,7 +286,8 @@ export function createFakePenpot10(options = {}) {
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
       // texts
       getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
-      applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t); },
+      // as real Penpot: the open file's id, also for a style of a connected library
+      applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t, localLibId); },
     };
     const v = new Proxy(methods, {
       get(target, key) {
@@ -603,21 +604,22 @@ export function createFakePenpot10(options = {}) {
     });
   }
 
-  function applyTypo(rec, t) {
+  function applyTypo(rec, t, fileId) {
     const raw = t.__raw ?? t;
     rec.typographyRefId = raw.id;
+    rec.typographyRefFile = fileId;
     rec.fontFamily = raw.fontFamily;
     rec.fontSize = raw.fontSize;
     for (const k of ['fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform']) if (raw[k] !== undefined) rec[k] = raw[k];
   }
 
-  function typoView(t) {
+  function typoView(t, libraryId = localLibId) {
     return new Proxy({}, {
       get(_, k) {
         if (k === '__raw') return t;
-        if (k === 'libraryId') return localLibId;
+        if (k === 'libraryId') return libraryId;
         if (k === 'setFont') return (font, variant) => { t.fontFamily = font.fontFamily; t.fontId = font.fontId; if (variant) { t.fontVariantId = variant.fontVariantId; t.fontWeight = variant.fontWeight; t.fontStyle = variant.fontStyle; } };
-        if (k === 'applyToText') return (shape) => { const r = recordOf(shape); if (r && writable(r)) applyTypo(r, t); };
+        if (k === 'applyToText') return (shape) => { const r = recordOf(shape); if (r && writable(r)) applyTypo(r, t, libraryId); };
         if (k === 'applyToTextRange') return (range) => { const r = live(range.__textId); if (r && writable(r)) (r.rangeTypos ??= []).push({ start: range.start, end: range.end, id: t.id }); };
         if (k === 'remove') return undefined;
         return t[k];
@@ -825,7 +827,7 @@ export function createFakePenpot10(options = {}) {
     get id() { return localLibId; },
     get name() { return 'Local file'; },
     get colors() { return colors.map(colorView); },
-    get typographies() { return typographies.map(typoView); },
+    get typographies() { return typographies.map((t) => typoView(t)); },
     get components() {
       const seen = new Set();
       const out = [];
@@ -858,7 +860,9 @@ export function createFakePenpot10(options = {}) {
       return compView(makeComponent(main, main.name));
     },
   };
-  const connected = [...(options.connected ?? [])];
+  // the text styles of a connected library are given as plain values and get the methods of a style
+  const connected = (options.connected ?? []).map((l) => (l.typographies?.length
+    ? { ...l, typographies: l.typographies.map((t) => typoView(t, l.id)) } : l));
   const available = options.availableLibraries ?? [{ id: 'lib-shared', name: 'Shared UI', numColors: 3, numComponents: 5, numTypographies: 2 }];
 
   // ---------- versions ----------
