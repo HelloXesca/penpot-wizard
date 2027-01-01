@@ -252,6 +252,10 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
       name: e.name, originalName: e.originalName, message: e.message, line, column,
       rule: e.rule, call: e.call, issues: e.issues, code: e.code,
     }, { code, apiFnNames });
+    // SRS-34 FR-8.13: the reply says what is gone, or the model would look for it
+    if (o.looseRemoved?.length) {
+      out.error.hint = `${out.error.hint ?? ''} Removed what this script left loose on the page: ${o.looseRemoved.slice(0, MAX_CREATED_IDS).join(', ')}. The rest of what it made is still there, listed in createdShapeIds.`.trim();
+    }
   }
   if (fallback) out.fallback = fallback;
   return out;

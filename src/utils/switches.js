@@ -11,8 +11,8 @@ export const SWITCHES = Object.freeze({
   // can leave a component missing without a question (repaired on the branch of part 6.15, the first one not).
   // SRS-37 faults: 1-13, 36, 37.
   relocation: false,
-  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18) and a failed script
-  // of a Drawer is rolled back (FR-8.13). The owner's blind look passed, and about 12% more cost than one agent, an
+  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18), and what a failed
+  // script of a Drawer left loose on the page is removed (FR-8.13). The owner's blind look passed, and about 12% more cost than one agent, an
   // estimate once its big reads are limited (SRS-37 FR-13), is accepted; clearly more is not. Open: this version is
   // not tried in Penpot. SRS-34 §10.
   // SRS-37 faults: 19-24.

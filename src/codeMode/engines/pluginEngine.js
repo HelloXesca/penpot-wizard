@@ -72,6 +72,7 @@ export function normalizeOutcome(response, { durationMs = 0 } = {}) {
   if (Number.isFinite(p.createdShapeIdsTruncated)) out.createdCount = p.createdShapeIdsTruncated;
   if (Array.isArray(p.createdComponentIds)) out.createdComponentIds = p.createdComponentIds;
   if (p.openedPage) out.openedPage = p.openedPage;
+  if (Array.isArray(p.looseRemoved)) out.looseRemoved = p.looseRemoved.map(String); // SRS-34 FR-8.13
   if (p.textFit) Object.assign(out, { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore }); // SRS-40 FR-2
   if (Array.isArray(p.undo?.rollbackFailures)) out.undo.rollbackFailures = p.undo.rollbackFailures.map(String);
   if (Array.isArray(p.undo?.ungrouped) && p.undo.ungrouped.length) out.undo.ungrouped = p.undo.ungrouped.map(String);

@@ -110,3 +110,26 @@ export function removeOwn(penpot, own, held, note, ungrouped, veto) {
     return kept(why);
   };
 }
+
+/**
+ * SRS-34 FR-8.13: removes those of ids that lie loose on the root of their page and hold nothing but what is in own.
+ * Returns { loose: the ids removed from the root, gone: those and everything that was inside them }.
+ */
+export function removeLoose(penpot, own, held, ids, note) {
+  const remove = removeOwn(penpot, own, held, note, [], (shape) => foreignIn(shape, own) !== null && 'it holds a layer the script did not make');
+  const loose = [];
+  const gone = new Set();
+  for (const id of [...ids].reverse()) {
+    try {
+      const found = find(penpot, id);
+      if (!found || found.shape.parent?.id !== found.page.root.id) continue;
+      const inside = insideOf(found.shape);
+      if (!remove(id)) continue;
+      loose.push(id);
+      for (const x of [id, ...inside]) gone.add(x);
+    } catch (err) {
+      note('could not remove the loose shape ' + id + ': ' + (err && err.message));
+    }
+  }
+  return { loose, gone };
+}

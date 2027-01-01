@@ -84,21 +84,92 @@ describe('SRS-34: another page opened during a build', () => {
 })
 
 describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
-  // the Drawer asks for nothing: 'keep' is what a script gets without onError
-  const fails = "const r = penpot.createRectangle(); throw new Error('Value not valid')"
+  const root = () => Array.from(penpot.currentPage.root.children)
+  const ids = (shapes) => shapes.map((s) => s.id)
+  let board
+  beforeEach(() => {
+    board = penpot.createBoard()
+    board.name = 'Screen 1'
+  })
+  const run = (code, more = {}, screen = true) => runScriptTool.function(
+    { code: code.replaceAll('BOARD', JSON.stringify(board.id)), ...more },
+    { toolCallId: 's', ...(screen && { experimental_context: { screenPage: { id: penpot.currentPage.id, refused: () => 'x' } } }) },
+  )
+  const inBoard = 'penpot.currentPage.getShapeById(BOARD).appendChild'
+  const part = `const kept = penpot.createRectangle(); ${inBoard}(kept)`
+  const fail = "; throw new Error('Value not valid')"
 
-  it('leaves nothing on the page, outside its board or inside', async () => {
-    const screenPage = { id: penpot.currentPage.id, refused: () => 'x' }
-    for (const onError of [undefined, 'keep']) {
-      const reply = await runScriptTool.function({ code: fails, onError }, { toolCallId: 's', experimental_context: { screenPage } })
-      expect(reply.success).toBe(false)
-      expect(Array.from(penpot.currentPage.root.children)).toEqual([])
-    }
+  it('removes the loose shape, keeps the finished part in the board, and says so', async () => {
+    const reply = await run(`${part}; const chip = penpot.createRectangle()${fail}`)
+    expect(reply.success).toBe(false)
+    expect(ids(root())).toEqual([board.id])
+    expect(board.children).toHaveLength(1)
+    expect(reply.createdShapeIds).toEqual(ids(Array.from(board.children)))
+    expect(reply.error.hint).toMatch(/Removed what this script left loose on the page: \S+\. The rest of what it made is still there/)
+    expect(reply.error.hint).not.toContain(board.children[0].id)
+    expect(reply.undo.rolledBack).toBe(false)
+  })
+
+  it('a part that was replaced before the failure stays replaced', async () => {
+    const old = penpot.createRectangle()
+    board.appendChild(old)
+    const reply = await run(`penpot.currentPage.getShapeById(${JSON.stringify(old.id)}).remove(); ${part}${fail}`)
+    expect(ids(Array.from(board.children))).toEqual(reply.createdShapeIds)
+    expect(board.children).toHaveLength(1)
+    expect(reply.error.hint).not.toContain('Removed')
+  })
+
+  it('a loose board of the script goes with what it holds', async () => {
+    const reply = await run(`const card = penpot.createBoard(); card.appendChild(penpot.createRectangle())${fail}`)
+    expect(ids(root())).toEqual([board.id])
+    expect(reply.createdShapeIds).toEqual([])
+  })
+
+  it("the user's layers, another agent's, and a loose shape that holds one of them stay", async () => {
+    const mine = penpot.createRectangle()
+    const theirs = penpot.createRectangle()
+    const reply = await run(`const card = penpot.createBoard(); card.appendChild(penpot.currentPage.getShapeById(${JSON.stringify(theirs.id)}))${fail}`)
+    expect(root()).toHaveLength(3)
+    expect(ids(root())).toEqual(expect.arrayContaining([board.id, mine.id, ...reply.createdShapeIds]))
+    expect(reply.createdShapeIds).toHaveLength(1)
+    expect(reply.error.hint).not.toContain('Removed')
+  })
+
+  it('is one undo step with what the script made', async () => {
+    const calls = []
+    const { history } = penpot
+    const [begin, finish] = [history.undoBlockBegin.bind(history), history.undoBlockFinish.bind(history)]
+    history.undoBlockBegin = () => { calls.push('begin'); return begin() }
+    history.undoBlockFinish = (id) => { calls.push(`finish with ${root().length} on the page`); return finish(id) }
+    await run(`penpot.createRectangle()${fail}`)
+    expect(calls).toEqual(['begin', 'finish with 1 on the page'])
+  })
+
+  it('also after the time limit and after Stop', async () => {
+    const { handleScriptRun, handleScriptAbort } = await import('@/plugin/script/scriptRunner')
+    const source = 'return (async () => { penpot.createRectangle(); await utils.sleep(5000) })()'
+    const payload = { source, pageId: penpot.currentPage.id, onError: 'keep', surface: 'penpot' }
+    const late = await handleScriptRun({ ...payload, runId: 't', limits: { timeoutMs: 100 } })
+    expect(late.payload.error.name).toBe('Timeout')
+    const running = handleScriptRun({ ...payload, runId: 'a' })
+    await new Promise((r) => setTimeout(r, 50))
+    handleScriptAbort({ runId: 'a' })
+    const stopped = await running
+    expect(stopped.payload.error.name).toBe('Aborted')
+    for (const { payload: p } of [late, stopped]) expect([p.looseRemoved.length, p.createdShapeIds]).toEqual([1, []])
+    expect(ids(root())).toEqual([board.id])
   })
 
   it('a script that belongs to no screen keeps what it made', async () => {
-    const reply = await runScriptTool.function({ code: fails }, { toolCallId: 's' })
-    expect(reply.success).toBe(false)
-    expect(Array.from(penpot.currentPage.root.children)).toHaveLength(1)
+    const reply = await run(`penpot.createRectangle()${fail}`, {}, false)
+    expect(root()).toHaveLength(2)
+    expect(reply.createdShapeIds).toHaveLength(1)
+  })
+
+  it('onError rollback still takes everything back', async () => {
+    const reply = await run(`${part}; penpot.createRectangle()${fail}`, { onError: 'rollback' })
+    expect(ids(root())).toEqual([board.id])
+    expect(board.children).toHaveLength(0)
+    expect(reply.undo.rolledBack).toBe(true)
   })
 })
