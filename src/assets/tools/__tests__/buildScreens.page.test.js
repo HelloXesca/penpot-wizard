@@ -138,10 +138,11 @@ describe('SRS-34 FR-8.13, AC-31: a failed script of a screen', () => {
   })
 
   it('a loose main component stays, and so does a loose board that holds one', async () => {
-    const make = 'const main = penpot.createRectangle(); penpot.library.local.createComponent([main])'
-    const alone = await run(`${make}${fail}`)
-    expect(alone.createdShapeIds).toHaveLength(1)
-    const held = await run(`const card = penpot.createBoard(); const m = penpot.createRectangle(); card.appendChild(m); penpot.library.local.createComponent([m])${fail}`)
+    const make = 'const main = penpot.createBoard(); const c = penpot.library.local.createComponent([main])'
+    const alone = await run(`${make}; ${inBoard}(c.instance())${fail}`)
+    expect(ids(root())).toHaveLength(2)
+    expect(board.children).toHaveLength(1)
+    const held = await run(`const card = penpot.createBoard(); const m = penpot.createBoard(); card.appendChild(m); penpot.library.local.createComponent([m])${fail}`)
     expect(ids(root())).toHaveLength(3)
     for (const reply of [alone, held]) expect(reply.error.hint).not.toContain('Removed')
   })
