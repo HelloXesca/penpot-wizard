@@ -38,12 +38,13 @@ const staysDirect = (agent, id) => getsCodeMode(agent)
 
 /**
  * The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on
- * `api`, except those that stay direct.
+ * `api`, except those that stay direct. It has get-shape there too, also when it is not a tool of its
+ * own: the rules of scripts tell it to read a shape with api.getShape.
  */
 export function codeModeOf(agent) {
   if (!getsCodeMode(agent)) return agent?.codeMode;
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  return { ...agent.codeMode, apiToolIds: (agent.toolIds || []).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
+  return { ...agent.codeMode, apiToolIds: unique([...(agent.toolIds || []), 'get-shape']).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
 }
 
 export const FALLBACK_NOTICE =

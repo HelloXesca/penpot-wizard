@@ -13,6 +13,7 @@ import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
 import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
+import { buildFunctionNames } from '@/codeMode/naming'
 import { setRelocationBuilt } from '@/utils/relocationSwitch'
 
 // SRS-25 §9.4: built and switched off; on here, so that the agents have every tool of their definition
@@ -46,7 +47,8 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       const creates = agent.toolIds.filter(direct)
       expect(ids.filter((id) => scriptable.has(id)).sort()).toEqual(['check-layout', ...creates].sort())
       expect(ids).toEqual(expect.arrayContaining(['run-script', 'describe-api', ...agent.toolIds.filter((id) => !scriptable.has(id) && known.has(id))]))
-      expect(codeModeOf(agent).apiToolIds).toEqual(agent.toolIds.filter((id) => scriptable.has(id) && !direct(id)))
+      const own = agent.toolIds.includes('get-shape') ? agent.toolIds : [...agent.toolIds, 'get-shape']
+      expect(codeModeOf(agent).apiToolIds).toEqual(own.filter((id) => scriptable.has(id) && !direct(id)))
     }
   })
 
@@ -63,6 +65,17 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
     expect(codeModeOf(builder).apiToolIds).not.toContain('create-page')
     // no way back is known for the others, so nothing changes for them
     expect(modifier.toolIds.filter((id) => id === 'create-page').every((id) => codeModeOf(modifier).apiToolIds.includes(id))).toBe(true)
+  })
+
+  it('SRS-34 AC-10: every api function the instructions of a listed agent name is on its api', () => {
+    const names = buildFunctionNames(scriptableTools.map((t) => t.id))
+    for (const agent of listed()) {
+      const { instructions } = buildAgentRuntime(agent, { engineAvailable: true })
+      const onApi = new Set(codeModeOf(agent).apiToolIds.map((id) => names.get(id)))
+      const named = [...new Set([...instructions.matchAll(/\bapi\.(\w+)/g)].map((m) => m[1]))]
+      expect(named).toContain('getShape')
+      expect(named.filter((name) => !onApi.has(name)), agent.id).toEqual([])
+    }
   })
 
   it('SRS-34 AC-10: no instruction names a tool the agent cannot call, directly or on api', () => {
