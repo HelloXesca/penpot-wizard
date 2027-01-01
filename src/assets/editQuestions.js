@@ -61,3 +61,4 @@ export const MAX_DESIGN_COLOURS = 12;
 export const MAX_LIBRARY_COLOURS = 30;
 export const ASK_MS = 800; // FR-11.6
 export const READ_MS = 400;
+export const BOARD_READ_MS = 350; // of which the plugin may spend this long reading the board (FR-11.6)

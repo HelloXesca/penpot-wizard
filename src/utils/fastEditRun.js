@@ -1,11 +1,11 @@
 // SRS-34 FR-11.5 to FR-11.8, FR-11.11: one decision request, then code carries the edit out or the agent gets the
 // message. It follows the kind "edit" of specs/quint/srs34_fast_edit.qnt. Panel side.
-import { ASK_MS, EDIT_LIMITS, MAX_SELECTED, READ_MS } from '../assets/editQuestions';
+import { ASK_MS, BOARD_READ_MS, EDIT_LIMITS, MAX_SELECTED, READ_MS } from '../assets/editQuestions';
 import { DEFAULT_RULE_IDS } from '../plugin/beautyLint';
 import * as settingsStore from '../stores/settingsStore';
 import { ClientQueryType } from '../types/types';
 import { decide as decideRequest, judgeRoute } from './decisionClient';
-import { boardOf, colourList, colourPlan, decisionOf, editContext, eligible, onlyBoard, questionsFor, sentenceOf, shapeTable, vetoOf } from './fastEdit';
+import { boardOf, colourList, colourPlan, decisionOf, editContext, eligible, holdsBoard, onlyBoard, questionsFor, sentenceOf, shapeTable, vetoOf } from './fastEdit';
 import { noteFastEdit } from './fastEditLog';
 import { fastEditsBuilt } from './fastEditSwitch';
 import { lintOptionsOf, reader, runAdjust, runPlannedWrite } from './fixRun';
@@ -45,22 +45,25 @@ async function readBoard(send, selection) {
   const ids = selection?.shapes.map((s) => s.id) ?? [];
   const read = async (shapeIds) => {
     const reply = await send(ClientQueryType.LINT_DESIGN, {
-      requestId: `fast-edit-${rand()}`, shapeIds, need: ['library'], fromPanel: true, readBudgetMs: 150, waitMs: 0,
+      requestId: `fast-edit-${rand()}`, shapeIds, need: ['library'], fromPanel: true, readBudgetMs: BOARD_READ_MS, waitMs: 0,
     });
     if (!reply?.success || !reply.payload?.tree) throw new Error('The design was not read');
     return reply.payload;
   };
   let boardId;
+  let page = null;
   if (ids.length) {
     const chain = await read(ids);
     if (selection.pageId && chain.scope?.pageId !== selection.pageId) return null;
     boardId = boardOf(chain.tree, ids);
+    // a selection on the board itself reads the whole board; a second reading would give the same
+    if (boardId && holdsBoard(chain.tree, boardId)) page = chain;
   } else {
     const reply = await send(ClientQueryType.PAGE_SUMMARY, null);
     boardId = reply?.success ? onlyBoard(reply.payload) : null;
   }
   if (!boardId) return null;
-  const page = await read([boardId]);
+  page ??= await read([boardId]);
   const { rows } = shapeTable(page.tree, boardId, ids);
   // every selected shape must be in the table
   if (rows.filter((r) => r.selected).length !== ids.length) return null;

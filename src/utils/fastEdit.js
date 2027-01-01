@@ -26,6 +26,12 @@ export function boardOf(tree, ids) {
   return top?.type === 'board' && ids.every((id) => holds(top, id)) ? top.id : null;
 }
 
+/** True when a reading of a selection has its board in full, so the board need not be read again. */
+export function holdsBoard(tree, boardId) {
+  const board = indexTree(tree).get(boardId)?.node;
+  return !!board && board.scope === undefined;
+}
+
 /** FR-11.1: without a selection, the only board of the page. */
 export const onlyBoard = (summary) => (summary?.boards?.length === 1 && !summary.moreBoards ? summary.boards[0].id : null);
 
