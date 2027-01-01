@@ -15,7 +15,8 @@ export default function RestoreAsk({ label, again, onRestore, next, busy, classN
     setAsking(0);
     requestAnimationFrame(() => opener.current?.focus());
   };
-  const yes = async () => {
+  const yes = async (e) => {
+    if (e.detail > 1) return; // the second click of a double click answers nothing
     if (again && asking === 1) {
       setAsking(2);
       return;

@@ -87,7 +87,11 @@ describe('MoveNotice', () => {
     expect(view.calls.map((c) => c.type)).not.toContain(T.RESTORE_VERSION)
     expect(document.activeElement).toBe(button(GO_BACK))
     await click(button(GO_BACK))
+    const twice = () => act(async () => { button(GO_BACK).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })) })
+    await twice()
+    expect(document.body.textContent).toContain('by anyone.')
     await click(button(GO_BACK))
+    await twice()
     // D-2: asked once more, for what the plugin cannot see
     expect(document.body.textContent).toContain("The plugin can't see text or colour changes on these screens, or changes elsewhere in the file, since the move stopped. Those changes are removed too.")
     expect(document.activeElement).toBe(button('Cancel'))
