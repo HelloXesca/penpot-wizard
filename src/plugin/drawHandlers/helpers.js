@@ -138,7 +138,7 @@ const toPenpotShadow = (shadow) => {
 
 const fontKey = (name) => String(name ?? '').split(',')[0].replace(/["'\s_-]/g, '').toLowerCase();
 
-function sameFont(shape, params) {
+export function sameFont(shape, params) {
   const got = shape.fontFamily;
   if (typeof got !== 'string' || got === 'mixed') return true; // cannot tell
   if (fontKey(got) === fontKey(params.fontFamily)) return true;

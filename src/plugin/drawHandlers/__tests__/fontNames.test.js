@@ -64,6 +64,23 @@ describe('modify-text-range, and a font given by id', () => {
     expect(shape.fontFamily).toBe('Inter')
   })
 
+  it('a font read back in Penpot\'s short form is applied, another font is not', () => {
+    const source = { name: 'Source Sans Pro', fontId: 'sourcesanspro' }
+    let takes = true
+    const shape = { id: 't', type: 'text', characters: 'Hello', fontFamily: 'Roboto' }
+    shape.getRange = () => new Proxy({}, { set: () => { if (takes) shape.fontFamily = 'sourcesanspro'; return true } })
+    globalThis.penpot = {
+      fonts: { all: [source], findAllByName: () => [source], findByName: () => source },
+      currentPage: { getShapeById: () => shape },
+    }
+    const apply = () => handleModifyTextRange({ shapeId: 't', start: 0, end: 5, props: { fontFamily: 'Source Sans Pro' } })
+    const r = apply()
+    expect(r.success, r.message).toBe(true)
+    takes = false
+    shape.fontFamily = 'Roboto'
+    expect(apply().success).toBe(false)
+  })
+
   it('a weight is checked against the font of fontId, not the old font of the text', () => {
     const text = fake.penpot.createText('Hi')
     setParamsToShape(text, { fontFamily: 'Roboto' })

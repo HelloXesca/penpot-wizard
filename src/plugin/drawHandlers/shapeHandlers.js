@@ -1,6 +1,6 @@
 import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
-import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
+import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport, sameFont } from './helpers';
 import { findFont } from '../api10/library';
 
 const NOT_AUTO_WIDTH = 'The box keeps the width given and grows in height, so its growType is auto-height, not auto-width.';
@@ -159,7 +159,9 @@ export function handleModifyTextRange(payload) {
       const proposedValue = rangeProps[key];
       if (proposedValue == null) continue;
       const currentValue = shape[key];
-      const ok = currentValue === 'mixed' || valueMatches(currentValue, proposedValue);
+      // Penpot reads "Source Sans Pro" back as "sourcesanspro"
+      const ok = currentValue === 'mixed' || valueMatches(currentValue, proposedValue)
+        || (key === 'fontFamily' && sameFont(shape, rangeProps));
       if (!ok) {
         rejectedProps.push({
           key,
