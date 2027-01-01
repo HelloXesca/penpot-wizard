@@ -153,3 +153,5 @@ The card itself came from a security review (19 December 2026) and was never wri
 - FR-4.1, FR-4.2 and the instructions: the script guide, the shared instructions and the README.
 
 **Not built, waits for the trial of AC-5:** `detach()` on an original, `flatten`, `createBoolean` and `ungroup` in the guard (rest of FR-1.2), and the other tools of D-6 (`flatten-shapes`, `create-boolean`, `ungroup`, `convert-to-board`, `create-mask`, `manage-instance` with `swap` or `detach`). Until then these still run without a question, so the sentence of FR-4.2 is not fully true yet.
+
+**Release note, draft:** "A script of an agent can no longer delete a component, a token, a token set or theme, or the original of a component without asking you. Removing tokens, or a layer that holds an original, now asks first. Flatten, boolean, ungroup and similar tools do not ask yet." The last sentence goes when the rest is built.

@@ -136,5 +136,7 @@
 ## 8. Order of work
 
 1. **Stop new ones** (FR-1.2) and the release note (FR-6.1): a small part, with or right after `a0f706c`. Before the next release. *(1 January 2027: FR-1.2 is built: the guard of scripts sends `applyTypography` on a text or a part of one to `applyToText` or `applyToTextRange` of the style, `deletions.test.js`. Whether the link of a part is then right in Penpot is (d) and (e) of FR-4.1.)*
+
+**Release note, draft (FR-6.1), for the release with `a0f706c`:** "Texts that an agent gave a style of a connected library before this version may not follow changes of that library. Select them and ask an agent to apply the style again."
 2. **Spike** (FR-4).
 3. **Find and repair** (FR-2, FR-3) if the spike finds a way. If not, D-2 decides.
