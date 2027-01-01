@@ -149,6 +149,7 @@ export const PAGE = {
   // SRS-26 FR-4.2, FR-4.5
   reuseWhat: (n, hex, asset) => `${n} layers use ${hex} but are not linked to ${asset}.`,
   partsWhat: (n, asset) => `${n} parts look like the component ${asset} but are not linked to it.`,
+  builtLikeWhat: (n, asset) => `${n} parts are built like ${asset}, but look different.`,
   detachedWhat: (n, asset) => `The agent detached ${n} parts from ${asset}. They no longer follow the component.`,
   ignoreOnPage: 'Ignore on this page',
   ignoreOnPageAsk: 'Why ignore these on this page? New ones will be hidden too.',

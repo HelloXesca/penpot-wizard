@@ -143,6 +143,12 @@ describe('SRS-26 FR-4.2 Reuse groups', () => {
     expect(groupFindings(list).map((g) => g.findings.length)).toEqual([2, 1, 1, 1])
   })
 
+  it('AC-7: a group of weak R-3 Hints says the parts look different', () => {
+    const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+    const weak = (key) => R1(key, { rule: 'R-3', level: 'hint', asset: component })
+    expect(groupView(groupFindings([weak('a'), weak('b')])[0]).what).toBe('2 parts are built like Card (Acme DS), but look different.')
+  })
+
   it('AC-5: the group names the asset, and with the limit reached it shows "300+"', () => {
     const [group] = groupFindings(Array.from({ length: 300 }, (_, i) => R1(`k${i}`, { capped: true })))
     expect(groupView(group)).toMatchObject({

@@ -73,16 +73,20 @@ const TREES = {
   'Q-12:warning': () => scr([board('K', 40, 100, 300, 160, [text('kt', 40, 116, 80, 20), text('kb', 40, 148, 120, 20)], { name: 'Card', fills: [solid('#f2f2f2')] })]),
   'R-1:warning': () => scr([rect('btn', 16, 100, 120, 40, { fills: [solid('#d92d20')] })]),
   'R-3:warning': () => scr([drawn()]),
+  'R-3:hint': () => scr([drawnBig()]),
   'R-4:hint': () => scr(['a', 'b', 'c'].map((id, i) => board(id, 16, 100 + i * 60, 120, 40, [text(`${id}t`, 24, 110 + i * 60, 60, 20)]))),
   'R-5:hint': () => scr([drawn()]),
 };
 
 const drawn = () => board('btn', 16, 100, 120, 40, [text('bt', 40, 110, 40, 20, { characters: 'Buy' })], { fills: [solid('#1f6fd1')] });
+// four layers, so that the names of the sample lines do not decide the match
+const drawnBig = () => board('btn', 16, 100, 120, 40, [rect('bi', 24, 110, 10, 10), rect('bj', 100, 110, 10, 10), text('bt', 40, 110, 40, 20, { characters: 'Buy' })], { fills: [solid('#1f6fd1')] });
 const MAIN = { id: 'button', libraryId: 'acme', libraryName: 'Acme DS', name: 'Button', path: '', set: null };
 
 // What the Reuse rules compare the fixtures with
 const OPTIONS = {
   'R-3:warning': { reuse: { mains: [{ ...MAIN, signature: partSignature(drawn()) }] } },
+  'R-3:hint': { reuse: { mains: [{ ...MAIN, signature: partSignature(mapTree(drawnBig(), (n) => ({ ...n, fills: n.fills && [solid('#d92d20')] }))) }] } },
   'R-5:hint': { reuse: { detached: [{ id: 'btn', componentId: 'button', libraryId: 'acme', libraryName: 'Acme DS', name: 'Button' }] } },
   'R-1:warning': { reuse: { colours: [{ type: 'colour', id: 'danger', libraryId: 'acme', libraryName: 'Acme DS', local: false, name: 'Danger / Red', color: '#d92d20', opacity: 1 }], tokens: [] } },
 };
@@ -107,6 +111,7 @@ const NAMES = {
   'Q-12:warning': { K: 'Card', kt: 'Title', kb: 'Body' },
   'R-1:warning': { btn: 'Delete' },
   'R-3:warning': { btn: 'Buy button', bt: 'Buy' },
+  'R-3:hint': { btn: 'Buy button', bt: 'Buy' },
   'R-4:hint': { a: 'Basic', b: 'Pro', c: 'Team' },
   'R-5:hint': { btn: 'Buy button', bt: 'Buy' },
 };

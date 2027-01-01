@@ -58,7 +58,7 @@ const APPENDIX_A = [
   ['J:stray', 'j-stray', 'opinion', 'finish', 'Something left behind', 'W, H', 'W: S A; H: A'],
   ['J:stretched', 'j-stretched', 'opinion', 'finish', 'Distorted picture', 'W, H', 'W: S A; H: A'],
   ['R-1', 'r-1', 'lint', 'reuse', 'Colour not linked', 'W', 'W: S A'], // SRS-26 FR-7.1
-  ['R-3', 'r-3', 'lint', 'reuse', 'Copy of a component', 'W', 'W: S A'],
+  ['R-3', 'r-3', 'lint', 'reuse', 'Copy of a component', 'W, H', 'W: S A; H: S'],
   ['R-4', 'r-4', 'lint', 'reuse', 'Could be a component', 'H', 'H: S'],
   ['R-5', 'r-5', 'lint', 'reuse', 'Detached by the agent', 'H', 'H: S A'],
   ['H-1', 'h-1', 'lint', 'design-system', 'Component out of place', 'W', 'W: S'],
@@ -171,6 +171,7 @@ describe('SRS-20 AC-1 registry', () => {
     expect(ruleById('R-5').defaults.hint).toEqual({ show: true, send: true, end: false });
     expect(ruleById('R-4').defaults.hint).toEqual({ show: true, send: false, end: false });
     expect(ruleById('R-3').defaults.warning).toEqual({ show: true, send: true, end: false });
+    expect(ruleById('R-3').defaults.hint).toEqual({ show: true, send: false, end: false });
     for (const id of ['R-3', 'R-4', 'R-5']) expect(ruleById(id).topic).toBe('reuse');
   });
 
@@ -190,12 +191,12 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 45 Lint, 38 Opinion, 23 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 46 Lint, 38 Opinion, 22 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
-    expect(sum('lint')).toBe(45);
+    expect(sum('lint')).toBe(46);
     expect(sum('opinion')).toBe(38);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(23);
+    expect(one).toHaveLength(22);
     expect(one.filter((r) => r.type !== 'lint')).toEqual([]);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));

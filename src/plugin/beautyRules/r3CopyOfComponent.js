@@ -1,6 +1,6 @@
-// R-3 Copy of a component (SRS-26 FR-1.2 to FR-1.5), strong matches. `ctx.options.reuse.mains`: the signatures of the
+// R-3 Copy of a component (SRS-26 FR-1.2 to FR-1.5), strong matches as Warnings and weak ones as Hints. `ctx.options.reuse.mains`: the signatures of the
 // mains, in the FR-1.4 order.
-import { mainIndex, matchKey, partSignature, strongMatch } from '../../utils/reuseParts';
+import { mainIndex, matchKey, partSignature, shapeIndex, strongMatch, weakMatch } from '../../utils/reuseParts';
 import { cleanName } from './shared';
 import { actionFor } from '../../utils/fixActions';
 import { blockedReason, componentAsset, insideCopy, sizeKey, variantText } from './componentParts';
@@ -14,19 +14,24 @@ function ownComponents(info, mains) {
   return (main) => ids.has(main.id) || (!!main.set && sets.has(main.set));
 }
 
+const MAX_WEAK = 6; // the asset and five choices
+
 function run(ctx) {
   const mains = ctx.options.reuse?.mains ?? [];
   if (!mains.length) return;
   const byKey = mainIndex(mains);
+  const byShape = shapeIndex(mains);
   const detached = new Set(ctx.reported('R-5').map((d) => d.shapes[0].node.id));
   for (const info of ctx.index.order) {
     const n = info.node;
     if (n.isPage || !info.inScope || (n.type !== 'group' && n.type !== 'board') || detached.has(n.id) || insideCopy(info)) continue;
     const signature = partSignature(n);
-    const same = signature && byKey.get(matchKey(signature));
-    if (!same) continue;
+    const built = signature && byShape.get(signature.shape);
+    if (!built) continue;
     const own = ownComponents(info, mains);
-    const found = same.filter((m) => !own(m) && strongMatch(signature, m.signature));
+    const strong = (byKey.get(matchKey(signature)) ?? []).filter((m) => !own(m) && strongMatch(signature, m.signature));
+    const weak = !strong.length;
+    const found = weak ? built.filter((m) => !own(m) && weakMatch(signature, m.signature)).slice(0, MAX_WEAK) : strong;
     if (!found.length) continue;
     const assets = found.map((m) => componentAsset(m));
     const asset = assets[0];
@@ -37,13 +42,14 @@ function run(ctx) {
         asset: assets.length > 1 ? { ...asset, choices: assets.slice(1) } : asset,
         unavailable: blockedReason(info),
       }),
-      rule: 'R-3', variant: `strong:${signature.shape}`, level: 'warning', shapes: [info], unitLevel: false,
+      rule: 'R-3', variant: `${weak ? 'weak' : 'strong'}:${signature.shape}`, level: weak ? 'hint' : 'warning', shapes: [info], unitLevel: false,
       measured: { kind: 'component', componentId: asset.id },
       limit: 0,
       excess: 0,
       fix: { action: 'replace-with-component', shapeId: n.id, text: `Replace it with ${asset.name} (${asset.libraryName})` },
       keyNumbers: { lengths: sizeKey(n) },
-      message: `${cleanName(n)} looks like the component ${asset.name}${variant ? `, variant ${variant}` : ''} (${asset.libraryName})`,
+      message: `${cleanName(n)} ${weak ? 'is built like' : 'looks like the component'} ${asset.name}${
+        variant ? `, variant ${variant}` : ''} (${asset.libraryName})${weak ? ', but looks different' : ''}`,
       asset: assets.length > 1 ? { ...asset, choices: assets.slice(1) } : asset,
     });
   }
@@ -52,7 +58,7 @@ function run(ctx) {
 export const r3 = {
   id: 'R-3',
   name: 'Copy of a component',
-  levels: ['warning'],
+  levels: ['warning', 'hint'],
   need: ['reuse', 'parts', 'strokes', 'radius', 'component', 'componentIds'],
   reuse: true,
   run,

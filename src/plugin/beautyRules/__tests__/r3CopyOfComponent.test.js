@@ -94,3 +94,51 @@ describe('SRS-26 R-3 button', () => {
     expect(r3([grid])[0].action.unavailable).toMatch(/grid layout/)
   })
 })
+
+describe('SRS-26 R-3 weak matches', () => {
+  const dark = (id, over = {}) => card(id, 16, 16, { fill: '#000000', ...over })
+
+  it('AC-7: the same structure and names with another colour is a Hint that says it looks different', () => {
+    // the fixtures name a layer by its id, so the part takes the names of the main
+    const [f] = r3([card('a', 16, 16, { fill: '#000000', extra: { name: 'm', children: card('m').children } })])
+    expect(f).toMatchObject({
+      level: 'hint', message: 'm is built like Card / Product (Acme DS), but looks different',
+      action: { kind: 'replace-with-component', lossless: false, unavailable: null },
+    })
+  })
+
+  it('AC-7: 3 layers with other names are not found, 4 layers are', () => {
+    expect(r3([dark('a')])).toEqual([])
+    const four = (id, over) => {
+      const c = card(id, 16, 16, over)
+      return { ...c, children: [...c.children, rect(`${id}x`, 20, 20, 10, 10)] }
+    }
+    expect(r3([four('a', { fill: '#000000' })], { mains: [mainOf(four('m'))] })[0].level).toBe('hint')
+    expect(r3([four('a', { fill: '#000000', w: 133 })], { mains: [mainOf(four('m'))] })).toEqual([])
+  })
+
+  it('AC-7: a strong match wins over a weak one', () => {
+    const mains = [mainOf(card('a', 0, 0, { fill: '#000000' }), { id: 'dark' }), mainOf(card('m'), { id: 'blue' })]
+    const [f] = r3([card('a', 16, 16)], { mains })
+    expect(f).toMatchObject({ level: 'warning', asset: { id: 'blue' } })
+    expect(f.asset.choices).toBeUndefined()
+  })
+
+  it('AC-7 (FR-1.3): a main, a sibling variant, a layer inside a copy and a part R-5 reports give no weak finding', () => {
+    const main = mainOf(card('m', 0, 0, { fill: '#000000' }), { set: 's' })
+    const named = (id, extra) => card(id, 16, 16, { extra: { name: 'm', children: card('m').children, ...extra } })
+    const own = named('a', { component: 'main', componentRoot: true, componentId: 'comp' })
+    expect(r3([own], { mains: [main, mainOf(card('m', 0, 0, { fill: '#222222' }), { id: 'other', set: 's' })] })).toEqual([])
+    expect(r3([board('outer', 0, 0, 300, 300, [named('a')], { component: 'copy' })], { mains: [main] })).toEqual([])
+    const detached = [{ id: 'a', componentId: 'comp', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }]
+    expect(r3([named('a')], { mains: [main] })).toHaveLength(1)
+    expect(of(run([named('a')], { mains: [main], detached }), 'R-3')).toEqual([])
+  })
+
+  it('AC-7 (FR-1.4): at most five choices', () => {
+    const mains = Array.from({ length: 8 }, (_, i) => mainOf(card('m', 0, 0, { fill: '#222222' }), { id: `c${i}` }))
+    const [f] = r3([card('a', 16, 16, { extra: { name: 'm', children: card('m').children } })], { mains })
+    expect(f.asset.id).toBe('c0')
+    expect(f.asset.choices).toHaveLength(5)
+  })
+})

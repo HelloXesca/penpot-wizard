@@ -462,3 +462,19 @@ describe('SRS-26 replace buttons in Page check', () => {
     expect(card().textContent).toContain('Replacing…')
   })
 })
+
+describe('SRS-26 weak R-3 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  it('AC-12: the Hint has the replace button, and it opens a preview before anything is written', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-w'], skipped: [], failed: [], seen: [] } } })
+    const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+    const replace = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 's-w' }], expects: [[]], pageId: 'p', asset: component, lossless: false })
+    render()
+    setLint([F('w', { rule: 'R-3', level: 'hint', asset: component, action: replace, message: 'Box w is built like Card (Acme DS), but looks different' })])
+    click(byText('Show 1 hint'))
+    click(container.querySelector('[data-testid="beauty-finding"] button'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
+  })
+})

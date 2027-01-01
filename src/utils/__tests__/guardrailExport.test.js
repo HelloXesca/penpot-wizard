@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1bx5056';
+const PINNED_VERSION = '1.1enx60p';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -41,20 +41,20 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 83 samples, 45 lint, 38 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 84 samples, 46 lint, 38 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(83);
-    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(45);
+    expect(samples).toHaveLength(84);
+    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(46);
     expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(38);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);
     expect(byId['B-7'].levels.map((l) => [l.level, l.confirmed])).toEqual([['warning', true], ['hint', false]]);
   });
 
-  it('SRS-20 AC-15 FR-13.3 has 32 lint fixtures, one per non-confirmed lint level', () => {
+  it('SRS-20 AC-15 FR-13.3 has 33 lint fixtures, one per non-confirmed lint level', () => {
     const fixtures = lintFixtures();
-    expect(fixtures).toHaveLength(32);
-    expect(new Set(fixtures.map((f) => f.key)).size).toBe(32);
+    expect(fixtures).toHaveLength(33);
+    expect(new Set(fixtures.map((f) => f.key)).size).toBe(33);
     for (const f of fixtures) expect(f.key).toMatch(/^k[0-9a-z]{1,13}$/);
   });
 

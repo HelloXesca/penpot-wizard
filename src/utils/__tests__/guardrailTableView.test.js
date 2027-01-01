@@ -57,7 +57,7 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     }
     expect(isMultiLevel(R('B-1'))).toBe(false);
     expect(isMultiLevel(R('B-6'))).toBe(true);
-    expect(GUARDRAIL_RULES.filter(isMultiLevel)).toHaveLength(30);
+    expect(GUARDRAIL_RULES.filter(isMultiLevel)).toHaveLength(31);
   });
 
   it('SRS-20 AC-3 FR-3.4: ruleAgg is on, off or mixed and ignores unreported levels', () => {

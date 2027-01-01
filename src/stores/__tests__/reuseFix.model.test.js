@@ -513,7 +513,12 @@ async function makeParts(sabotage) {
   acme.components.push(components[1])
   const libraries = [pp.library.local.id, 'acme']
   Object.defineProperty(pp.library.local, 'components', { configurable: true, get: () => (components[0].gone ? [] : [components[0]]) })
-  const parts = [0, 1, 2].map((i) => card(0, i * 60, `Card ${i}`).id)
+  // the last part is a weak match: the names of the main, another fill
+  const parts = [0, 1, 2].map((i) => {
+    const b = card(0, i * 60, i === 2 ? 'Product' : `Card ${i}`)
+    if (i === 2) b.fills = [{ fillColor: '#000000', fillOpacity: 1 }]
+    return b.id
+  })
 
   const shape = (id) => pp.currentPage.getShapeById(id)
   const all = () => Array.from(home.findShapes())
@@ -565,7 +570,7 @@ async function replaceWalk(seed, sabotage, reached) {
   const trace = []
   let flying = null // { done, action, pre, atPreview, begun, failOn }
   const opened = new Map() // preview id -> the parts as the preview read them
-  const offered = () => store.$beautyView.get().warnings.filter((f) => f.rule === 'R-3' && f.action && !f.action.unavailable)
+  const offered = () => [...store.$beautyView.get().warnings, ...store.$beautyView.get().hints].filter((f) => f.rule === 'R-3' && f.action && !f.action.unavailable)
   const editable = () => w.parts.filter((id) => w.shape(id))
 
   /** The wait resolves; `bad`: one call of Penpot fails from here on. */
@@ -623,7 +628,8 @@ async function replaceWalk(seed, sabotage, reached) {
     if (fixed.length) reached.wentOn = true
     if (skipped.length) reached.stopped = true
     if (failed.length) reached.failed = true
-    if (fixed.length === 3) reached.all = true
+    if (fixed.length === 2) reached.all = true // both strong matches at once
+    if (fixed.includes(w.parts[2])) reached.weak = true
     return bad
   }
 
@@ -676,7 +682,7 @@ async function replaceWalk(seed, sabotage, reached) {
       const list = offered()
       const f = pick(list)
       if (!f) return
-      const action = rnd(2) ? f.action : bulkAction(list.filter((x) => x.asset.id === f.asset.id))
+      const action = rnd(2) ? f.action : bulkAction(list.filter((x) => x.asset.id === f.asset.id && x.level === f.level))
       const read = new Map(Array.from(w.home.root.children, (s) => [s.id, w.under(s.id)]))
       await fix.openPreview(action)
       opened.set(fix.$fix.get().preview?.id, read)
@@ -732,7 +738,7 @@ describe('SRS-26 model on the real code: place, wait and finish', () => {
   it('AC-1, AC-3: no walk breaks an invariant while a replacement waits and ends', async () => {
     const { reached, broken } = await replaceWalks(null)
     expect(broken).toEqual([])
-    expect(reached).toMatchObject({ wentOn: true, stopped: true, failed: true, all: true })
+    expect(reached).toMatchObject({ wentOn: true, stopped: true, failed: true, all: true, weak: true })
   }, 120000)
 
   it.each([
