@@ -52,4 +52,9 @@ describe('SRS-26 R-6', () => {
     const [g] = r6([box(), used], [token('radius.md', 8, 'borderRadius', { themed: true })])
     expect(g.action.lossless).toBe(false)
   })
+
+  it('AC-7: a name in two active sets is offered once', () => {
+    const [f] = r6([box(), used], [md, token('radius.md', 8, 'borderRadius', { id: 'other' })])
+    expect([f.asset.id, f.asset.choices]).toEqual(['radius.md', undefined])
+  })
 })

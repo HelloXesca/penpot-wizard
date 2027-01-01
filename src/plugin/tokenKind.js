@@ -30,6 +30,15 @@ const tokensOn = (shape, attrs) => attrs.map((a) => [a, 'all', ...(ALSO[a] ?? []
 const holds = (shape, expects) => expects.every((e) => valuesOf(shape, e.property).every((v) => Math.abs(v - e.value) <= TOKEN_EPS));
 const attrsOf = (expects) => expects.flatMap((e) => TOKEN_PROPS[e.property].attrs);
 
+// a layer that cannot be read has nothing to wait for and shows nothing
+const ask = (fn, or) => {
+  try {
+    return fn?.() ?? or;
+  } catch {
+    return or;
+  }
+};
+
 /** Takes this token off the properties that have it: applying it again does that (U-7), also some ms later. */
 function takeOff(shape, token, attrs, made) {
   const mine = attrs.filter((a) => appliedTokenName(shape, a) === token.name);
@@ -65,22 +74,20 @@ export const useToken = {
     const attrs = attrsOf(expects);
     shape.applyToken(token, attrs);
     made.done = () => tokensOn(shape, attrs).every(Boolean);
+    made.shows = () => tokensOn(shape, attrs).some(Boolean);
   },
   async wait(mades) {
-    const all = await waitUntil(() => mades.every((made) => {
-      try {
-        return made.done?.() ?? true;
-      } catch {
-        return true; // a layer that cannot be read has nothing to wait for
-      }
-    }), WAIT_MS);
+    const all = await waitUntil(() => mades.every((made) => ask(made.done, true)), WAIT_MS);
     await waitForLayout(2000);
-    return all ? 'ok' : 'timeout';
+    // TR-1: with no token on any layer, they may only be late
+    return all ? 'ok' : mades.some((made) => ask(made.shows, false)) ? 'timeout' : 'none';
   },
   wrote: () => true,
   // a write that threw applied nothing: `failed` while the layer is there
   restore: (target, pp) => !!shapeOf(target, pp),
-  settle(target, pp, { token }, expects, made, go) {
+  settle(target, pp, { token }, expects, made, go, waited) {
+    // from here a wait is only for what is taken off
+    made.done = null;
     // Penpot ignores a write to a layer of another page, so the token could not be taken off
     if (pp.currentPage.id !== made.pageId) return 'unknown';
     const shape = shapeOf(target, pp);
@@ -89,6 +96,7 @@ export const useToken = {
     // edited meanwhile: left alone, whether or not Penpot still shows the token
     const ours = holds(shape, expects);
     const now = tokensOn(shape, attrs);
+    if (waited === 'none' && !now.some(Boolean)) return 'unknown';
     if (ours && go && now.every((t) => t === token.name)) return 'fixed';
     takeOff(shape, token, attrs, made);
     // a layer that cannot take the property gets no token and no error

@@ -52,7 +52,7 @@ The table groups the rules into eight topics. Some examples:
 
 - **Design system**: six Lint rules about the health of the file's design system, not about the page. See [Design system](#design-system).
 
-A **Near-duplicate values** finding about two colours, one of them from this file's library, also has a button that links the layers with the other colour to it. It changes their colour, so a preview opens first. All these buttons work in Page check and in the Diagnosis panel, for up to 100 layers at a time, and one undo takes a click back.
+A **Near-duplicate values** finding about two colours, one of them from this file's library, also has a button that links the layers with the other colour to it. It changes their colour, so a preview opens first. All these buttons work in Page check and in the Diagnosis panel, and one undo takes a click back. A click links or changes at most 100 layers; **Replace with** replaces at most 20 parts.
 
 Use the filter above the table to show all rules, only Lint or only Opinion.
 

@@ -381,6 +381,27 @@ describe('SRS-26 FR-5.5 use-token', () => {
     expect([fake.history.loose, fake.history.open]).toEqual([0, 0])
   }, 10000)
 
+  it('AC-3: a layer that cannot take the token holds the block once, not twice', async () => {
+    const takes = box()
+    const never = box()
+    fake.record(never.id).type = 'text'
+    const started = Date.now()
+    expect((await apply(p([takes, never]))).payload).toMatchObject({ fixed: [takes.id], failed: [never.id] })
+    expect(Date.now() - started).toBeLessThan(4000)
+  }, 10000)
+
+  it.each([[4000, false], [7000, true]])('AC-3: no token after %i ms on any layer: not known, not failed (turn: %s)', async (ms, turn) => {
+    fake = createFakePenpot10({ tokenDelayMs: ms })
+    globalThis.penpot = fake.penpot
+    token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+    const layers = [box(), box()]
+    if (turn) onWait(() => beginTurn({ turnId: 't', label: '' }))
+    const { payload: reply } = await apply(p(layers))
+    expect(reply).toMatchObject({ fixed: [], failed: [], skipped: [], unknown: layers.map((l) => l.id) })
+    expect(reply.reason).toBe(turn ? 'turn' : undefined)
+    if (turn) endTurn({ turnId: 't' })
+  }, 10000)
+
   it('AC-3: a turn or another page during the wait: the block closes only after what was written can be read', async () => {
     const a = box()
     onWait(() => beginTurn({ turnId: 't', label: '' }))

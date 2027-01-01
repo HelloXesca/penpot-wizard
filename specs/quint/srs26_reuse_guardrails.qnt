@@ -16,7 +16,8 @@
 //      go on (FR-5.5). That wait lasts until the targets show their token, or a time limit; Penpot writes
 //      it some ms after the call, and the undo block stays open meanwhile (TR-1). A target in `bad` is one
 //      whose token did not show: it is reported as failed. A token that shows after the time limit is not
-//      modelled. An undo during the wait and a page change, after which the token stays on and the
+//      modelled, and neither is that the code reports "not known" when no target shows one by then.
+//      An undo during the wait and a page change, after which the token stays on and the
 //      target is reported as not known, are not modelled.
 //   A  what the agent is given: findings that are not hidden (FR-4.5, FR-6.6).
 //   S  library search: which libraries are connected and read; the empty-state claim (FR-4.6).

@@ -63,7 +63,8 @@ function run(ctx) {
       const value = valueOf(n, property);
       if (!(value > 0)) continue;
       const found = tokens.filter((t) => t.tokenType === type && Math.abs(t.value - value) <= ctx.tol.r6.value);
-      if (found.length) report(ctx, info, property, value, found);
+      // a name in two active sets is offered once
+      if (found.length) report(ctx, info, property, value, found.filter((t, i) => found.findIndex((o) => o.name === t.name) === i));
     }
   }
 }
