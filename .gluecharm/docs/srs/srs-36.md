@@ -82,7 +82,7 @@
 | Go back did not pass its check | "The button is in Login again, but the plugin can't confirm its place. Check it. Undo takes this step back." |
 | No Go back | "The plugin can't put it back safely. The version from before the move is in Penpot's history. Restoring it there also removes every change made since then." |
 | Under Ignore | "Ignore changes nothing: the button stays missing in Login. Its original is in Components." / "... the extra copy of the button stays in Login." / "... the button stays moved and unchecked." |
-| Second question of the version | "The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too." |
+| Second question of the version | "The plugin can't see text or colour changes on these screens, or changes elsewhere in the file, since the move stopped. Those changes are removed too." |
 | After Continue | "10 of 10 components moved. The button in Login is back." |
 | After Go back | "The button in Login is back. 4 of 10 components stay moved." |
 | Running elsewhere | "Someone else is moving components in this file. Wait until they finish." |

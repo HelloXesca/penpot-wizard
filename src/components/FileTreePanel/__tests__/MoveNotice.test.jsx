@@ -89,7 +89,7 @@ describe('MoveNotice', () => {
     await click(button(GO_BACK))
     await click(button(GO_BACK))
     // D-2: asked once more, for what the plugin cannot see
-    expect(document.body.textContent).toContain("The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too.")
+    expect(document.body.textContent).toContain("The plugin can't see text or colour changes on these screens, or changes elsewhere in the file, since the move stopped. Those changes are removed too.")
     expect(document.activeElement).toBe(button('Cancel'))
     expect(view.calls.map((c) => c.type)).not.toContain(T.RESTORE_VERSION)
     await click(button(GO_BACK))

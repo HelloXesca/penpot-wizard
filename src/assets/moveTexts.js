@@ -140,7 +140,7 @@ export const MOVE_TEXTS = {
   someoneElse: 'Someone else is moving components in this file. Wait until they finish.',
   restore: 'Restore the version from before the move',
   restoreQuestion: 'This also removes every change made since then, by anyone.',
-  restoreAgain: "The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too.",
+  restoreAgain: "The plugin can't see text or colour changes on these screens, or changes elsewhere in the file, since the move stopped. Those changes are removed too.",
   // why a run did not start, by the code of the plugin
   refused: {
     turn: 'A move cannot start while the agent is working.',
