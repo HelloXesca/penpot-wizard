@@ -38,7 +38,6 @@ Raw Penpot plugin API (global \`penpot\`), usable in scripts:
 - Corners and opacity: shape.borderRadius = 8; shape.opacity = 0.5.
 - Fills: shape.fills = [{ fillColor: "#3366ff", fillOpacity: 1 }]. Strokes: shape.strokes = [{ strokeColor: "#222222", strokeWidth: 1, strokeAlignment: "inner" }]. Colors are "#rrggbb".
 - Hierarchy: board.appendChild(child) (child position stays absolute: set x/y after appending, relative to the board origin plus board.x/board.y). Boards clip content with board.clipContent. Remove with shape.remove().
-- Never assign board.children (Penpot writes it in reverse): use shape.bringToFront() or sendToBack().
 - Flex layout: const flex = board.addFlexLayout(); flex.dir = "column" | "row"; flex.rowGap / columnGap = 12; flex.topPadding / horizontalPadding / verticalPadding = 16; flex.alignItems = "center"; flex.justifyContent = "start" | "center" | "space-between"; flex.horizontalSizing / verticalSizing = "fix" | "auto". A child's layoutChild.horizontalSizing = "fill" makes it stretch.
 - Text: text.characters = "Hello"; text.fontSize = "16" (a STRING); text.fontWeight = "700" (string); text.fontFamily = "Inter"; text.align = "left" | "center" | "right"; text.verticalAlign; text.growType = "auto-width" | "auto-height" | "fixed"; text.fills = [{ fillColor: "#111111" }]. For centered text in a board use growType "fixed" and the board's width.
 - Find: penpot.currentPage.findShapes({ name: "Card" }); penpot.currentPage.getShapeById(id) (null if missing). penpot.selection is the array of selected shapes.
