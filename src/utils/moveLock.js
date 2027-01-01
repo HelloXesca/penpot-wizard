@@ -207,15 +207,16 @@ export function mayGo(lock, verdicts, when = 'found') {
 function changedElsewhere(lock, reads, verdicts) {
   const around = aroundOf(lock, reads);
   const asked = new Set(lock.units.filter((u) => unsettled(verdicts[u.id])).map((u) => u.p));
-  // only a layout moves anything when a set leaves
-  const sets = lock.units.filter((u) => u.bare && u.l && around.left.has(u.id));
+  // when a set leaves, only a layout or a group moves anything
+  const sets = lock.units.filter((u) => u.bare && (u.l || u.gr) && around.left.has(u.id))
+    .map((u) => (u.gr === 2 ? { ...u, l: true } : u));
   return lock.units.some((u) => {
     const read = reads[u.id];
     const kept = lock.rest?.[u.p];
-    // a component that was deleted, or was moved and checked and since then moved on or resized
-    if (!read?.main) return true;
-    if (u.st === 'checked' && (verdicts[u.id].state === 'gone' || !sameBox(read.main.box.slice(2), u.box.slice(2)))) return true;
-    return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!read && !!kept && !read.gone && !asKept(read, kept, around);
+    // a component or its screen that was deleted, or one taken somewhere else, or a moved one that was resized
+    if (!read?.main || read.gone || verdicts[u.id].state === 'gone') return true;
+    if (u.st === 'checked' && !sameBox(read.main.box.slice(2), u.box.slice(2))) return true;
+    return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!kept && !asKept(read, kept, around);
   });
 }
 

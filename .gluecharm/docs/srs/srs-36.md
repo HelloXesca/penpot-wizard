@@ -264,11 +264,13 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 
 1. **L-1** A reload in the 0.1 to 0.3 s after a write and before its check is saved, in a grid whose tracks follow their content, in a screen that sizes itself to its content, or beside a set that left a row, reads as changed: no Continue, though nobody changed anything. So does a copy missing from a flex row, which has closed up.
    A component in a board inside its screen: of the screen only the size, rotation and flip are kept, so a layer added or changed in the screen outside that board is not seen.
+   A board between the inner board and the screen that is resized is not seen either.
 2. **L-2** A copy of the run that is not in its screen reads as changed. One that no lock names and that lies loose on the page is not seen.
 3. **L-3** A change inside the original or the copy that alters no size, name or variant is not seen. Continue writes into neither; Go back removes the copy with it.
 4. **L-4** What somebody changes in the 0.1 to 0.2 s between a write and its check in a running move (FR-4.2) ends in a question without Continue.
 5. The version is offered by what the plugin can compare: the screens of the run. A change in the home board or elsewhere is covered only by the two warnings.
 6. After Ignore nothing remembers a missing copy.
+7. A lock left open by the 6.14 version (version 3) is not read by 6.15: it is cleared without a question. `develop` never had moving switched on, and it must stay off there until this part is merged.
 
 **Open:** review; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
 

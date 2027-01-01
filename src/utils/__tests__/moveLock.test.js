@@ -244,6 +244,28 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect(answers(judge({ file: lock(units, { rest: other }) }, { m: read(HOLE), q }).summary).restore).toBe(restore)
   })
 
+  it.each([
+    ['the component in progress, taken to a place the run does not compare', { ...HOLE, main: { parent: 'other', box: [0, 0, 120, 40, 0] } }, 'moving'],
+    ['the screen of a moved component, deleted', { gone: true, kids: [], copies: [] }, 'checked'],
+  ])('FR-3.4: %s takes the version away', (_name, r, st) => {
+    const units = [unit(), unit({ id: 'x', st })]
+    const out = judge({ file: lock(units) }, { m: read(HOLE), x: read(r) })
+    expect(answers(out.summary).restore).toBe(false)
+  })
+
+  it.each([
+    ['its group', { p: 'o', gr: 1 }, true],
+    ['a group in a layout, and another parent of the screen', { p: 'g', gr: 2 }, true],
+    ['a group without a layout around, but not another parent', { p: 'g', gr: 1 }, false],
+  ])('FR-3.4: a set that left a group: %s is not compared', (_name, set, restore) => {
+    const other = { s: rest, o: { ...rest, kids: [['q', 0, 0, 10, 10, 0]] } }
+    const units = [unit(), unit({ id: 'q', s: 'o', bare: true, copy: null, st: 'checked', l: null, ...set }), unit({ id: 'n', p: 'o', s: 'o', st: 'todo', copy: null })]
+    const q = read({ main: { parent: 'home', box: [-600, 0, 120, 40, 0] }, f: [99, 30, 600, 600, 0, 0, 0], copies: [], kids: [] })
+    const n = read({ main: { parent: 'o', box: [0, 0, 120, 40, 0] }, copies: [], kids: [['q', 5, 0, 10, 10, 0]] })
+    const out = judge({ file: lock(units, { rest: { ...other, g: other.o } }) }, { m: read(HOLE), q, n })
+    expect(answers(out.summary).restore).toBe(restore)
+  })
+
   it('with nothing unfinished and no version, says why', () => {
     const none = interruptedText({ moved: 1, total: 2, faults: [] }, { go: true, restore: false, back: false })
     expect(none.note).toContain("so the plugin doesn't restore a version")

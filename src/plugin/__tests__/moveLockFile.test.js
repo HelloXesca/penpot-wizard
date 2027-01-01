@@ -99,6 +99,15 @@ describe('SRS-36 FR-4.7 what the lock and the design keep of a screen', () => {
     expect(gone()).toMatchObject({ state: 'changed', back: false })
   })
 
+  it('says of a unit in a group that it is in one, and whether a layout stands around it', () => {
+    const s = moveFile()
+    const of = (kind) => {
+      const group = s.inside(s.screen(kind), 'group', { width: 300, height: 200 })
+      return s.lockFor([s.main(group, 'Button')]).units[0].gr
+    }
+    expect([of('plain'), of('flex'), s.lockFor([s.main(s.screen('plain'), 'Button')]).units[0].gr]).toEqual([1, 2, undefined])
+  })
+
   it('measures the page root from the corner of the page, and gives it no shape', () => {
     const s = moveFile()
     const unit = s.main(s.f.penpot.currentPage.root.id, 'Loose', { x: 30, y: 50 })

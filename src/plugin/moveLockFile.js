@@ -35,6 +35,12 @@ export const placesOf = (parent) => ({
 // a component in a board inside a screen: the screen's size, rotation and flip are kept too
 export const outerOf = (screenId, parentId) => (screenId && screenId !== parentId
   ? { o: frame(findShapeAnywhere(screenId)?.shape) } : {});
+// a group shrinks when a layer leaves it: 2 when a layout around it can then move more, else 1
+const groupOf = (parent) => {
+  if (parent.type !== 'group') return {};
+  for (let p = parent.parent; p; p = p.parent) if (p.flex || p.grid) return { gr: 2 };
+  return { gr: 1 };
+};
 // the root of a page is not found by getShapeById everywhere
 const parentOn = (page, id) => (page.root.id === id ? page.root : page.getShapeById(id));
 
@@ -97,7 +103,7 @@ export function buildLock(pp, { run, ver, units }) {
         box: off(shape), cell: state.cell,
         l: parent.flex || parent.grid ? layoutOf(shape) : null,
         k: [shape.constraintsHorizontal, shape.constraintsVertical],
-        q: hashOf(state), copy: null, st: 'todo', bare: state.kind !== 'plain',
+        q: hashOf(state), copy: null, st: 'todo', bare: state.kind !== 'plain', ...groupOf(parent),
       }];
     });
     return { v: 4, run, ver, by: pp.currentUser?.sessionId ?? null, at: Date.now(), units: list, rest };
