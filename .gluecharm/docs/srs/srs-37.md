@@ -3,7 +3,7 @@
 **Document ID:** SRS-37
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
 **Version:** 0.2 (U-12 and FR-13 added; the switch file and the release check have their names)
-**Status:** For review. Nothing of it is built. The three formal models pass (§8)
+**Status:** For review. Nothing of it is in `develop` yet; the switch file and the release check are built on a branch (part 6.16). The three formal models pass (§8)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, undo), SRS-25 and SRS-36 (moving components), SRS-26 (reuse), SRS-34 (speed), [the execution plan](../plans/plan-srs-execution.md)
@@ -88,7 +88,7 @@ Not in the table: Font weight 500 with "Source Sans Pro" is refused with the lis
 | Several screens at once | `BUILD_SCREENS_AGENT_IDS` in `src/utils/screenBuild.js` | SRS-34 phase 3 |
 | Fast edits | `src/utils/fastEditSwitch.js` | SRS-34 phase 6 |
 
-Part 6.16 brings them together in one file, `src/utils/switches.js` ("the switch file"): `relocation`, `buildScreens`, `fastEdits`, `fixNow`, `scriptsComponentBuilder`, `scriptsModifier` and `drawingHelpers`, with the known faults as comments. So scripts have one switch per agent, and the helpers their own.
+Part 6.16 brings them together (built on a branch on 1 January 2027, not merged yet) in one file, `src/utils/switches.js` ("the switch file"): `relocation`, `buildScreens`, `fastEdits`, `fixNow`, `scriptsComponentBuilder`, `scriptsModifier` and `drawingHelpers`, with the known faults as comments. So scripts have one switch per agent, and the helpers their own. The numbers of §3 (FR-1.2) are not in it yet. Read its comments, and the table of switches in `docs/testing.md`, only after the blind comparison.
 
 ## 5. Faults that no SRS covers
 
@@ -115,7 +115,7 @@ Part 6.16 brings them together in one file, `src/utils/switches.js` ("the switch
 
 ### FR-1: Switches
 
-- **FR-1.1 One file.** Each feature of §4 has one switch in the switch file. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
+- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file; scripts have one per agent, and the drawing helpers their own. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
 - **FR-1.2 Faults beside the switch.** Each switch names its known faults: the numbers of §3. Every fault that somebody meets in a feature goes on its list, also a small one.
 - **FR-1.3 One line, one feature.** Each switch goes off by changing one line. The other features work as before. When a feature is off, no text, button or tool speaks of it.
 - **FR-1.4 Protections stay.** Switching on never removes or weakens a lock, an approval by the user, undo, the sandbox of scripts or a limit. It does not raise a limit of the product. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.
@@ -137,7 +137,7 @@ Part 6.16 brings them together in one file, `src/utils/switches.js` ("the switch
 
 ### FR-4: Before a release to `main`
 
-- **FR-4.1 One answer per feature.** Before each release the product owner says yes or no for each switch. Before the answer, the list of its known faults is shown. Without an answer for every switch there is no release. This comes before the release steps of SRS-35 FR-5.2. What has no yes is off in `main`. The answers stand in `release-decisions.json`, and `npm run check:release` checks them (part 6.16). `npm run test:all` runs it only on `main`, on `release/*` or with `RELEASE=1`, and there is no automatic check on the server, so it is run by hand before each release. It does not see yet whether an answer is still fresh (FR-4.2): an old yes passes. Until it does, a person compares.
+- **FR-4.1 One answer per feature.** Before each release the product owner says yes or no for each switch. Before the answer, the list of its known faults is shown. Without an answer for every switch there is no release. This comes before the release steps of SRS-35 FR-5.2. What has no yes is off in `main`. The answers stand in `release-decisions.json`, and `npm run check:release` checks them (part 6.16, not merged yet). `npm run test:all` runs it only on `main`, on `release/*` or with `RELEASE=1`, and there is no automatic check on the server, so it is run by hand before each release. It does not see yet whether an answer is still fresh (FR-4.2): an old yes passes. Until it does, a person compares.
 - **FR-4.2 A fresh answer.** An answer counts for the code and the list that were shown. If either changes, the question is asked again.
 - **FR-4.3 Apart.** A yes for one feature says nothing about another. `develop` keeps its own switches.
 - **FR-4.4 Faults without a switch.** The faults of §5, and numbers 31 to 35 of §3, belong to no switch, also when a feature that has one can meet them. They are shown at the same moment and do not block the release by themselves. Whether the version in `main` has them was not checked.
@@ -186,13 +186,13 @@ Part 6.16 brings them together in one file, `src/utils/switches.js` ("the switch
 
 ### FR-13: Reading a page (U-12)
 
-- **FR-13.1** One result of `get-current-page` that goes to a model has at most 24,000 characters (D-9), with layers, components and colours together. The same holds for `get-page`, which today is limited only to 200 layers. A script may read the whole page; what it returns has its own limit (SRS-3 FR-1.3).
-- **FR-13.2** A result that was cut says so, gives the total number of layers, and says how to read the next part. On a page that does not change, the parts together hold everything once. A page that fits is given whole, as now.
-- **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. A layer or component that is larger than one result is given short: id, name, type, place and size.
+- **FR-13.1** One result of `get-current-page` that goes to a model has at most 24,000 characters (D-9), with layers, components and colours together. The same holds for `get-page`. SRS-10 FR-1.4 limits that tool already, but by number: 200 layers if nothing is asked, up to 1,000 on request, and its list of components has no limit. A script may read the whole page; what it returns has its own limit (SRS-3 FR-1.3).
+- **FR-13.2** A result that was cut says so, gives the total number of layers, and says how to read the next part, or only the content of one board. On a page that does not change, every layer, component and colour stands in exactly one part, in full or short. Each layer of a component counts by itself; if the component's original is on the page, its layers are not given a second time. A page that fits comes in one result.
+- **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. An entry that is too large for one result by itself, such as a text of 30,000 characters, is given short: id, name (cut if needed), type, place and size. It says that it is short and how to read the rest in parts.
 
 ### What this changes in other documents
 
-For `develop` only, the decision of 1 January 2027 goes before the conditions for switching on in SRS-36 FR-5.1, in SRS-34 (D-7, AC-26 and "Built, switched off"), and in `CLAUDE.md`, "Repair limit". For `main` these conditions stay as information for the product owner's answer (FR-4.1). No text in those documents is changed here.
+For `develop` only, the decision of 1 January 2027 goes before the conditions for switching on in SRS-36 FR-5.1, in SRS-34 (D-7, AC-26 and "Built, switched off"), and in `CLAUDE.md`, "Repair limit". For `main` these conditions stay as information for the product owner's answer (FR-4.1). No text in those documents is changed here. When FR-13 is built, SRS-10 FR-1.4 and FR-2.2 say that the reads of a page are also limited by characters.
 
 ## 7. Decisions
 
@@ -207,7 +207,7 @@ For `develop` only, the decision of 1 January 2027 goes before the conditions fo
 | D-6 | The spike cannot make U-1 or U-2 happen again | They stay on the list as "seen on one day, not again", with the number of tries. No repair on a guess | Open |
 | D-7 | Rules that the product owner has not decided: if in doubt a fault is new (FR-2.1); only the product owner switches on again after a stop (FR-2.3); what evidence is (FR-3.1, FR-3.3, FR-3.4); no release without an answer for every switch, and a fresh one (FR-4.1, FR-4.2); faults without a switch do not block (FR-4.4) | As written | Open |
 | D-8 | FR-5.5: after how long must drawn work be saved? | 10 s, a placeholder until the spike of FR-5.4 | Open |
-| D-9 | FR-13.1: how large may one read of a page be? | 24,000 characters, about 7,000 tokens, as SRS-8 FR-6.3 has for the skill tools. Pages that are given whole today will then come in parts, which can mean more steps; AC-15 measures that | Open |
+| D-9 | FR-13.1: how large may one read of a page be? | 24,000 characters, about 7,000 tokens, as SRS-8 FR-6.3 has for the skill tools. The two pages that were measured would then need at least 16 and 20 parts. An agent that reads them all can reach its limit of steps (20 for most agents; U-10), so it should read one board, not every part. AC-15 measures that | Open |
 
 ## 8. Formal verification
 
@@ -256,7 +256,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 - `npm run test:formal:srs37` (part of `npm run test:all`): typecheck and `all_inv` of the three models, 20,000 random traces of 30 steps each.
 - `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 7 and 4 mutants), and the witnesses must be reached (7, 5 and 3).
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0x65434e18cda8ccc6`, `0x98e53374ff5b9c3c` and `0xf06ca3b18a0aa3c0`). Mutants: 0 problems; 26 of 26 broke their invariant and 15 of 15 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
+**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0xb60718bced710161`, `0x39234d519fea31a1` and `0x1f0d094ae570e0f8`). Mutants: 0 problems; 26 of 26 broke their invariant and 15 of 15 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
 
 **Not covered by the models**
 
@@ -268,12 +268,12 @@ Three Quint models, because the rules are about the order of events. They cover 
 - FR-5.1, FR-5.2: what Penpot does with undo, saving and shortcuts. AC-6, in Penpot. In FR-5.3 the model only says that no block is left. That the next undo takes back what was written is not in it, and the spike of FR-5.4 must show whether Penpot allows it at all.
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
-- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, and whether agents still work well with parts. AC-15.
+- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 
 ## 9. Acceptance criteria
 
-- **AC-1** A test reads the switch file: every feature of §4 has one switch and a list of faults, and every fault on it exists in §3 or §5. Covers FR-1.1, FR-1.2.
+- **AC-1** A test reads the switch file: every feature of §4 has its switch or switches (FR-1.1), each with a list of faults, and every fault on it exists in §3 or §5. Covers FR-1.1, FR-1.2.
 - **AC-2** For each switch, a test with only that one off: its tools, buttons and texts are gone and those of the others are the same. Covers FR-1.3.
 - **AC-3** With all switches on: `npm run test:all`, the size check and the test of a fast edit during a move pass, and the tests of locks, approval, undo, sandbox and limits are the same ones as with all off. Covers FR-1.4 to FR-1.6.
 - **AC-4 (formal)** The commands of §8 pass. Covers FR-1.2 to FR-1.4, FR-2, FR-3.1 to FR-3.4, FR-4.1 to FR-4.3, FR-5.3, FR-6, FR-7, FR-13.1 to FR-13.3.
@@ -287,7 +287,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 - **AC-12** A test of the list of **Change home** with a component, a copy, a board inside a copy, a plain board and a page: only the last two are offered. Covers FR-11.
 - **AC-13** Unit tests on the real turn code: an agent in the chat ends at its limit of steps, and one ends without text; the chat says so. The same for a called agent. Covers FR-12.
 - **AC-14 (in Penpot)** One plugin run that draws 10,000 layers: the longest time between drawing and saving is measured, 3 times, and the tab is reloaded while it draws. Nothing that was drawn more than 10 s before the reload is lost, 3 of 3; or the user was told not to reload. Covers FR-5.5.
-- **AC-15** Unit tests: a small page comes whole; a page of 2,000 layers, one with a very large component and one with 500 colours come in parts within the limit, and together they hold everything once; the boards at the top come first. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Covers FR-13.
+- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. The same for `get-page`. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Covers FR-13.
 
 ## 10. Order of work
 
@@ -299,4 +299,4 @@ The parts get their numbers from the orchestrator, in the execution plan. Propos
 4. **A spike on the donut chart** (U-5), then its repair.
 5. **A small spike on scripts** (U-8), then its repair.
 6. **Page check and Change home** (U-7, U-9), after D-4.
-7. **Reading a page in parts** (U-12; FR-13), after D-9. No spike: the cause was read in the code. It makes every large page cheaper, so it can go earlier.
+7. **Reading a page in parts** (U-12; FR-13), after D-9. No spike: the cause was read in the code. It should make work on large pages cheaper (not measured), so it can go earlier.

@@ -34,10 +34,11 @@ module srs37_page_base {
   action readPart = {
     val b = lastFit
     val out = from.to(b).filter(i => G_SHORT or sizes.get(i) <= LIMIT)
+    val now = given.keys().mapBy(i => if (out.contains(i)) given.get(i) + 1 else given.get(i))
     all {
       not(done),
-      given' = given.keys().mapBy(i => if (out.contains(i)) given.get(i) + 1 else given.get(i)),
-      result' = { used: out.fold(0, (s, i) => s + sizeOf(i)), truncated: G_FLAG and b < N, left: b < N },
+      given' = now,
+      result' = { used: out.fold(0, (s, i) => s + sizeOf(i)), truncated: G_FLAG and b < N, left: now.keys().exists(i => now.get(i) == 0) },
       from' = if (G_NEXT) b + 1 else b, done' = (b == N), sizes' = sizes,
       saw' = { cut: saw.cut or b < N, whole: saw.whole or (from == 1 and b == N), short: saw.short or out.exists(i => sizes.get(i) > LIMIT) },
     }
@@ -48,7 +49,7 @@ module srs37_page_base {
 
   // FR-13.1
   val within_limit = result.used <= LIMIT
-  // FR-13.2: "cut" is said exactly when something is left
+  // FR-13.2: "cut" is said exactly when some entry was not given yet
   val cut_is_said = result.truncated == result.left
   // FR-13.2: on a page that does not change, no entry is given twice
   val never_twice = 1.to(N).forall(i => given.get(i) <= 1)
