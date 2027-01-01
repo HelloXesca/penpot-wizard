@@ -171,7 +171,7 @@ export function createLedger() {
     inner: () => [...inner].filter((id) => !seen.has(id)),
     hold: (id) => held.add(id),
     held,
-    wrappers: new Set(), // mask and flatten results, named when a rollback leaves them
+    wrappers: new Set(), // what tools made outside the ledger, named when a rollback leaves it
     own: () => new Set([...list, ...inner].filter((id) => !held.has(id))),
     ids: () => list.slice(),
     get ops() {

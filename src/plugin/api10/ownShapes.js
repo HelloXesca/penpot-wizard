@@ -65,13 +65,13 @@ export function madeBy(type, input, payload) {
   }
 }
 
-/** Mask groups and flattened paths: a rollback does not delete them by themselves, so it names them. */
-export const wrappersOf = (type, payload) => (type === 'FLATTEN_SHAPES' ? payload?.pathIds : type === 'CREATE_MASK' ? [payload?.groupId] : null) ?? [];
+/** What a tool made that a rollback may not delete by itself, so that it can be named. */
+export const wrappersOf = (type, input, payload) => (type === 'FLATTEN_SHAPES' ? payload?.pathIds ?? [] : madeBy(type, input, payload).slice(0, 1));
 
 /** Those of ids that are still in the file. */
 export const stillThere = (penpot, ids) => [...ids].filter((id) => id && find(penpot, id));
 
-export const LEFT = 'it is a mask or flatten result';
+export const LEFT = 'a tool made it and the rollback does not delete it';
 
 /**
  * Rollback of one created shape. It is not deleted when it holds a layer that is not in `own`: a
