@@ -252,7 +252,7 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
   }
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
   // SRS-26 R-6 reports a radius only where the four corners are equal
-  if (needs.has('radius') && needs.has('reuse') && (type === 'board' || type === 'rectangle')) {
+  if (needs.has('corners') && (type === 'board' || type === 'rectangle')) {
     group(() => {
       const corners = TOKEN_PROPS.radius.attrs.map((k) => get(k, null)).filter(Number.isFinite);
       if (corners.some((v) => v !== corners[0])) node.cornersDiffer = true;
@@ -384,6 +384,10 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
   if (!page) throw new Error('No current page');
   const needs = new Set(need);
   if (needs.has('typo') && !hasTypography(pp)) needs.delete('typo');
+  // read once: R-6 needs the four corners only when there is a radius token to compare with
+  let tokens = { colourTokens: [], valueTokens: [] };
+  if (needs.has('reuse')) try { tokens = activeTokens(pp); } catch { /* none */ }
+  if (needs.has('radius') && tokens.valueTokens.some((t) => t.type === 'borderRadius')) needs.add('corners');
   const t0 = now();
   const rootShape = page.root;
   const rootId = rootShape?.id;
@@ -518,7 +522,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     const reuse = {};
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
-      try { Object.assign(reuse, activeTokens(pp)); } catch { Object.assign(reuse, { colourTokens: [], valueTokens: [] }); }
+      Object.assign(reuse, tokens);
       reuse.detached = openDetaches(page.id);
       if (needs.has('typo')) try { reuse.typographies = typographiesOf(pp.library.local); } catch { reuse.typographies = []; }
       if (libraries) {

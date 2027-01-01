@@ -22,7 +22,8 @@ describe('SRS-26 R-2', () => {
   it('reports nothing for a text that is far, of another family or weight, equal to any style, or with a token', () => {
     const nodes = [
       t('far', { fontSize: 19 }), t('family', { fontSize: 15, fontFamily: 'Roboto' }), t('weight', { fontSize: 15, fontWeight: 700 }),
-      t('equal', { fontSize: 14 }), t('token', { fontSize: 15, tokens: ['fontSize'] }),
+      t('equal', { fontSize: 14 }),
+      ...['fontSize', 'typography', 'fontFamilies', 'fontWeight', 'letterSpacing'].map((k) => t(k, { fontSize: 15, tokens: [k] })),
     ]
     expect(found(nodes, [style('Body'), style('Small', { fontSize: '14' })])).toEqual([])
   })

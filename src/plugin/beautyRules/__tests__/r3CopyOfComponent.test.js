@@ -142,3 +142,24 @@ describe('SRS-26 R-3 weak matches', () => {
     expect(f.asset.choices).toHaveLength(5)
   })
 })
+
+describe('SRS-26 FR-1.5 weak matches that are not', () => {
+  const weak = (node, main) => r3([node], { mains: [mainOf(main)] }).filter((f) => f.level === 'hint')
+
+  it('a main component is not built like another main', () => {
+    const other = card('a', 16, 16, { fill: '#000000' })
+    const main = card('a', 16, 16)
+    expect(weak(other, main)).toHaveLength(1)
+    expect(weak({ ...other, component: 'main', componentRoot: true, componentId: 'mine' }, main)).toEqual([])
+  })
+
+  it('a drawing of other paths is not; an icon button with another icon still is', () => {
+    const path = (id, pathSig) => ({ ...rect(id, 0, 0, 8, 8), type: 'path', pathSig, name: 'p' })
+    const icon = (sig) => group('g', [0, 1, 2].map((i) => path(`p${i}`, sig + i)), { x: 16, y: 16, width: 24, height: 24, name: 'i' })
+    expect(weak(icon('cog'), icon('bell'))).toEqual([])
+    const button = (sig) => board('b', 16, 16, 40, 40, [icon(sig)], { name: 'i' })
+    const main = button('bell')
+    const recoloured = (node) => ({ ...node, fills: [solid('#000000')] })
+    expect(weak(recoloured(button('cog')), main)).toHaveLength(1)
+  })
+})

@@ -73,10 +73,15 @@ describe('SRS-26 the lint read for R-6', () => {
   })
 
   it('P-6: marks a layer whose corners differ', () => {
-    const fake = fakePenpot(page([rect('a', 0, 0, 10, 10)]))
+    const tokens = { sets: [tokenSet(true, [token('md', '8', 'borderRadius')])] }
+    const fake = fakePenpot(page([rect('a', 0, 0, 10, 10)]), { library: { tokens } })
     Object.assign(fake.penpot.currentPage.root.children[0], { borderRadiusTopLeft: 8, borderRadiusTopRight: 0, borderRadiusBottomRight: 8, borderRadiusBottomLeft: 8 })
     globalThis.penpot = { library: { local: { id: 'me' }, connected: [] } }
-    expect(buildLintTree(fake.penpot, { need: ['radius', 'reuse'] }).root.children[0].cornersDiffer).toBe(true)
+    const node = () => buildLintTree(fake.penpot, { need: ['radius', 'reuse'] }).root.children[0]
+    expect(node().cornersDiffer).toBe(true)
+    // without an active radius token the corners are not read
+    tokens.sets[0].active = false
+    expect(node()).not.toHaveProperty('cornersDiffer')
   })
 })
 

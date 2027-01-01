@@ -2,7 +2,7 @@
 const CORNERS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft'];
 const spacing = (label, attr) => ({ type: 'spacing', label, attrs: [attr] });
 
-/** `attrs`: the token properties Penpot applies and reports. */
+/** `attrs`: the token properties Penpot applies and reports. `also`: a token on these sets the value too. */
 export const TOKEN_PROPS = Object.freeze({
   radius: { type: 'borderRadius', label: 'Corner radius', attrs: CORNERS },
   rowGap: spacing('Row gap', 'rowGap'),
@@ -11,7 +11,7 @@ export const TOKEN_PROPS = Object.freeze({
   paddingRight: spacing('Right padding', 'paddingRight'),
   paddingBottom: spacing('Bottom padding', 'paddingBottom'),
   paddingLeft: spacing('Left padding', 'paddingLeft'),
-  fontSize: { type: 'fontSizes', label: 'Font size', attrs: ['fontSize'] },
+  fontSize: { type: 'fontSizes', label: 'Font size', attrs: ['fontSize'], also: ['typography'] },
   strokeWidth: { type: 'borderWidth', label: 'Stroke width', attrs: ['strokeWidth'] },
 });
 

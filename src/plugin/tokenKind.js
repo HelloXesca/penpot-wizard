@@ -19,7 +19,8 @@ function valuesOf(shape, property) {
   return [Number(layout[key])];
 }
 
-const tokensOn = (shape, attrs) => attrs.map((a) => appliedTokenName(shape, a) ?? appliedTokenName(shape, 'all') ?? null);
+const tokensOn = (shape, attrs) => attrs.map((a) => appliedTokenName(shape, a) ?? appliedTokenName(shape, 'all')
+  ?? (a === 'fontSize' ? appliedTokenName(shape, 'typography') : null) ?? null);
 const holds = (shape, expects) => expects.every((e) => valuesOf(shape, e.property).every((v) => Math.abs(v - e.value) <= TOKEN_EPS));
 const attrsOf = (expects) => expects.flatMap((e) => TOKEN_PROPS[e.property].attrs);
 
@@ -62,10 +63,15 @@ export const useToken = {
     const shape = shapeOf(target, pp);
     if (!shape) return 'skipped';
     const attrs = attrsOf(expects);
+    // edited meanwhile: left alone, whether or not Penpot still shows the token
+    if (!holds(shape, expects)) {
+      takeOff(shape, token, attrs);
+      return 'skipped';
+    }
     const now = tokensOn(shape, attrs);
     if (now.every((t) => !t)) return waited === 'ok' ? 'failed' : 'unknown';
     const all = now.every((t) => t === token.name);
-    if (all && go && holds(shape, expects)) return 'fixed';
+    if (all && go) return 'fixed';
     takeOff(shape, token, attrs);
     return 'skipped';
   },

@@ -290,6 +290,13 @@ describe('SRS-26 fix buttons in Page check', () => {
     expect(container.textContent).not.toContain('301')
   })
 
+  it('AC-5 (D4): cut Hints do not make the count of the Warnings of the rule a cut one', () => {
+    render()
+    setLint([Fx('a', { rule: 'R-3' }), Fx('b', { rule: 'R-3' })], { reuseCapped: true, dropped: 1, cut: [F('c', { rule: 'R-3', level: 'hint' })] })
+    expect(container.textContent).toContain('Warnings (2)')
+    expect(container.textContent).not.toContain('2+')
+  })
+
   it('AC-5 (D4): a small group of a cut check is not "all"', () => {
     render()
     setLint(Array.from({ length: 78 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
@@ -512,7 +519,7 @@ describe('SRS-26 R-6 in the list', () => {
     await settle()
     expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
     expect(sent[0].payload.args).toEqual({ tokenId: 't' })
-    expect(container.querySelector('[data-testid="fix-result"]').textContent).toContain('Linked 1 value.')
+    expect(container.querySelector('[data-testid="fix-result"]').textContent).toContain('Linked 1 layer.')
   })
 
   it('AC-2 (FR-5.6): without a button it gives the reason and Ask the agent', () => {

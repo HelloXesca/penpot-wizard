@@ -82,7 +82,7 @@ export const KIND_TEXTS = {
     progress: 'Linking…',
     legend: 'Use token',
     done: 'Linked',
-    noun: ['value', 'values'],
+    noun: ['layer', 'layers'],
     one: (a) => `Use token ${a.name}`,
     all: (n) => `Link all ${n}`,
     first: (m, n) => `Link the first ${m} of ${n}`,

@@ -31,6 +31,8 @@ function run(ctx) {
     const own = ownComponents(info, mains);
     const strong = (byKey.get(matchKey(signature)) ?? []).filter((m) => !own(m) && strongMatch(signature, m.signature));
     const weak = !strong.length;
+    // a main is no copy that looks different
+    if (weak && n.component === 'main' && n.componentRoot) continue;
     const found = weak ? built.filter((m) => !own(m) && weakMatch(signature, m.signature)).slice(0, MAX_WEAK) : strong;
     if (!found.length) continue;
     const assets = found.map((m) => componentAsset(m));

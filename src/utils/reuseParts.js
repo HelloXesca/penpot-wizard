@@ -5,6 +5,7 @@ const MAX_LAYERS = 60;
 // from this many layers a weak match needs no equal layer names; Infinity turns that off
 export const WEAK_MIN_LAYERS = 4;
 const WEAK_SIZE = 0.1;
+const VECTORS = new Set(['path', 'boolean', 'svg-raw']);
 const round = (v) => Math.round((v ?? 0) * 100) / 100;
 
 const paint = (p) => (p.kind === 'solid' ? `${p.color}@${round(p.opacity)}` : p.grad ? JSON.stringify(p.grad) : p.kind);
@@ -24,16 +25,21 @@ export function partSignature(node) {
   const look = [];
   const texts = [];
   const names = [];
+  const paths = [];
+  let drawing = true; // vector layers only, in frames that paint nothing
   let layers = 0;
-  const walk = (n) => {
+  const walk = (n, inVector) => {
     layers += 1;
     if (layers > MAX_LAYERS || n.cut || n.unread) return null;
     look.push(lookOf(n));
     names.push(n.name ?? '');
+    const vector = inVector || VECTORS.has(n.type);
+    if (vector) paths.push(n.pathSig ?? '');
+    else if (n.fills?.length || n.strokes?.length || !n.children?.length) drawing = false;
     if (n.type === 'text') texts.push(`${n.characters}#${n.charCount}`);
     const kids = [];
     for (const child of n.children ?? []) {
-      const shape = walk(child);
+      const shape = walk(child, vector);
       if (shape === null) return null;
       kids.push(shape);
     }
@@ -41,7 +47,7 @@ export function partSignature(node) {
   };
   const shape = walk(node);
   if (shape === null) return null;
-  return { shape, look: look.join(';'), width: node.width, height: node.height, layers, texts: texts.join('\n'), names: names.join('\n') };
+  return { shape, look: look.join(';'), width: node.width, height: node.height, layers, texts: texts.join('\n'), names: names.join('\n'), paths: drawing ? paths.join() : null };
 }
 
 /** Same structure and look; height within 1 px; width within 1 px unless the text differs. */
@@ -49,11 +55,13 @@ export const strongMatch = (part, main) => part.shape === main.shape && part.loo
   && Math.abs(part.height - main.height) <= 1
   && (Math.abs(part.width - main.width) <= 1 || part.texts !== main.texts);
 
-/** Same structure and size within 10%, not a strong match, and equal layer names or enough layers to say so without. */
+/** Same structure and size within 10%, not a strong match, and equal layer names or enough layers to say so without.
+ * A drawing (an icon) needs equal paths too. */
 export const weakMatch = (part, main) => part.shape === main.shape && !strongMatch(part, main)
   && Math.abs(part.width - main.width) <= WEAK_SIZE * main.width
   && Math.abs(part.height - main.height) <= WEAK_SIZE * main.height
-  && (part.names === main.names || part.layers >= WEAK_MIN_LAYERS);
+  && (part.names === main.names || part.layers >= WEAK_MIN_LAYERS)
+  && (part.paths == null || part.paths === main.paths);
 
 export const matchKey = (signature) => `${signature.shape}\n${signature.look}`;
 

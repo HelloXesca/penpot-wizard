@@ -2,11 +2,10 @@
 // the text styles of this file and the connected libraries, in FR-1.4 order (utils/reuseAssets.js).
 import { actionFor, textStyleUnavailable } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
-import { STYLE_KEYS, differing } from '../../utils/textStyle';
+import { STYLE_KEYS, STYLE_TOKENS, differing } from '../../utils/textStyle';
 import { boundTo, insideCopy } from './componentParts';
 import { fmt, labelOf } from './shared';
 
-const TOKENS = ['typography', 'fontSize', 'fontFamilies', 'fontWeight', 'letterSpacing', 'all'];
 const CLOSE_BY = ['fontFamily', 'fontWeight', 'fontStyle'];
 
 const assetOf = ({ type, id, libraryId, libraryName, local, name, value }) => ({
@@ -23,7 +22,7 @@ export function nearStyleTexts(ctx) {
   if (!styles.length) return out;
   for (const info of ctx.index.order) {
     const n = info.node;
-    if (n.type !== 'text' || !info.inScope || insideCopy(info) || boundTo(n, TOKENS)) continue;
+    if (n.type !== 'text' || !info.inScope || insideCopy(info) || boundTo(n, STYLE_TOKENS)) continue;
     if (n.mixed || STYLE_KEYS.some((k) => n[k] == null)) {
       out.unread += 1;
       continue;

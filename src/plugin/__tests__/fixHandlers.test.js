@@ -411,3 +411,54 @@ describe('SRS-26 FR-5.2 use-text-style', () => {
     expect(a.fontSize).toBe('15')
   })
 })
+
+describe('SRS-26 a token on the text is kept', () => {
+  const text = (tokens) => {
+    const t = fake.penpot.createText('Buy')
+    Object.assign(t, { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' })
+    fake.record(t.id).tokens = tokens
+    return t
+  }
+
+  it('AC-3: use-token leaves a text with a typography token alone', async () => {
+    const token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'fontSizes', name: 'size.md', value: '16' })
+    const a = text({ typography: 'type.body' })
+    const r = await apply(payload([a], {
+      kind: 'use-token', expects: [[{ property: 'fontSize', value: 16 }]],
+      asset: { type: 'token', id: token.id, value: { type: 'fontSizes', value: 16 } }, args: { tokenId: token.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: [a.id] })
+    expect(fake.calls).not.toContain('shape.applyToken')
+  })
+
+  it('AC-3: use-text-style leaves a text with a token put on since the check alone', async () => {
+    const style = fake.penpot.library.local.createTypography()
+    style.fontSize = '18'
+    const six = { fontFamily: 'Roboto', fontSize: '18', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+    const texts = ['typography', 'fontSize', 'fontFamilies'].map((k) => text({ [k]: 'mine' }))
+    const r = await apply(payload(texts, {
+      kind: 'use-text-style', expects: texts.map(() => [{ ...six, fontSize: 16 }]),
+      asset: { type: 'typography', id: style.id, value: six }, args: { typographyId: style.id, libraryId: fake.penpot.library.local.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: texts.map((t) => t.id) })
+  })
+})
+
+describe('SRS-26 FR-5.5 use-token, a value edited during the wait', () => {
+  it('AC-3: skipped, also when Penpot took the token off with the edit', async () => {
+    const token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+    const a = fake.penpot.createRectangle()
+    a.borderRadius = 8
+    const wait = fake.penpot.waitForLayoutUpdate
+    let once = false
+    fake.penpot.waitForLayoutUpdate = async () => {
+      await wait()
+      if (!once) { once = true; a.borderRadius = 12; fake.record(a.id).tokens = {} }
+    }
+    const r = await apply(payload([a], {
+      kind: 'use-token', expects: [[{ property: 'radius', value: 8 }]],
+      asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 8 } }, args: { tokenId: token.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: [a.id], failed: [] })
+  })
+})

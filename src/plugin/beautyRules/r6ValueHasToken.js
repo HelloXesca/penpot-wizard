@@ -57,8 +57,9 @@ function run(ctx) {
   for (const info of ctx.index.order) {
     const n = info.node;
     if (n.isPage || !info.inScope || insideCopy(info) || (n.mixed && n.type === 'text')) continue;
-    for (const [property, { type, attrs }] of Object.entries(TOKEN_PROPS)) {
-      if (!used.has(type) || boundTo(n, [...attrs, 'all'])) continue;
+    for (const [property, { type, attrs, also = [] }] of Object.entries(TOKEN_PROPS)) {
+      // `also`: a typography token sets the font size too
+      if (!used.has(type) || boundTo(n, [...attrs, ...also, 'all'])) continue;
       const value = valueOf(n, property);
       if (!(value > 0)) continue;
       const found = tokens.filter((t) => t.tokenType === type && Math.abs(t.value - value) <= ctx.tol.r6.value);
