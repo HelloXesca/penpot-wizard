@@ -254,3 +254,20 @@ describe('SRS-25 FR-6.3 the texts of the asset kinds', () => {
     expect(move.blocked).toBe('It changed since the check. Check again.')
   })
 })
+
+describe('SRS-25 FR-6.3 repairs of the asset texts', () => {
+  const colour = (i) => [{ assetType: 'colour', name: `C${i}`, path: 'Misc', field: 'path', to: 'Acme / Misc' }]
+  const action = (from, n, total) => actionFor('move-asset-folder', {
+    targets: Array.from({ length: n }, (_, i) => ({ type: 'asset', id: `a${from + i}`, libraryId: 'f' })),
+    expects: Array.from({ length: n }, (_, i) => colour(from + i)), lossless: false, ...(total ? { total } : {}),
+  })
+  const finding = (a) => ({ rule: 'H-3', level: 'hint', action: a })
+
+  it('R4: a group counts also the assets that a finding cut off', () => {
+    expect(bulkAction([finding(action(0, 20, 25)), finding(action(100, 1))]).label).toBe('Move the first 20 of 26')
+  })
+
+  it('R5: a refusal of another file never says "undefined"', () => {
+    expect(resultText(action(0, 1), { reason: 'foreign' })).toBe('This belongs to another file. Open that file to change it.')
+  })
+})

@@ -1,6 +1,7 @@
 // SRS-25 FR-6.2, FR-6.4, FR-6.6, FR-6.7: the six health rules.
 import { describe, it, expect } from 'vitest'
 import { runHealth, HEALTH_RULES, INTERACTIVE } from '../rules.js'
+import { previewOf } from '../../fixActions.js'
 import { toDs } from '../sources.js'
 import { comp, colour, style, token, set, theme, ds, plainFive, TOPS, PAGES } from './healthFixtures.js'
 import { GENERIC_NAME_WORDS } from '../../surfaceTree.js'
@@ -505,5 +506,27 @@ describe('SRS-25 FR-6.3 the buttons of H-2 and H-3', () => {
     const [f] = of({ components: [...many, ...main] }, 'H-3')
     expect(f.action.label).toBe('Rename the first 20 of 22')
     expect(of({ components: five(comp('a', 'Rectangle')) }, 'H-3')[0].action).toBeUndefined()
+  })
+})
+
+describe('SRS-25 FR-6.3 repairs of the buttons', () => {
+  const nine = (folder) => Array.from({ length: 9 }, (_, i) => colour(`k${i}`, `${folder} / C${i}`, `#00001${i}`))
+
+  it('R1: the button writes the names as Penpot has them; the finding shows them cleaned', () => {
+    const [f] = of({ colours: [...nine('Acme <v2>'), colour('m', 'Misc / Red  <old>', '#ff0000')] }, 'H-2')
+    expect(f.action.expects[0][0]).toMatchObject({ name: 'Red  <old>', path: 'Misc', to: 'Acme <v2> / Misc' })
+    expect(f.message).not.toMatch(/[<>]/)
+    expect(f.action.label).toBe('Move to Acme \u2039v2\u203a / Misc')
+    const [g] = of({ components: five(comp('a', '<Tab> / A'), comp('b', '<Tab> / B'), comp('c', '<tab> / C  <1>')) }, 'H-3')
+    expect(g.action.expects[0][0]).toMatchObject({ name: 'C  <1>', path: '<tab>', to: '<Tab>' })
+  })
+
+  it('R2: the preview says when another asset will have the same name', () => {
+    const preview = (input, rule) => previewOf(of(input, rule)[0].action, { fixed: ['x'] }).changes.filter((c) => c.startsWith('Another'))
+    const components = five(comp('a', 'Button / Primary'), comp('b', 'Button / Ghost'), comp('c', 'button / Primary'))
+    expect(preview({ components }, 'H-3')).toEqual(['Another asset is also named Button / Primary.'])
+    expect(preview({ components: five(comp('a', 'Button / A'), comp('b', 'Button / B'), comp('c', 'button / C')) }, 'H-3')).toEqual([])
+    const colours = [...nine('Acme'), colour('m', 'Misc / Red', '#ff0000'), colour('n', 'Acme / Misc / Red', '#fe0000')]
+    expect(preview({ colours }, 'H-2')).toEqual(['Another asset is also named Acme / Misc / Red.'])
   })
 })

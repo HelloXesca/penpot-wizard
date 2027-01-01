@@ -3,6 +3,7 @@ import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
 import { STYLE_FIELDS, differing } from './textStyle';
 import { TOKEN_LABELS } from './tokenProps';
+import { safeName } from './selectionContext';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = true;
@@ -63,7 +64,8 @@ const listed = (items) => `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
-const pathName = (path, name) => (path ? `${path} / ${name}` : name);
+// expects hold the names as Penpot has them: they are cleaned here, where they are shown
+const pathName = (path, name) => safeName(path ? `${path} / ${name}` : name);
 const renamed = (e) => (e.field === 'name' ? pathName(e.path, e.to) : pathName(e.to, e.name));
 
 /** SRS-25 FR-6.3: the words both asset kinds share; `change` is the line of the preview for one asset. */
@@ -83,8 +85,13 @@ const assetTexts = (verb, progress, done, one, change) => ({
     ? `${label}: ${pathName(expects[0][0].path, expects[0][0].name)}` : `${label} assets`),
   preview: (action, _asset, _read, _seen, check) => {
     const list = action.expects.map(([e]) => e);
+    const after = list.map((e) => `${e.assetType}:${renamed(e)}`);
+    const twice = list.filter((e, i) => e.taken || after.indexOf(after[i]) !== after.lastIndexOf(after[i]));
     return {
-      changes: list.map((e) => change(e, list.length > 1)),
+      changes: [
+        ...list.map((e) => change(e, list.length > 1)),
+        ...new Set(twice.map((e) => `Another asset is also named ${renamed(e)}.`)),
+      ],
       stays: [
         'Ids, values and the layers that use them stay.',
         list.some((e) => e.assetType === 'component') && 'A main and its copies that still have its name get the new layer name. Copies renamed by hand keep theirs.',
@@ -100,8 +107,8 @@ const assetTexts = (verb, progress, done, one, change) => ({
 export const KIND_TEXTS = {
   'rename-asset': assetTexts('Rename', 'Renaming…', 'Renamed', (e) => `Rename to ${renamed(e)}`,
     (e) => `Name: ${pathName(e.path, e.name)} to ${renamed(e)}`),
-  'move-asset-folder': assetTexts('Move', 'Moving…', 'Moved', (e) => `Move to ${e.to}`,
-    (e, many) => `${many ? `${e.name}: folder` : 'Folder:'} ${e.path || 'none'} to ${e.to}`),
+  'move-asset-folder': assetTexts('Move', 'Moving…', 'Moved', (e) => `Move to ${safeName(e.to)}`,
+    (e, many) => `${many ? `${safeName(e.name)}: folder` : 'Folder:'} ${safeName(e.path) || 'none'} to ${safeName(e.to)}`),
   'link-colour': {
     verb: 'Link',
     to: 'to',
@@ -282,7 +289,8 @@ export function bulkAction(findings) {
     wording,
     lossless: taken.every((x) => x.lossless),
     main: taken.some((x) => x.main),
-    ...(all.length > 1 ? { total: all.length } : {}),
+    // a finding that offers only its first ones still counts them all
+    ...(all.length > 1 ? { total: usable.reduce((n, f) => n + Math.max(0, (f.action.total ?? 0) - f.action.targets.length), all.length) } : {}),
     cut: all.length > 1 && with_.some((f) => f.capped),
   });
 }
@@ -319,7 +327,7 @@ const REFUSALS = {
   busy: () => 'Another fix is running',
   move: () => 'Wait for the move to finish',
   page: ({ pageName }) => `Open page ${pageName} to fix this`,
-  foreign: ({ libraryName }) => `This belongs to ${libraryName}. Open that file to change it.`,
+  foreign: ({ libraryName }) => `This belongs to ${libraryName ?? 'another file'}. Open that file to change it.`,
 };
 
 /** FR-3.7: why a fix cannot run. */

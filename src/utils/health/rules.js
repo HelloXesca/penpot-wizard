@@ -9,6 +9,7 @@ import { relocationBuilt } from '../relocationSwitch';
 import { HOME, familyOf, inHome, placeKind, placesWords, strayTarget } from '../dsHome';
 import { GENERIC_NAME_WORDS } from '../surfaceTree';
 import { safeName } from '../selectionContext';
+import { cleanLine } from '../beautySuggestions';
 import { colourOf, refsOf, resolveThemes, stringsOf, viewedSets } from './tokenResolver';
 
 export const FEW_UNITS = 5;
@@ -48,14 +49,38 @@ const component = (ds, c) => subjectOf(ds, 'component', c, mainOf(ds, c));
 const draft = ({ level = 'warning', variant, value = variant, subject, ids = [subject.id], ratios, message, todo, measured = {}, ask, action }) =>
   ({ level, variant, value, subject, ids, ratios, message, todo, measured, ask, action });
 
+const rawOf = (asset) => asset.raw ?? asset;
+
+const LISTS = { component: 'components', colour: 'colours', typography: 'typographies' };
+
+/** The changes whose new folder and name another asset will also have; a variant set counts once. */
+function takenNames(ds, changes) {
+  const keyOf = (a) => a.set ?? a.id;
+  const next = new Map(changes.map((c) => {
+    const moved = { ...c.asset, [c.field]: cleanLine(c.to) };
+    return [`${c.type}:${keyOf(c.asset)}`, labelOf(moved)];
+  }));
+  const holders = new Map();
+  for (const type of new Set(changes.map((c) => c.type))) {
+    for (const a of ds[LISTS[type]]) {
+      const key = `${type}:${keyOf(a)}`;
+      const label = `${type}:${next.get(key) ?? labelOf(a)}`;
+      holders.set(label, (holders.get(label) ?? new Set()).add(key));
+    }
+  }
+  return new Set(changes.filter((c) => holders.get(`${c.type}:${next.get(`${c.type}:${keyOf(c.asset)}`)}`)?.size > 1));
+}
+
 /** SRS-25 FR-6.3: the button that writes `to` into one field of each asset; `changes` is `[{ type, asset, field, to }]`. */
 function assetFix(ds, kind, changes) {
   const taken = changes.slice(0, LIMITS[kind]);
   const variantSet = ({ type, asset }) => type === 'component' && !!asset.set;
+  const taken_ = takenNames(ds, taken);
   return actionFor(kind, {
     targets: taken.map((c) => ({ type: 'asset', id: c.asset.id, libraryId: ds.file.id })),
     expects: taken.map((c) => [{
-      assetType: c.type, name: c.asset.name, path: c.asset.path, field: c.field, to: c.to, ...(variantSet(c) ? { variantSet: true } : {}),
+      assetType: c.type, name: rawOf(c.asset).name, path: rawOf(c.asset).path, field: c.field, to: c.to,
+      ...(variantSet(c) ? { variantSet: true } : {}), ...(taken_.has(c) ? { taken: true } : {}),
     }]),
     lossless: false,
     unavailable: taken.every((c) => ASSET_FIX[c.field][variantSet(c) ? 'variantSet' : c.type]) ? null : UNAVAILABLE.asset,
@@ -112,13 +137,14 @@ function outsideFolderOf(ds, type, assets) {
     if (!spellings.has(key)) spellings.set(key, []);
     spellings.get(key).push(first(a));
   }
-  const [key, found] = [...spellings].find(([k, list]) => k && list.length >= SYSTEM_SHARE * assets.length) ?? [];
+  const [key] = [...spellings].find(([k, list]) => k && list.length >= SYSTEM_SHARE * assets.length) ?? [];
   if (!key) return [];
-  const folder = [...found].sort()[0];
+  const rawFirst = (a) => foldersOf(rawOf(a).path)[0] ?? '';
+  const folder = assets.filter((a) => first(a).toLowerCase() === key).map(rawFirst).sort()[0];
   return assets.filter((a) => first(a).toLowerCase() !== key).map((a) => {
-    const to = [folder, ...foldersOf(a.path)].join(' / ');
+    const to = [folder, ...foldersOf(rawOf(a).path)].join(' / ');
     return draft({
-      level: 'hint', variant: 'W-3', value: `W-3:${a.path}`, subject: subjectOf(ds, type, a), measured: { to },
+      level: 'hint', variant: 'W-3', value: `W-3:${a.path}`, subject: subjectOf(ds, type, a), measured: { to: cleanLine(to) },
       message: MESSAGES.outsideFolder(shown(a), safeName(first(a)), safeName(folder)), todo: WHAT_TO_DO.move(safeName(to)),
       action: assetFix(ds, 'move-asset-folder', [{ type, asset: a, field: 'path', to }]),
     });
@@ -243,9 +269,12 @@ function notDocumented(ds) {
 /** The units of the rarer spellings take the most used one; on a tie the first in sort order stays. */
 function sameSpelling(ds, names, spellings) {
   const kept = names.reduce((best, n) => (spellings.get(n).length > spellings.get(best).length ? n : best));
+  const [model] = [...spellings.get(kept)].sort(byId);
+  const family = familyOf(rawOf(model).path, rawOf(model).name);
   const changes = names.filter((n) => n !== kept).flatMap((n) => spellings.get(n)).sort(byId).map((asset) => {
-    const rest = String(asset.path ?? '').split('/').slice(1).map((p) => p.trim());
-    return { type: 'component', asset, ...(asset.path ? { field: 'path', to: [kept, ...rest].join(' / ') } : { field: 'name', to: kept }) };
+    const { path } = rawOf(asset);
+    const rest = String(path ?? '').split('/').slice(1).map((p) => p.trim());
+    return { type: 'component', asset, ...(path ? { field: 'path', to: [family, ...rest].join(' / ') } : { field: 'name', to: family }) };
   });
   return assetFix(ds, 'rename-asset', changes);
 }

@@ -4,7 +4,13 @@ import { decideHome, unitsOf } from '../dsHome';
 import { cleanLine } from '../beautySuggestions';
 
 const listOf = (names, key, other = key) => names?.parts?.[key]?.items ?? names?.parts?.[other]?.items ?? names?.[key] ?? names?.[other] ?? [];
-const named = (item) => ({ ...item, path: cleanLine(item.path), name: cleanLine(item.name) });
+// `raw`: the name and folder as Penpot has them, for a button that writes; only the cleaned ones are shown
+const named = (item) => {
+  const raw = { path: item.path ?? '', name: item.name ?? '' };
+  const path = cleanLine(raw.path);
+  const name = cleanLine(raw.name);
+  return { ...item, path, name, ...(path === raw.path && name === raw.name ? {} : { raw }) };
+};
 
 /**
  * @param {object} reads
