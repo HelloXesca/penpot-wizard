@@ -304,3 +304,31 @@ The parts get their numbers from the orchestrator, in the execution plan. Propos
 5. **A small spike on scripts** (U-8), then its repair.
 6. **Page check and Change home** (U-7, U-9), after D-4.
 7. **Reading a page in parts** (U-12; FR-13), after D-9. No spike: the cause was read in the code. It should make work on large pages cheaper (not measured), so it can go earlier.
+
+## Results of part 6.24: spikes on U-5, U-7, U-8 and U-9
+
+Done in Node and from the records of the runs, with no browser and no model. The stand-in for Penpot shows what our code writes, never what Penpot does.
+
+| Fault | Result | Shown by | Repair |
+|---|---|---|---|
+| U-9 | **Proven.** The list offered every board at the top of a page, so also a copy of a component. The originals themselves were already left out | `src/plugin/__tests__/dsReads.test.js`, "SRS-37 AC-12" | Built: a copy is marked and not offered |
+| U-7 | **Proven.** The page check gets the layers and never the request. A screen with an asked part missing gets "No layout issues found" | `src/plugin/__tests__/reviewHandlers.test.js`, "SRS-37 FR-9" | Not built: FR-9 waits for D-4 |
+| U-8 | **Proven in the stand-in.** An `api.*` call sets `penpot.flags.naturalChildOrdering` to false until it ends. Without `await`, the raw `appendChild` calls that run meanwhile put their shapes behind the others | `src/plugin/script/__tests__/awaitOrder.test.js` | Built: raw calls and reads set the flag to true while they run |
+| U-5 | **Not proven** | See below | None: no repair on a guess |
+
+**U-7, the texts that an agent or the user gets with no findings** (for FR-9.1): the result of `check-layout` ("No layout issues found in ..."), of `beauty-check` ("No findings.", "No beauty findings on the current page."), of `build-screens` (`layout: { errors: 0 }`, status `done`), the Page check row ("Page check: no findings on ..."), and step 4a of the Drawer ("until it reports no errors"). None of them says "complete". The brief of `build-screens` already asks the Drawer to say what is missing. No such end step was found for the Designer (FR-9.2).
+
+**U-5, what the records show.** The pictures of the 12 runs give the same count: a segment is out of place in 8 of them. It is always the segment that got the new colour. The four starting screens that were looked at have the chart in place, so the colour change moves it, not the drawing.
+
+- In 3 of the bad runs the colour was changed by scripts only (no `replace-color` call succeeded and `modify-path` was not used).
+- In 2 of the bad runs `replace-color` and `modify-path` were both used.
+- In 1 good run `modify-path` was used and `replace-color` was not.
+- The records keep the names of the tools and not their arguments or the code of the scripts. Which run belongs to which picture is not certain for the first three pairs of runs.
+- In Node, `replace-color` to a hex colour and to a library colour changes the colour of the stroke and no other key, and no geometry (`src/plugin/api10/__tests__/donutColour.test.js`). For hex to hex the stand-in only imitates Penpot's `replaceColor`.
+
+**To try in Penpot, with no model.**
+
+1. **U-5.** Make three donut charts with `import-svg`: dashed circles with a rotation, filled wedges, stroked arcs with round ends. On each, change the colour of one segment in each of these ways, 3 times: `replace-color` hex to hex, `replace-color` to a library colour, `modify-path`, and a script with `shape.strokes = shape.strokes.map(...)`. Before, after and after a reload, write down the box, the rotation, the path and the strokes of every segment. Proven when one way moves a segment 3 of 3 and the others 0 of 3.
+2. **U-8.** In a script, on a new board: one raw ellipse; `api.createRectangle` without `await`; two raw ellipses; `await`; one raw ellipse. Read the order of the layers. Without the repair the two ellipses are behind the others; with it the order is that of the code. 5 runs each. Try the same on a board with a flex layout.
+3. **U-9.** In a file with a copy of a component at the top of a page, click **Change home**: the copy is not in the list. In a throwaway file without the repair, choose the copy and write down what happens.
+4. **U-7** (optional, with a model). A screen with a chart asked for, the chart removed before the last answer, 3 runs: does the answer call the screen done? This is the base number for AC-10.
