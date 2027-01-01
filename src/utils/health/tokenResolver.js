@@ -53,13 +53,13 @@ export function colourOf(value) {
 }
 
 /** Every string of a value: a composite token (typography, shadow) has its references inside. */
-function stringsOf(value, out = []) {
+export function stringsOf(value, out = []) {
   if (typeof value === 'string') out.push(value);
   else if (value && typeof value === 'object') Object.values(value).forEach((v) => stringsOf(v, out));
   return out;
 }
 
-const refsOf = (raw) => [...new Set(stringsOf(raw).flatMap((s) => [...s.matchAll(REF)].map((m) => m[1].trim())))];
+export const refsOf = (raw) => [...new Set(stringsOf(raw).flatMap((s) => [...s.matchAll(REF)].map((m) => m[1].trim())))];
 
 /** A text, a number or a switch, at any depth: a composite value may hold only numbers. */
 const hasValue = (v) => {

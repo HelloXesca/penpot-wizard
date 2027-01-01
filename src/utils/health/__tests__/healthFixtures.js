@@ -24,7 +24,7 @@ export const token = (name, value, type = 'color') => ({ id: `t-${name}`, name, 
 export const set = (setId, tokens, active = true) => ({ setId, name: setId, active, tokens })
 export const theme = (name, setIds, active = false, group = 'mode') => ({ id: `th-${name}`, group, name, active, setIds })
 
-export function ds({ components = plainFive(), colours = [], typographies = [], sets = [], themes = [], errors = [], tops = TOPS, pages = PAGES, stored = '', variantErrors, partialPlaces } = {}) {
+export function ds({ components = plainFive(), colours = [], typographies = [], sets = [], themes = [], errors = [], tops = TOPS, pages = PAGES, stored = '', variantErrors, partialPlaces, uses, mixedTexts } = {}) {
   const items = components.map((c) => (c.noMain
     ? { id: c.id, name: c.name, path: c.path, noMain: true }
     : { id: c.id, name: c.name, path: c.path, main: c.main ?? `m-${c.id}`, unit: c.set ?? `m-${c.id}`, top: c.top }))
@@ -33,7 +33,7 @@ export function ds({ components = plainFive(), colours = [], typographies = [], 
     items,
     tops,
     names: {
-      components: components.map(({ id, name, path, set: s }) => ({ id, name, path, set: s })),
+      components: components.map(({ id, name, path, set: s, props, note }) => ({ id, name, path, set: s, props, note })),
       colors: colours,
       typographies: typographies.map(({ id, name, path, fontFamily, fontSize }) => ({ id, name, path, fontFamily, fontSize })),
     },
@@ -45,5 +45,7 @@ export function ds({ components = plainFive(), colours = [], typographies = [], 
     },
     errors,
     partialPlaces,
+    uses,
+    mixedTexts,
   })
 }

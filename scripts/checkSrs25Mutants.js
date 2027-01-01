@@ -25,7 +25,7 @@ const mutants = [...source.matchAll(/^module (mut_\w+) \{ \/\/ (\w+)\n([\s\S]*?)
   .map(([, main, inv, body]) => ({ main, inv, off: [...body.matchAll(/(G_\w+) = false/g)].map((m) => m[1]) }))
 const oneMutants = [...source.matchAll(/^module (one_mut_\w+) \{ \/\/ (\w+)$/gm)].map(([, main, inv]) => ({ main, inv }))
 const witnesses = [...source.matchAll(/^ {2}val (w_\w+) =/gm)].map((m) => m[1])
-const AUDIT = new Set(['w_complete', 'w_partial', 'no_false_health', 'old_is_marked']) // the others need only the relocation actions
+const AUDIT = new Set(['w_complete', 'w_partial', 'w_rest_complete', 'no_false_health', 'old_is_marked']) // the others need only the relocation actions
 const stepFor = (name) => (AUDIT.has(name) ? 'step' : name === 'w_all_moved' ? 'stepSmooth' : 'stepReloc')
 const covered = new Set(mutants.filter((m) => m.off.length === 1).map((m) => m.off[0]))
 if (!guards.length || !witnesses.length || mutants.length !== guards.length || !oneMutants.length || guards.some((g) => !covered.has(g))) {

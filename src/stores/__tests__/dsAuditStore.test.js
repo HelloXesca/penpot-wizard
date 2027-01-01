@@ -8,15 +8,16 @@ import { CONTENT_SAVE } from '@/utils/beautyEvents'
 import { WORDS } from '@/projectSearch/status'
 import { REASONS } from '@/assets/healthTexts'
 import {
-  $dsAudit, runAudit, stopAudit, checkAgain, currentOrRun, checkRevision, noteDesignSignal,
-  healthAfterTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
+  $dsAudit, runAudit, stopAudit, checkAgain, checkRest, currentOrRun, checkRevision, noteDesignSignal,
+  healthAfterTurn, checkLibrary, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
 } from '../dsAuditStore'
 import { $healthTurn } from '../healthTurnStore'
 import { takeDsBaseline } from '@/plugin/dsReads'
 import { $dsHome } from '../dsHomeStore'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'
-import { withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
+import { withLevelSwitch, withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
+import { healthRuleIds } from '@/utils/guardrailRouting'
 
 let fake
 let calls
@@ -181,7 +182,7 @@ describe('SRS-25 FR-4 the audit', () => {
       return reply
     }
     await runAudit()
-    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(6).fill('partial'))
+    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(9).fill('partial'))
   })
 
   it('AC-8: an edit after the report marks it "May be out of date", and Check again clears it', async () => {
@@ -280,6 +281,111 @@ describe('SRS-25 FR-4 the audit', () => {
   })
 })
 
+describe('SRS-25 FR-4.3 the read of uses and Check the rest', () => {
+  const isUses = (payload) => payload?.part === 'uses'
+  const parts = () => calls.map((c) => c.payload.part).filter(Boolean)
+  /** A check whose read of uses was stopped after its first step. */
+  const stopped = async (inner = (type, payload, send) => send()) => {
+    around = async (type, payload, send) => {
+      const reply = await inner(type, payload, send)
+      if (isUses(payload)) {
+        reply.payload.done = false
+        stopAudit()
+      }
+      return reply
+    }
+    await runAudit()
+    around = null
+    calls = []
+  }
+
+  it('Stop during the uses keeps Place and gives Use partial', async () => {
+    await stopped()
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.stopped })
+    expect(area('place').state).not.toBe('partial')
+    expect($dsAudit.get().rest).toBe(true)
+  })
+
+  it('Check the rest reads the uses and not what was read in full', async () => {
+    await stopped()
+    await checkRest()
+    expect(parts()).toContain('uses')
+    expect(parts()).not.toContain('places')
+    expect(parts()).not.toContain('home')
+    expect(calls.filter((c) => c.type === T.GET_TOKENS_SETS || (c.type === T.READ_PROJECT_ASSETS && !c.payload.only))).toEqual([])
+    expect($dsAudit.get()).toMatchObject({ rest: false, old: false })
+    expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('FR-4.4: after an edit, before or during Check the rest, it reads everything', async () => {
+    await stopped()
+    noteDesignSignal({ type: CONTENT_SAVE })
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places', 'uses']))
+    await stopped()
+    let once = true
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isUses(payload) && once) {
+        once = false
+        noteDesignSignal({ type: CONTENT_SAVE })
+      }
+      return reply
+    }
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places']))
+    expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('FR-4.4: a change that sent no signal shows in the revision number, and Check the rest then reads everything', async () => {
+    let revn = 7
+    const numbered = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.only === 'revn') reply.payload.file.revn = revn
+      return reply
+    }
+    await stopped(numbered)
+    revn = 8
+    around = numbered
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places', 'uses']))
+  })
+
+  it('FR-4.3: a stop after the last step of Use is no stop: nothing is left to check', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isUses(payload) && reply.payload.done) stopAudit()
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get()).toMatchObject({ rest: false })
+    expect($dsAudit.get().report.headline).toBe('complete')
+    around = null
+    calls = []
+    await currentOrRun()
+    expect(calls.map((c) => c.payload.only)).toEqual(['revn'])
+  })
+
+  it('a read of uses that fails makes Use partial; the limit of layers offers no Check the rest', async () => {
+    around = async (type, payload, send) => (isUses(payload) ? { success: false, message: 'no' } : send())
+    await runAudit()
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.failed })
+    expect($dsAudit.get().rest).toBe(true)
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) Object.assign(reply.payload, { layers: 20000, next: 3 })
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get().rest).toBe(false)
+  })
+
+  it('AC-15 (FR-6.5): H-7 never runs after a turn', () => {
+    const v2 = withLevelSwitch(emptyGuardrailsV2(), 'H-7', 'hint', 'show', true)
+    expect(healthRuleIds(v2)).not.toContain('H-7')
+  })
+})
+
 describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
   const turn = async (write) => {
     await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
@@ -297,6 +403,79 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect(result.fresh.filter((f) => f.level === 'warning').map(nameOf)).toEqual(['H-4 Accent'])
     expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
     expect($healthTurn.get()).toMatchObject({ turnId: 1, findings: result.fresh })
+  })
+
+  it('AC-15 (FR-6.5): the check after a turn does not read the uses, and its report does not claim Use', async () => {
+    await turn(duplicate)
+    expect(calls.filter((c) => c.payload.part === 'uses')).toEqual([])
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.later })
+    expect($dsAudit.get()).toMatchObject({ rest: true, old: false })
+    // the tool of the agent reads the rest, and nothing twice
+    calls = []
+    await currentOrRun()
+    expect(calls.map((c) => c.payload.part).filter(Boolean)).toContain('uses')
+    expect(calls.filter((c) => isPlaces(c.payload) || c.type === T.GET_TOKENS_SETS)).toEqual([])
+    expect(area('use').state).not.toBe('partial')
+  })
+
+  it('FR-4.3: a whole check asked for while the check after a turn runs waits, then reads the uses', async () => {
+    let asked
+    around = async (type, payload, send) => {
+      if (isPlaces(payload)) asked ??= currentOrRun()
+      return send()
+    }
+    const result = await turn(duplicate)
+    expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
+    await asked
+    expect(calls.map((c) => c.payload.part)).toContain('uses')
+    expect(area('use').state).not.toBe('partial')
+  })
+
+  it('a check after a turn that the user stopped is not followed by another for who waited', async () => {
+    let asked
+    around = async (type, payload, send) => {
+      if (isPlaces(payload)) {
+        asked ??= runAudit()
+        stopAudit()
+      }
+      return send()
+    }
+    await turn(duplicate)
+    await asked
+    expect(calls.filter((c) => c.payload.part === 'places')).toHaveLength(1)
+    expect(calls.filter((c) => c.payload.part === 'uses')).toEqual([])
+  })
+
+  it('a change of file while a whole check waits starts no check of the new file', async () => {
+    let asked
+    let after = 0
+    around = async (type, payload, send) => {
+      if (asked) after += 1
+      if (isPlaces(payload) && !asked) {
+        asked = runAudit()
+        noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+      }
+      return send()
+    }
+    await turn(duplicate)
+    await asked
+    expect($dsAudit.get().status).toBe('none')
+    // only the release of the list that was left
+    expect(after).toBeLessThanOrEqual(1)
+  })
+
+  it('AC-15 (FR-6.5): a new H-5 Hint is not sent to the agent', async () => {
+    // the switch "Show me" brings the rule into the check after a turn; Send to agent stays off
+    $guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'H-5', 'hint', 'show', true))
+    const result = await turn((lib) => {
+      for (const name of ['Button / A', 'Button / B']) {
+        const main = fake.penpot.createBoard()
+        main.name = name
+        lib.createComponent([main])
+      }
+    })
+    expect(result.fresh.map((f) => f.rule)).toContain('H-5')
+    expect(result.send.map((f) => f.rule)).not.toContain('H-5')
   })
 
   it('AC-15 (FR-6.7): a problem that was there before the turn is not new', async () => {
@@ -545,7 +724,8 @@ describe('SRS-25 repair: new since the turn began', () => {
     changingOnce()
     const result = await begin(duplicate)
     expect(result.fresh.map(nameOf)).toContain('H-4 Accent')
-    expect($dsAudit.get().report.headline).toBe('complete')
+    // all but the uses, which the check after a turn does not read
+    expect($dsAudit.get().report.missing.map((m) => m.area)).toEqual(['Use'])
     expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(3)
   })
 
@@ -740,5 +920,48 @@ describe('SRS-25 an area that may speak of another state keeps its findings', ()
     await runAudit()
     expect($dsAudit.get().report.findings.map((f) => f.rule)).not.toContain('H-6')
     expect(listed()).toEqual(['H-6', 'H-8'])
+  })
+})
+
+describe('SRS-25 FR-4.1 Check of a connected library', () => {
+  const acme = () => {
+    const colour = (id, name) => ({ id, name, path: 'Brand', color: '#2563eb', opacity: 1 })
+    const token = { id: 't', name: 'role', type: 'color', value: '{gone}' }
+    return {
+      id: 'acme', name: 'Acme DS', typographies: [], colors: [colour('a', 'Blue'), colour('b', 'Blue')],
+      components: [1, 2, 3, 4, 5].map((n) => ({ id: `c${n}`, name: `C${n}`, path: 'Card' })),
+      tokens: { sets: [{ id: 's', name: 'roles', active: true, tokens: [token] }], themes: [] },
+    }
+  }
+  const withLibrary = () => {
+    fake = createFakePenpot10({ connected: [acme()] })
+    globalThis.penpot = fake.penpot
+  }
+
+  it('AC-8: what can be read is checked, four areas are Partial with the reason, and nothing can be changed', async () => {
+    withLibrary()
+    await runAudit()
+    const own = $dsAudit.get().report
+    expect(own.empty).toBe('library-only')
+    expect(own.libraries.checkable).toEqual([{ id: 'acme', name: 'Acme DS' }])
+    await checkLibrary(own.libraries.checkable[0])
+    const { report, at, name } = $dsAudit.get().library
+    expect([name, typeof at, report.headline]).toEqual(['Acme DS', 'number', 'partial'])
+    expect(report.missing.map((m) => [m.area, m.why])).toEqual(['Place', 'Use', 'Documentation', 'File integrity'].map((a) => [a, REASONS.otherFile]))
+    expect(report.findings.map((f) => f.rule)).toEqual(expect.arrayContaining(['H-4', 'H-6']))
+    for (const f of report.findings) {
+      expect(f).toMatchObject({ ask: false, subject: { libraryId: 'acme', libraryName: 'Acme DS' } })
+      expect(f.action).toBeUndefined()
+    }
+    // the file's own report is as it was
+    expect($dsAudit.get().report).toBe(own)
+  })
+
+  it('a library that is gone says so, and another file drops the check', async () => {
+    withLibrary()
+    await checkLibrary({ id: 'nope', name: 'Gone' })
+    expect($dsAudit.get().library).toMatchObject({ failed: true })
+    noteDesignSignal({ type: M.FILE_CHANGE, payload: { event: 'filechange' } })
+    expect($dsAudit.get().library).toBeNull()
   })
 })

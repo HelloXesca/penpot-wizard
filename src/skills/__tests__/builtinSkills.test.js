@@ -259,12 +259,10 @@ describe('SRS-25 AC-6: design system skills', () => {
   });
 
   it('AC-6 (FR-3.4): built-in skills per agent', () => {
-    // FR-3.4 ends at designer 7, component-builder 6, web-projects-director 5, penpot-wizard 4 and modifier 4:
-    // design-system-changes comes later
     const per = ['designer', 'component-builder', 'web-projects-director', 'penpot-wizard', 'modifier']
       .map((id) => [id, builtinSkillHeaders().filter((h) => h.agents.includes(id)).length]);
     expect(Object.fromEntries(per))
-      .toEqual({ designer: 6, 'component-builder': 5, 'web-projects-director': 5, 'penpot-wizard': 4, modifier: 3 });
+      .toEqual({ designer: 7, 'component-builder': 6, 'web-projects-director': 5, 'penpot-wizard': 4, modifier: 4 });
   });
 
   it('AC-6 (FR-3.5): every tool a design system skill names in backticks is registered', async () => {
@@ -361,6 +359,15 @@ describe('SRS-25 AC-6: design system skills', () => {
     expect(text).toContain('one labelled board per level (`Atoms`, `Molecules`, `Organisms`) inside `COMPONENTS`');
     expect(text).toContain('they stay `<Family> / <Variant>` (`Button / Primary`), without the level');
     expect(text).not.toContain('Atoms / ');
+  });
+
+  it('AC-6 (FR-3.1, FR-3.4): design-system-changes is for three agents, stays under 5,500 characters and says the two facts that matter', async () => {
+    const header = builtinSkillHeaders().find((h) => h.name === 'design-system-changes');
+    expect([...header.agents].sort()).toEqual(['component-builder', 'designer', 'modifier']);
+    const text = await textOf('design-system-changes');
+    expect(text.length).toBeLessThan(5500);
+    expect(text).toContain('Retire before delete');
+    expect(text).toContain('A token is applied by name');
   });
 
   it('AC-6 (FR-3.6): there is no skill for tokens, documentation, atomic design or governance', () => {
