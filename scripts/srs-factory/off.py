@@ -4,6 +4,7 @@ import json, os
 from paths import POSTS, PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
+TYPES = {'.png': 'image/png', '.mp4': 'video/mp4'}
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
 # Switched on in develop although faults are known: finished, neither successful nor off, until the release decision.
 ON = 'on-with-faults'
@@ -131,8 +132,9 @@ def describe(part, status, text):
         raise ValueError(f'"group" must be one of: {", ".join(groups)}')
     for p in text.get('pictures', []):
         for k in ('image', 'before', 'after'):
-            if k in p and not (p[k].endswith('.png') and os.path.isfile(os.path.join(SHOTS, p[k]))):
-                raise ValueError(f'no PNG picture {p[k]} in shots/')
+            kinds = tuple(TYPES) if k == 'image' else ('.png',)
+            if k in p and not (p[k].endswith(kinds) and os.path.isfile(os.path.join(SHOTS, p[k]))):
+                raise ValueError(f'no {" or ".join(kinds)} file {p[k]} in shots/')
     (every.setdefault('parts', {}) if done else every)[part] = text
     path = os.path.join(STATE, name)
     with open(path + '.tmp', 'w', encoding='utf-8') as f:
@@ -141,11 +143,11 @@ def describe(part, status, text):
 
 
 def picture(name):
-    """The bytes of a picture that done.json or off.json names. Any other file is refused."""
+    """The bytes of a picture or video that done.json or off.json names. Any other file is refused."""
     texts = [*read('off.json').values(), *read('done.json').get('parts', {}).values()]
     named = {p.get(k) for r in texts for p in r.get('pictures', []) for k in ('image', 'before', 'after')}
     path = os.path.realpath(os.path.join(SHOTS, name))
-    if name not in named or not name.endswith('.png') or not path.startswith(os.path.realpath(SHOTS) + os.sep):
+    if name not in named or not name.endswith(tuple(TYPES)) or not path.startswith(os.path.realpath(SHOTS) + os.sep):
         raise FileNotFoundError(name)
     with open(path, 'rb') as f:
         return f.read()
