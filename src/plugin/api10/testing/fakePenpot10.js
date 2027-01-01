@@ -202,7 +202,15 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
       get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
+      resize(w, h) {
+        note('shape.resize');
+        if (!writable(rec)) return;
+        if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height);
+        // as seen in Penpot (SRS-40 AC-5): a new height fixes a text's box, a new width alone lets it grow in height only
+        if (rec.type === 'text' && h !== rec.height) rec.growType = 'fixed';
+        else if (rec.type === 'text' && w !== rec.width && rec.growType === 'auto-width') rec.growType = 'auto-height';
+        rec.width = w; rec.height = h;
+      },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);

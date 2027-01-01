@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-40
 **Title:** What happens to the box of a text when an agent changes its size, font or words
-**Version:** 0.2 (after review: the wait of the tools, tokens, new texts, what `resize` is known to do, the model)
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Version:** 0.3 (the trial of AC-5; the decisions of §4 taken as provisional)
+**Status:** For review. Being built (§7). The formal model passes (§6)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 (checks after drawing), SRS-10 (tools), SRS-15 and SRS-17 (page check, rule Q-6), SRS-34 (fast edits)
@@ -60,18 +60,18 @@
 
 ### FR-3: The agent and the user
 
-- **FR-3.1** The guide for scripts says: change the size or the words of a text and leave its box alone; `resize` stops the box from growing; to keep it growing, set `growType` again after it. The sentence is written after the trial of AC-5 and says only what was seen there.
+- **FR-3.1** The guide for scripts says: new size or words need no resize; `resize` can stop a box from growing, so set `growType` again after it. "Can", because a new width alone leaves a box that grows in height growing (AC-5).
 - **FR-3.2** If a text that the agent changed in this turn does not fit at the end, the chat adds one line with its name, whatever the agent wrote. Texts that the user changed meanwhile are not meant.
 
 ## 4. Decisions
 
 | ID | Question | Recommendation | State |
 |---|---|---|---|
-| D-1 | Should the plugin repair the box after a script by itself? | No, only say it. A script may want a fixed box, for example for a centred title, and the plugin cannot know. The agent can repair it in the same turn | Open |
-| D-2 | `modify-text` with a width and a growing box: keep the width, or refuse? | Keep the width and let the height grow (FR-1.2). The words then always fit | Open |
-| D-3 | Switch on "End of turn" for rule Q-6 instead? | No. It costs one more answer and comes after "done". FR-2 tells the agent while it works | Open |
-| D-4 | A line in the chat (FR-3.2), or nothing because Page check shows it? | The line. The user who reads "done" has no reason to open Page check | Open |
-| D-5 | How long may a tool wait for the layout? | 1 s, as `check-layout` does. A placeholder until AC-5 has measured it | Open |
+| D-1 | Should the plugin repair the box after a script by itself? | No, only say it. A script may want a fixed box, for example for a centred title, and the plugin cannot know. The agent can repair it in the same turn | Taken, provisionally |
+| D-2 | `modify-text` with a width and a growing box: keep the width, or refuse? | Keep the width and let the height grow (FR-1.2). The words then always fit | Taken, provisionally |
+| D-3 | Switch on "End of turn" for rule Q-6 instead? | No. It costs one more answer and comes after "done". FR-2 tells the agent while it works | Taken, provisionally |
+| D-4 | A line in the chat (FR-3.2), or nothing because Page check shows it? | The line. The user who reads "done" has no reason to open Page check | Taken, provisionally |
+| D-5 | How long may a tool wait for the layout? | 1 s as the limit, as `check-layout` does. The usual wait is about 0.1 s (AC-5) | Taken, provisionally |
 
 ## 5. Acceptance criteria
 
@@ -82,6 +82,21 @@
 - **AC-5 (in Penpot, no model)** First a trial, written down here: what `growType` and the box are after `resize` with only another width, only another height, and both, for a box that grows in width and for one that grows in height; whether setting `growType` again brings the old box back; and how long waiting and measuring take, after a script and after a tool, with 1 and 50 texts. Then AC-1 on a real text, 5 of 5. Covers FR-1, FR-2.3, FR-3.1.
 - **AC-6 (in Penpot, with a model)** "Make this text bigger." on a growing text with a text style, and "Change the words to …" with longer words, 3 of 3 each: one piece, still growing, one undo takes it back. The same on a fixed box that gets too small: the agent repairs it or the chat names it. Covers FR-1 to FR-3.
 - **AC-7 (formal)** The commands of §6 pass. Covers the requirements in its table.
+
+### 5.1 Result of the trial of AC-5, 1 January 2027
+
+In real Penpot, without a model, on a text of one line in a box of 119 x 24 px, once per row and kind of box. The same for `resize` in a script and for the size fields of `modify-text`.
+
+| Change | A box that grew in width becomes | A box that grew in height becomes | A fixed box |
+|---|---|---|---|
+| Only another width | grows in height | grows in height | stays fixed |
+| Only another height, or both | **fixed** | **fixed** | stays fixed |
+| The same size | unchanged | unchanged | stays fixed |
+| 28 px, then `resize(width, 34)` | **fixed, 2 lines** | **fixed, 2 lines** | fixed, 2 lines |
+| `modify-text`, size only | unchanged, 1 line | unchanged, 2 lines | fixed, 2 lines |
+
+- Setting `growType` again brings the growing back: `auto-width` gives one line again; `auto-height` grows to fit, and keeps the width it has.
+- Right after a change the measure is still the old one. One `waitForLayoutUpdate` is enough: about 70 ms after a resize, 130 ms after `growType` was set again, 120 ms for 50 texts. Reading 50 texts takes 1 ms.
 
 ## 6. Formal verification
 

@@ -309,7 +309,18 @@ export function setParamsToBoard(board, params) {
   setParamsToShape(shape, rest);
 }
 
-export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = []) {
+const GROWING = ['auto-width', 'auto-height'];
+
+// SRS-40 FR-1: `resize` stops a text box from growing (a new height fixes it, a new width alone makes an auto-width
+// box grow in height only), so a growing box is not resized with the other properties
+function splitBox(shape, params) {
+  if (shape.type !== PenpotShapeType.TEXT || !GROWING.includes(params.growType ?? shape.growType)) return { params };
+  const { width, height, ...rest } = params;
+  return { params: rest, width, height };
+}
+
+/** `notes.heightNotUsed` is set when a height was given for a box that grows with its words. */
+export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = [], notes = {}) {
   if (!params || typeof params !== 'object') {
     return shape;
   }
@@ -400,6 +411,12 @@ export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = []
     setParamsToBoard(shape, filteredParams);
     return shape;
   }
-  setParamsToShape(shape, filteredParams);
+  const box = splitBox(shape, filteredParams);
+  setParamsToShape(shape, box.params);
+  if (box.width) {
+    shape.resize(box.width, shape.height);
+    shape.growType = 'auto-height';
+  }
+  if (box.height) notes.heightNotUsed = true;
   return shape;
 }

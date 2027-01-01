@@ -2,6 +2,8 @@ import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutC
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
+const HEIGHT_NOT_USED = 'The height was not used: this text box grows with its words. To set a height, give growType "fixed".';
+
 export function handleDrawShape(payload) {
   const { shapeType, params } = payload;
 
@@ -75,15 +77,17 @@ export function handleModifyShape(payload) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
 
-    shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || []);
+    const notes = {};
+    shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || [], notes);
 
     const report = writeReport('Shape modified', shape, propertiesToModify);
     return {
       success: true,
-      message: report.message,
+      message: notes.heightNotUsed ? `${report.message}. ${HEIGHT_NOT_USED}` : report.message,
       payload: {
         shape: curateShapeOutput(shape),
         ...report.extra,
+        ...notes,
       },
     };
   } catch (error) {
