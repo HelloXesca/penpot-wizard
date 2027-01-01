@@ -211,7 +211,7 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 - `npm run test:formal:srs36` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
 - `npm run test:formal:srs36:mutants`: each guard off must break its invariant (12 mutants), and 11 witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair, a question without Continue, Go back after a change, a question with only Ignore, the version restored, a Continue that failed).
 
-**Result, 1 January 2027 (part 6.15), Quint 0.33.0:** typecheck passes; no violation found in 20,000 traces of 30 steps (seed `0xd00f089ee9e81d8b`). Mutants: 0 problems; 12 of 12 broke their invariant and 11 of 11 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof.
+**Result, 1 January 2027 (part 6.15), Quint 0.33.0:** typecheck passes; no violation found in 20,000 traces of 30 steps (seed `0x59037c1c1cf4797e`, run again after the repairs of the review, commit 40dd275). Mutants: 0 problems; 12 of 12 broke their invariant and 11 of 11 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof.
 
 The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks on flex, grid and plain screens and rows that close up, with screens moved, turned and resized, layers widened, deleted and added, and copies and originals resized; Go back where it is offered). 300 seeds by default: 10 of 10 pass; once with `MODEL_RUNS=3000` (the invariants walk): pass. `moveLock.endings.test.js` tries the ways a run or a repair can end against each unit state, each lost lock and each fault, and what the question then offers; `moveLock.undo.test.js` what undo takes back. These run on the fake Penpot.
 
@@ -258,7 +258,8 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 - A layer that a run has not begun and that has left its screen counts as a change of that screen.
 - Continue that could not be checked because another page was opened is not marked; the next look judges it anew.
 - After Go back, in a screen with a layout the original's distance is not compared: its order or cell is its place.
-- `plugin.js` with the switch on grew: 400,381 of 409,600 bytes, against 398,724 before (develop at 10d0f45). The plan expected it to shrink.
+- `plugin.js` with the switch on grew: 403,652 of 409,600 bytes, against 401,719 on develop at 275ef0e with its switch turned on. With the switch off, as built now, 382,129. The plan expected it to shrink.
+- The e2e test build of the plugin is 451,350 bytes and over its limit of 440 KB (450,560), by 790; develop's is 449,417. One test fails on it (`seedNotInBundle.test.js`, SRS-23 AC-3).
 
 **Limits that stay**
 
@@ -272,7 +273,9 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 6. After Ignore nothing remembers a missing copy.
 7. A lock left open by the 6.14 version (version 3) is not read by 6.15: it is cleared without a question. `develop` never had moving switched on, and it must stay off there until this part is merged.
 
-**Open:** review; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
+**After the repairs of the review (commit 40dd275):** move tests 586 passed, 1 failed (the e2e size above), 1 skipped; ESLint clean.
+
+**Open:** B1; the e2e size; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
 
 
 **In develop (1 January 2027).** Moving components is off in develop: waits for the product owner's decision, because of two new faults (SRS-37 §3, numbers 36 and 37): after an interruption, Continue deletes a copy whose text or colour the user edited, without saying so (FR-4.7; not repaired), and undo pressed three times or more after Continue can leave a component missing without a question (FR-1.5; repaired on the branch of part 6.15). Faults D-G and D-H below are not repaired: after an interrupted move and a change by hand on a screen without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized; Ignore ends it). Part 6.15 narrows it.
