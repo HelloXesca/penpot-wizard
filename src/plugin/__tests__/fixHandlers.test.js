@@ -359,3 +359,55 @@ describe('SRS-26 FR-5.5 use-token', () => {
     expect(fake.calls).not.toContain('shape.applyToken')
   })
 })
+
+describe('SRS-26 FR-5.2 use-text-style', () => {
+  let style
+  const six = { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  beforeEach(() => {
+    style = fake.penpot.library.local.createTypography()
+    style.fontSize = '16'
+  })
+  const word = (over = {}) => {
+    const t = fake.penpot.createText('Buy')
+    Object.assign(t, { ...six, fontSize: '15', opacity: 0.4, fills: [{ fillColor: '#000000', fillOpacity: 1 }], ...over })
+    return t
+  }
+  const values = (t) => Object.fromEntries(Object.keys(six).map((k) => [k, t[k]]))
+  const p = (texts, over = {}) => payload(texts, {
+    kind: 'use-text-style', expects: texts.map(() => [{ ...six, fontSize: 15 }]),
+    asset: { type: 'typography', id: style.id, value: six }, args: { typographyId: style.id, libraryId: fake.penpot.library.local.id }, ...over,
+  })
+
+  it('AC-3: applies the style and keeps content, colour and opacity', async () => {
+    const a = word()
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
+    expect(values(a)).toEqual(six)
+    expect([a.characters, a.opacity]).toEqual(['Buy', 0.4])
+    expect(a.fills[0].fillColor).toBe('#000000')
+  })
+
+  it('AC-3: a text edited since the check, or with mixed values, is left alone', async () => {
+    const edited = word({ fontSize: '20' })
+    const mixed = word({ fontWeight: 'mixed' })
+    expect((await apply(p([edited, mixed]))).payload).toMatchObject({ fixed: [], skipped: [edited.id, mixed.id] })
+    expect(edited.fontSize).toBe('20')
+  })
+
+  it('AC-3: a gone or changed style changes nothing; a failed write leaves the six values', async () => {
+    const a = word()
+    expect(await reason(p([a], { args: { typographyId: 'gone' } }))).toBe('asset-gone')
+    expect(await reason(p([a], { asset: { type: 'typography', id: style.id, value: { ...six, fontSize: '18' } } }))).toBe('asset-changed')
+    const kind = FIX_KINDS['use-text-style']
+    registerFixKind('use-text-style', { ...kind, write: (...args) => { kind.write(...args); throw new Error('half done') } })
+    const failed = (await apply(p([a]))).payload
+    registerFixKind('use-text-style', kind)
+    expect(failed).toMatchObject({ fixed: [], failed: [a.id] })
+    expect(values(a)).toEqual({ ...six, fontSize: '15' })
+  })
+
+  it('AC-3: CHECK_FIX writes nothing', async () => {
+    const a = word()
+    expect((await check(p([a]))).payload.fixed).toEqual([a.id])
+    expect(a.fontSize).toBe('15')
+  })
+})

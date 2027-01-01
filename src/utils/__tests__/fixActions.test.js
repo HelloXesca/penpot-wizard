@@ -194,3 +194,21 @@ describe('SRS-26 FR-5.5 use-token texts', () => {
     expect(accessibleName(a, { layerName: 'Card' })).toBe('Link Card to token radius.md')
   })
 })
+
+describe('SRS-26 FR-5.2 use-text-style texts', () => {
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0' }
+  const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: six }
+  const now = { ...six, fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0 }
+  const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[now]], asset: style, lossless: false })
+
+  it('AC-2: one line per value that changes, and what stays and is lost', () => {
+    expect(a.label).toBe('Use Body')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({
+      changes: ['Font size: 15 to 16'],
+      stays: 'Content, colour, alignment and position stay.',
+      lost: 'The values above. The text may wrap differently.',
+      count: '1 text',
+    })
+    expect(resultText(a, { fixed: ['a'], skipped: [], failed: [] })).toContain('Changed 1 text.')
+  })
+})

@@ -3,6 +3,7 @@
 import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
 import { replaceWithComponent } from './replaceKind';
+import { useTextStyle } from './textStyleKind';
 import { useToken } from './tokenKind';
 
 const OPACITY_EPS = 0.01 + 1e-9;
@@ -86,7 +87,7 @@ const linkColour = {
   hold: false,
 };
 
-export const FIX_KINDS = { 'link-colour': linkColour, 'use-token': useToken, 'replace-with-component': replaceWithComponent };
+export const FIX_KINDS = { 'link-colour': linkColour, 'use-token': useToken, 'use-text-style': useTextStyle, 'replace-with-component': replaceWithComponent };
 
 /** For tests and SRS-25. */
 export const registerFixKind = (name, kind) => {

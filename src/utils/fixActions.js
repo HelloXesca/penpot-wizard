@@ -1,6 +1,7 @@
 // SRS-26 FR-3: the fix action contract as the panel sees it: fields, labels, result and preview texts. Pure.
 import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
+import { STYLE_FIELDS, differing } from './textStyle';
 import { TOKEN_PROPS } from './tokenProps';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
@@ -9,11 +10,15 @@ export const STROKE_FIX = true;
 /** SRS-26 P-4: the button of a token value waits for the trial in Penpot (e2e step `use-token`), one switch per type. */
 export const TOKEN_FIX = { borderRadius: false, spacing: false, fontSizes: false, borderWidth: false };
 
+/** SRS-26 P-4: the button of a text style waits for the trial in Penpot (e2e step `text-style`). */
+export const TEXT_STYLE_FIX = { on: false };
+
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
   token: 'A token cannot be linked with one undo step yet.',
   stroke: 'Linking a stroke is not tested yet.',
   tokenValue: 'Using a token here is not tested yet.',
+  textStyle: 'Changing a text style here is not tested yet.',
   main: 'This part is a main component.',
   locked: 'This part is locked.',
   rotated: 'This part is rotated or flipped.',
@@ -29,8 +34,10 @@ export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
 
 export const tokenUnavailable = (type) => (TOKEN_FIX[type] ? null : UNAVAILABLE.tokenValue);
 
+export const textStyleUnavailable = () => (TEXT_STYLE_FIX.on ? null : UNAVAILABLE.textStyle);
+
 /** FR-3.11: the most targets of one click. */
-export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'replace-with-component': 20 };
+export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'use-text-style': 20, 'replace-with-component': 20 };
 
 /** SRS-26 FR-1.6: the Reuse findings one check lists. A count of a check that reached it is "300+" at most, never "all". */
 export const REUSE_MAX = 300;
@@ -90,6 +97,24 @@ export const KIND_TEXTS = {
         lost: asset.themed ? 'Nothing now. The value can change when the theme changes.' : 'Nothing is lost',
       };
     },
+  },
+  'use-text-style': {
+    verb: 'Change',
+    to: 'to',
+    progress: 'Changing…',
+    legend: 'Text style',
+    done: 'Changed',
+    noun: ['text', 'texts'],
+    one: (a) => `Use ${a.name}`,
+    all: (n) => `Change all ${n}`,
+    first: (m, n) => `Change the first ${m} of ${n}`,
+    args: (a) => ({ typographyId: a.id, ...(a.libraryId ? { libraryId: a.libraryId } : {}) }),
+    preview: (action, asset) => ({
+      changes: [...new Set(action.expects.flat().flatMap((e) => differing(e, asset.value)
+        .map((k) => `${STYLE_FIELDS[k]}: ${e[k]} to ${asset.value[k]}`)))],
+      stays: 'Content, colour, alignment and position stay.',
+      lost: 'The values above. The text may wrap differently.',
+    }),
   },
   'replace-with-component': {
     verb: 'Replace',

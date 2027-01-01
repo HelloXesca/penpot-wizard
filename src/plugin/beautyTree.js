@@ -4,6 +4,7 @@
 import { TOKEN_PROPS, TOKEN_VALUE_TYPES } from '../utils/tokenProps';
 import { connectedLibraries } from './api10/common';
 import { openDetaches } from './api10/detached';
+import { typographyOf } from './projectAssets';
 
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
@@ -11,6 +12,7 @@ const MAX_CHAIN_STEPS = 40;
 const SHADOW_MIN_OPACITY = 0.04;
 const MAX_LIBRARY_ITEMS = 500;
 const MAX_LIBRARIES = 10;
+const MAX_TYPOGRAPHIES = 200;
 const HEX = /^#?([0-9a-f]{6})$/i;
 
 /** Run `fn` with penpot.flags.naturalChildOrdering = true (children bottom first), then restore it. */
@@ -185,6 +187,12 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
       const chars = String(get('characters', '') ?? '');
       node.characters = chars.slice(0, 40);
       node.charCount = chars.length;
+      if (needs.has('typo')) {
+        const one = (k) => { const v = get(k, null); return v === 'mixed' ? null : v; };
+        node.fontFamily = one('fontFamily');
+        node.fontStyle = one('fontStyle');
+        node.letterSpacing = orNull(num(one('letterSpacing')));
+      }
     });
     if (needs.has('textBounds')) {
       group(() => {
@@ -295,12 +303,24 @@ function activeTokens(pp) {
   return { colourTokens, valueTokens: valueTokens.map((t) => ({ ...t, themed: themes || names.get(t.name) > 1 })) };
 }
 
+const typographiesOf = (lib) => Array.from(lib.typographies ?? []).slice(0, MAX_TYPOGRAPHIES).map(typographyOf);
+
+/** Whether there is a text style to compare with: without one the texts are not read for it. */
+function hasTypography(pp) {
+  try {
+    return [pp.library.local, ...connectedLibraries().slice(0, MAX_LIBRARIES)].some((l) => l.typographies?.length);
+  } catch {
+    return false;
+  }
+}
+
 const libraryColoursOf = (lib) => {
   try {
     return {
       id: lib.id,
       name: String(lib.name ?? ''),
       colours: Array.from(lib.colors ?? []).slice(0, MAX_LIBRARY_ITEMS).map((c) => ({ ...colourOf(c), path: String(c.path ?? '') })),
+      ...(lib.typographies?.length ? { typographies: typographiesOf(lib) } : {}),
     };
   } catch {
     return { id: lib.id, name: String(lib.name ?? ''), failed: true };
@@ -363,6 +383,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
   const page = pp?.currentPage;
   if (!page) throw new Error('No current page');
   const needs = new Set(need);
+  if (needs.has('typo') && !hasTypography(pp)) needs.delete('typo');
   const t0 = now();
   const rootShape = page.root;
   const rootId = rootShape?.id;
@@ -499,6 +520,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
       try { Object.assign(reuse, activeTokens(pp)); } catch { Object.assign(reuse, { colourTokens: [], valueTokens: [] }); }
       reuse.detached = openDetaches(page.id);
+      if (needs.has('typo')) try { reuse.typographies = typographiesOf(pp.library.local); } catch { reuse.typographies = []; }
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
       }

@@ -81,6 +81,7 @@ function assetWhat({ rule, level, asset }, countText) {
   const label = assetLabel(asset);
   if (rule === 'R-5') return PAGE.detachedWhat(countText, label);
   if (rule === 'R-3' && level === 'hint') return PAGE.builtLikeWhat(countText, label);
+  if (rule === 'R-2') return PAGE.styleWhat(countText, label);
   if (rule === 'R-6') return PAGE.tokenWhat(countText, asset.name);
   return asset.type === 'component' ? PAGE.partsWhat(countText, label) : PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), label);
 }

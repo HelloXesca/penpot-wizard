@@ -524,3 +524,18 @@ describe('SRS-26 R-6 in the list', () => {
     expect(byText('Use token radius.md')).toBeUndefined()
   })
 })
+
+describe('SRS-26 R-2 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: { fontSize: '16' } }
+  const act_ = actionFor('use-text-style', { targets: [{ type: 'layer', id: 's-v' }], expects: [[{ fontSize: 15 }]], pageId: 'p', asset: style, lossless: false, unavailable: UNAVAILABLE.textStyle })
+  const finding = F('v', { rule: 'R-2', level: 'hint', asset: style, action: act_, message: '"Intro" is Inter 15' })
+
+  it('without a button it gives the reason', () => {
+    render()
+    setLint([finding])
+    click(byText('Show 1 hint'))
+    expect(container.textContent).toContain(UNAVAILABLE.textStyle)
+    expect(byText('Use Body')).toBeUndefined()
+  })
+})

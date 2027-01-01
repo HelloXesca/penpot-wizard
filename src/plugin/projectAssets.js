@@ -160,7 +160,10 @@ const colorOf = (c) => ({
   image: !!c.image,
 });
 
-const typographyOf = (t) => ({ id: t.id, path: text(t.path), name: text(t.name), fontFamily: text(t.fontFamily), fontSize: text(t.fontSize) });
+export const typographyOf = (t) => ({
+  id: t.id, path: text(t.path), name: text(t.name), fontFamily: text(t.fontFamily), fontSize: text(t.fontSize),
+  fontWeight: text(t.fontWeight), fontStyle: text(t.fontStyle), lineHeight: text(t.lineHeight), letterSpacing: text(t.letterSpacing),
+});
 
 function allTokens(lib, lost) {
   const out = [];

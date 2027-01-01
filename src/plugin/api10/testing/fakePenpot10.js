@@ -593,6 +593,7 @@ export function createFakePenpot10(options = {}) {
     rec.typographyRefId = raw.id;
     rec.fontFamily = raw.fontFamily;
     rec.fontSize = raw.fontSize;
+    for (const k of ['fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing']) if (raw[k] !== undefined) rec[k] = raw[k];
   }
 
   function typoView(t) {

@@ -22,7 +22,7 @@ export function indexForReuse() {
     let word = null;
     if (!snapshot || !state?.indexed) word = state?.phase === 'failed' ? WORDS.commentsFailed : WORDS.indexing;
     else if (state.dirty || state.unchecked) word = WORDS.stale;
-    return { id, name, state: word, colours: snapshot?.assets?.colors ?? [] };
+    return { id, name, state: word, colours: snapshot?.assets?.colors ?? [], typographies: snapshot?.assets?.typographies ?? [] };
   });
   return { usable: true, sources, notConnected: lists.notConnected.filter((l) => l.id !== own).map(({ name }) => ({ name })) };
 }

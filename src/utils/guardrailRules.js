@@ -61,7 +61,7 @@ const LINT_TOPIC = {
   'B-8': 'colour',
   'B-9': 'consistency', 'B-11': 'consistency', 'Q-8': 'consistency',
   'Q-6': 'finish', 'Q-7': 'finish', 'Q-10': 'finish', 'Q-11': 'finish',
-  'R-1': 'reuse', 'R-3': 'reuse', 'R-4': 'reuse', 'R-5': 'reuse', 'R-6': 'reuse',
+  'R-1': 'reuse', 'R-2': 'reuse', 'R-3': 'reuse', 'R-4': 'reuse', 'R-5': 'reuse', 'R-6': 'reuse',
   'H-1': 'design-system', 'H-3': 'design-system', 'H-4': 'design-system', 'H-6': 'design-system', 'H-8': 'design-system', 'H-10': 'design-system',
 };
 
