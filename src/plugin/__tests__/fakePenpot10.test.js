@@ -50,3 +50,20 @@ describe('SRS-36 FR-4.6: the fake grid', () => {
     expect(g.board.grid.columns).toHaveLength(2)
   })
 })
+
+// SRS-36 part 6.14: a row that closes up by itself
+it('SRS-36 FR-4.7: with `realRow`, widening the first child of a flex row moves the later ones', async () => {
+  const f = createFakePenpot10({ realGrid: true, realRow: true })
+  const id = f.shapeOn(f.penpot.currentPage.id, 'board', { x: 10, y: 20, width: 600, height: 100, flex: { dir: 'row' } })
+  const [a, b, c] = [100, 50, 30].map((width) => f.childOf(id, 'rect', { width }))
+  f.childOf(id, 'rect', { x: 400, y: 60, layoutChild: { absolute: true } })
+  const shape = (x) => f.penpot.currentPage.getShapeById(x)
+  await f.penpot.waitForLayoutUpdate()
+  expect([a, b, c].map((x) => [shape(x).x, shape(x).y])).toEqual([[10, 20], [110, 20], [160, 20]])
+  shape(a).resize(160, 100)
+  await f.penpot.waitForLayoutUpdate()
+  expect([a, b, c].map((x) => shape(x).x)).toEqual([10, 170, 220])
+  f.record(id).flex.dir = 'column'
+  await f.penpot.waitForLayoutUpdate()
+  expect([shape(b).x, shape(b).y]).toEqual([10, 20 + shape(a).height])
+})

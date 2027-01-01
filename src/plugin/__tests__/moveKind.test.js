@@ -40,6 +40,21 @@ const snapshot = (s) => JSON.stringify([s.screenId, s.home].map((p) => s.kids(p)
   return [x.id, x.name, x.x, x.y, x.layoutCell ?? null]
 })))
 
+describe('SRS-36 FR-4.7 a screen that moved', () => {
+  it.each([['between two components', false], ['while another component of it is in progress', true]])(
+    'FR-4.3: %s: the next one is moved', async (_name, inProgress) => {
+      const s = scene()
+      const other = s.main(s.screenId, 'Chip', { x: 40, y: 200 })
+      const lock = s.lockFor([s.unit, other])
+      if (inProgress) mark(s.f.penpot, s.unit, 'moving')
+      s.shape(s.screenId).parentX += 500
+      const out = await runCheckedWrites(s.f.penpot, moveUnit, {
+        targets: [{ id: other, type: 'layer' }], expects: [s.expectsOf(other)], args: { errors: new Set(), lock: lock.units[1] },
+      }, { wait: async () => s.f.layout() })
+      expect(out.fixed).toEqual([other])
+    })
+})
+
 describe('SRS-25 moving one unit', () => {
   it('AC-13 (FR-5.3): after a move the component, its main, its name and its variants are the same and the main is in the home', async () => {
     const s = scene()

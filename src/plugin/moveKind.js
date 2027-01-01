@@ -7,7 +7,7 @@ import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { copiesOf, unitState } from './dsReads';
-import { isCopyIn, mark, placesOf, readLock, writeRest } from './moveLockFile';
+import { isCopyIn, mark, off, placeOf, placesOf, readLock, writeRest } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
@@ -146,9 +146,9 @@ export function unplaced(parent, rest, standIns, reflowed) {
   if (g && (parent.grid?.rows.length !== g[0] || parent.grid.columns.length !== g[1])) return 'tracks';
   // after a set left, a layout places and sizes its children anew: there is nothing to compare them with
   if (reflowed && (parent.flex || parent.grid)) return null;
-  const kids = Array.from(parent.children, (c) => [c.id, c.x, c.y, c.width, c.height]);
-  const off = shiftedKid(kids, rest, standIns, reflowed);
-  return off ? `rest ${off}` : null;
+  const kids = Array.from(parent.children, (c) => [c.id, ...off(c, parent)]);
+  const moved = shiftedKid(kids, rest, standIns, reflowed);
+  return moved ? `rest ${moved}` : null;
 }
 
 const boxOf = ({ x, y, width, height }) => [x, y, width, height];
@@ -359,7 +359,9 @@ export const moveUnit = {
       });
       made.rest = placesBefore(pp, parent, made);
       // the lock says so before the first change of the unit (SRS-36 FR-1.2)
-      mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null, i: unit.parentIndex });
+      // FR-4.2: its own place is read just before its move; while a unit of the parent is in progress the older one stays
+      const place = made.unverified ? {} : { ...placeOf(unit), cell: state.cell };
+      mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null, i: unit.parentIndex, ...place });
       // a main loose on the page and a variant set leave no copy (FR-5.5); in a grid it comes after a layout
       if (component && !parent.grid) placeCopy(pp, component, parent, made);
       arrive(home, unit, expects.mates, made);
