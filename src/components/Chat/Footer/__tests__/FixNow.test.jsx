@@ -181,6 +181,7 @@ describe('SRS-34 FR-9.1: the button Fix now', () => {
     expect(say('applied', { unchecked: true })).toContain('could not be checked')
     expect(say('unchanged', { why: 'nothing-helps' })).toBe('Nothing here can be fixed by code.')
     expect(say('unchanged', { why: 'protected' })).toBe('Nothing here can be fixed by code.')
+    expect(say('unchanged', { why: 'time' })).toBe('The page is too large to fix at once.')
     for (const why of ['not-better', 'harm']) expect(say('unchanged', { why })).toBe('The fix did not make the page better, so it was undone.')
     for (const why of ['page', 'changed']) expect(say('unchanged', { why })).toBe('The page changed meanwhile. Try again.')
     expect(say('unchanged', { why: 'too-large' })).toBe('The page is too large to fix at once.')

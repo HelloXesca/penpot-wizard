@@ -339,7 +339,7 @@ export function createQuickjsEngine(deps = {}) {
     }
   }
 
-  async function run({ runId, prepared, code, limits: rawLimits, onError, apiFnNames, toolIds, signal } = {}) {
+  async function run({ runId, prepared, code, limits: rawLimits, onError, apiFnNames, toolIds, signal, dropEmpty } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -365,13 +365,13 @@ export function createQuickjsEngine(deps = {}) {
       }
       const byName = selectTools(tools, { toolIds, apiFnNames });
 
-      return await execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs });
+      return await execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs, dropEmpty });
     } catch (err) {
       return emptyOutcome('EngineUnavailable', `The quickjs engine failed: ${errText(err)}`, { durationMs: elapsed() });
     }
   }
 
-  async function execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs }) {
+  async function execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs, dropEmpty }) {
     const logs = createLogCapture(limits);
     const ledger = createLedger();
     const modelLines = source.split('\n').length;
@@ -461,7 +461,7 @@ export function createQuickjsEngine(deps = {}) {
           } catch {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
-          const data = parseToolArgs(tool, name, args);
+          const data = parseToolArgs(tool, name, args, { dropEmpty });
           // what this call made, for the plugin's record of this run: no other request counts as the script's
           const tell = async (made) => {
             if (!begun || !made || !['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => made[k])) return;
@@ -633,7 +633,7 @@ export function createQuickjsEngine(deps = {}) {
       vm.setProp(vm.global, '__console', consoleH);
       consoleH.dispose();
 
-      const preludeR = enter(() => vm.evalCode(buildPreludeSource([...byName.keys()]), PRELUDE_FILENAME));
+      const preludeR = enter(() => vm.evalCode(buildPreludeSource([...byName.keys()], { dropEmpty }), PRELUDE_FILENAME));
       if (preludeR.error) {
         const e = errorFrom(preludeR.error, 'run');
         preludeR.error.dispose();

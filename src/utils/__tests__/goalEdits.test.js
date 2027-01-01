@@ -2,6 +2,9 @@
 import { describe, it, expect } from 'vitest'
 import { board, findNode, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { applyWrites } from '../fixCopy'
+import { damageOf, harmful } from '../fixGuard'
+import { runAdjust } from '../fixRun'
+import { ClientQueryType as T } from '../../types/types'
 import { AMOUNTS, GOALS, designValues, goalResultText, pickEdit, possibleEdits, wentRightWay } from '../goalEdits'
 import { flex, goalScreen, mapTree, scr } from './fixFixtures'
 
@@ -167,6 +170,35 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
     expect(pick(twins(12), { shapeIds: ['k1'], goal: 'more-space', alike: true }).writes.map((w) => w.id)).toContain('k2')
   })
 
+  it('SRS-34 AC-23: more space between two small shapes that lie close: the gap asked for is no harm, all else is', () => {
+    const tree = twins(12)
+    const got = pick(tree, { shapeIds: ['k1'], goal: 'more-space' })
+    expect(got.writes).toEqual([expect.objectContaining({ id: 'k1', gap: expect.any(Array) })])
+    const damage = damageOf(tree, applyWrites(tree, got.writes), { targets: new Set(['k1']) })
+    expect(damage.map((d) => `${d.kind} ${d.side}`)).toEqual(['apart gap k1b'])
+    expect(harmful(damage, got.edit)).toEqual([])
+    const other = [{ kind: 'apart', id: 'k1a', side: 'x k1b' }, { kind: 'apart', id: 'k1a', side: 'gap m' }, { kind: 'overlap', id: 'k1a', side: 'k1b' }, { kind: 'apart', id: 'k2a', side: 'gap k2b' }]
+    expect(harmful(other, got.edit)).toEqual(other)
+    // a shape outside the card, close under it, keeps its distance
+    const near = twins(12)
+    findNode(near, 'wk1').children.push(rect('below', 30, 124, 100, 10))
+    findNode(near, 'wk1').height = 120
+    const kept = pick(near, { shapeIds: ['k1'], goal: 'more-space' })
+    if (kept.status === 'ok') expect(harmful(damageOf(near, applyWrites(near, kept.writes), { targets: new Set(kept.writes.map((w) => w.id)) }), kept.edit)).toEqual([])
+  })
+
+  it('SRS-34 AC-23: the check after writing keeps that gap too', async () => {
+    let tree = twins(12)
+    let next
+    const send = async (type, payload) => {
+      if (type === T.LINT_DESIGN) return { success: true, payload: { tree, pageBackground: '#ffffff', libraryColours: [], scope: { pageId: 'p1' } } }
+      if (type === T.PLAN_WRITE) tree = next
+      return { success: true, payload: { status: type === T.PLAN_WRITE ? 'written' : payload.keep ? 'kept' : 'back' } }
+    }
+    const result = await runAdjust({ shapeIds: ['k1'], goal: 'more-space', veto: (read, picked) => { next = applyWrites(read, picked.writes); return null } }, { send })
+    expect(result.status, result.why).toBe('applied')
+  })
+
   it('SRS-34 AC-23: a twin that would get weaker on its own background is left alone', () => {
     const card = (id, y, back) => board(id, 20, y, 200, 60, [text(`${id}t`, 30, y + 10, 100, 20, { fills: [solid('#777777')] })], { fills: [solid(back)] })
     const tree = scr([card('k1', 20, '#ffffff'), card('k2', 140, '#000000'), text('ink', 20, 300, 100, 20, { fontSize: 30, fills: [solid('#444444')] })])
@@ -194,7 +226,8 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
 
 describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
   const screen = (k, extra = []) => board(`s${k}`, 500 * k, 0, 400, 800, [
-    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200, 20, { fontSize: 14 })),
+    // of different widths: of equal ones, the check takes back a change of some of them (`unlike`)
+    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200 + i, 20, { fontSize: 14 })),
     text(`h${k}`, 500 * k + 20, 300, 200, 30, { fontSize: 18 }), ...extra,
   ])
 
@@ -261,7 +294,9 @@ describe('SRS-34 FR-11.3 a named edge', () => {
     const left = possibleEdits(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' }, values).edits
     expect(left.length).toBeGreaterThan(0)
     expect(new Set(left.map((e) => e.label))).toEqual(new Set(['left']))
-    const picked = pick(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
+    // one under the other: side by side, a common left edge would lay them on each other (`overlap`)
+    const column = scr([rect('box', 40, 20, 100, 40), rect('box2', 60, 120, 100, 48), rect('box3', 80, 240, 80, 60)])
+    const picked = pick(column, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
     expect(picked.status === 'ok' ? picked.edit.label : 'none').toBe('left')
   })
 })
@@ -271,5 +306,138 @@ describe('SRS-34 FR-10.3 no edit harms a shape on its surface', () => {
     const sized = (x, w) => scr([rect('card', 40, 100, 300, 120), text('t', x, 130, w, 20, { fontSize: 16, textBounds: { x, y: 130, width: w, height: 20 } }), text('ink', 40, 400, 100, 30, { fontSize: 24 })])
     expect(pick(sized(60, 100), { shapeIds: ['t'], goal: 'bigger' }).status).toBe('ok')
     expect(pick(sized(60, 250), { shapeIds: ['t'], goal: 'bigger' })).toMatchObject({ status: 'nothing', writes: [] })
+  })
+})
+
+describe('SRS-34 FR-10.3 one list of harm for the plan and the check (AC-21, AC-23)', () => {
+  const label = (id, y, fontSize, more = {}) => text(id, 20, y, 200, fontSize * 1.25, {
+    fontSize, lineHeight: 1.25, growType: 'auto-height', fills: [solid('#111111')],
+    textBounds: { x: 20, y, width: 80, height: fontSize * 1.25 }, ...more,
+  })
+  // sizes of the design the edit can take, far from the two lines
+  const far = [17, 19, 24].map((s, i) => label(`s${s}`, 300 + i * 60, s))
+  const screen = (...shapes) => page([board('S', 0, 0, 400, 800, [...shapes, ...far])])
+  const bigger = (tree) => pick(tree, { shapeIds: ['name'], goal: 'bigger', amount: 'clearly' })
+
+  it('SRS-34 AC-23: a text that would close in on the line under it takes the next size', () => {
+    const got = bigger(screen(label('name', 20, 16), label('status', 45, 12)))
+    expect(got.status, got.why).toBe('ok')
+    expect(got.edit.value).toBe(17)
+  })
+
+  it('SRS-34 AC-23: a heading that would lie over what is under it is not made that big', () => {
+    const tree = screen(label('name', 20, 16), rect('card', 20, 45, 200, 60, { fills: [solid('#dddddd')] }))
+    const got = bigger(tree)
+    const under = got.writes.length ? applyWrites(tree, got.writes) : tree
+    const name = findNode(under, 'name')
+    expect(name.y + name.height).toBeLessThanOrEqual(45)
+    expect(got.edit?.value ?? 16).toBeLessThan(24)
+  })
+
+  it('SRS-34 AC-23: equal texts that are all asked for are changed together (FR-10.1)', () => {
+    const tree = page([board('S', 0, 0, 400, 800, [...[20, 60, 100].map((y, i) => label(`t${i}`, y, 14)), ...far])])
+    const got = pick(tree, { shapeIds: ['t0', 't1', 't2'], goal: 'bigger', amount: 'clearly' })
+    expect(got.status, got.why).toBe('ok')
+    expect(got.writes.map((w) => [w.id, w.fs])).toEqual([['t0', 19], ['t1', 19], ['t2', 19]])
+    expect(goalResultText({ status: 'applied', change: got.edit })).toBe('Done: the font size of "t0" and 2 more, 14 to 19.')
+    // two of three would be unlike the third: the check after writing would take it back
+    expect(pick(tree, { shapeIds: ['t0', 't1'], goal: 'bigger', amount: 'clearly' }).status).toBe('nothing')
+  })
+
+  it('SRS-34 AC-21: no file of src/utils but fixGuard.js names kinds of harm', async () => {
+    const fs = await import('node:fs')
+    const dir = `${new URL(import.meta.url).pathname.replace(/__tests__\/[^/]*$/, '')}`
+    const named = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'fixGuard.js')
+      .filter((f) => /'bleed'|'outside',|'overlap',/.test(fs.readFileSync(dir + f, 'utf8')))
+    expect(named).toEqual([])
+  })
+})
+
+describe('SRS-34 FR-9.4 a text is cut when its lines do not fit its box (SRS-17 FR-7.1)', () => {
+  // bounds as Penpot gives them: as tall as the letters, 1.3 x the size, not as a line
+  const words = (id, y, fontSize, height, more = {}) => text(id, 20, y, 200, height, {
+    fontSize, lineHeight: 1.2, growType: 'fixed', fills: [solid('#111111')],
+    textBounds: { x: 20, y, width: 80, height: Math.round(13 * fontSize) / 10 }, ...more,
+  })
+  const screen = (fontSize, height, other, more) => page([board('S', 0, 0, 400, 800, [words('t', 20, fontSize, height, more), words('o', 400, other, 40)])])
+  const bigger = (tree) => pick(tree, { shapeIds: ['t'], goal: 'bigger', amount: 'clearly' })
+
+  it('SRS-34 AC-21: 9 px in a box of 11 is not made 12 px: its line would hang out by 3.4 px', () => {
+    expect(bigger(screen(9, 11, 12)).status).toBe('nothing')
+  })
+
+  it('SRS-34 AC-23: 14 px in a box of 24 is made 20 px: its line of 24 fits, though the letters\' bounds are 26', () => {
+    const got = bigger(screen(14, 24, 20))
+    expect(got.status, got.why).toBe('ok')
+    expect(got.writes).toMatchObject([{ id: 't', fs: 20 }])
+    // sizes mixed in the text: the size of the first letter says nothing of the lines, so the bounds count
+    expect(bigger(screen(14, 24, 20, { mixedLines: true })).status).toBe('nothing')
+  })
+})
+
+describe('SRS-34 FR-9.4 a fault that is there already may not grow', () => {
+  const t = (id, x, y, w, h, size) => text(id, x, y, w, h, {
+    fontSize: size, lineHeight: 1.2, growType: 'fixed', textBounds: { x, y, width: 60, height: Math.round(13 * size) / 10 },
+  })
+  const screen = (...shapes) => page([board('S', 0, 0, 400, 800, shapes)])
+  const changed = (tree, edit) => {
+    const after = structuredClone(tree)
+    edit((id) => findNode(after, id))
+    return damageOf(tree, after).map((d) => d.kind)
+  }
+  const size = (get, id, to) => {
+    const n = get(id)
+    Object.assign(n.textBounds, { width: (n.textBounds.width * to) / n.fontSize, height: Math.round(13 * to) / 10 })
+    n.fontSize = to
+  }
+
+  it.each([[9, 10, 12], [9, 12, 20], [20, 20, 28], [20, 28, 36]])('SRS-34 AC-21: %i px in a box of %i is not made %i', (from, height, to) => {
+    // 9 in 10: 0.8 px hangs out before, 20 in 20: 4 px; in 12 and in 28 nothing does
+    const tree = screen(t('a', 20, 20, 200, height, from), t('b', 20, 400, 200, 60, to))
+    expect(pick(tree, { shapeIds: ['a'], goal: 'bigger', amount: 'clearly' }).status).toBe('nothing')
+  })
+
+  it('SRS-34 AC-21: lines wider than their box may not get wider, and a smaller size is welcome', () => {
+    const tree = screen(t('a', 20, 20, 50, 40, 16))
+    expect(changed(tree, (get) => size(get, 'a', 20))).toContain('cut')
+    expect(changed(tree, (get) => size(get, 'a', 12))).not.toContain('cut')
+  })
+
+  it('SRS-34 AC-21: two that reach into each other may not do so further', () => {
+    const tree = screen(rect('a', 20, 20, 100, 40), rect('b', 20, 50, 100, 40))
+    expect(changed(tree, (get) => { get('a').height = 55 })).toContain('overlap')
+    expect(changed(tree, (get) => { get('a').height = 35 })).not.toContain('overlap')
+    // 10 px deep, and longer along the other is no deeper
+    const along = screen(rect('a', 20, 20, 100, 40), rect('b', 20, 50, 200, 40))
+    expect(changed(along, (get) => { get('a').width = 150 })).not.toContain('overlap')
+  })
+
+  it('SRS-34 AC-21: a text that already fails contrast may not be made harder to read', () => {
+    const tree = screen(rect('card', 20, 20, 200, 100, { fills: [solid('#ffffff')] }), text('t', 40, 40, 100, 20, { fills: [solid('#888888')] }))
+    const recolour = (id, colour) => (get) => { get(id).fills[0].color = colour }
+    expect(changed(tree, recolour('card', '#dddddd'))).toContain('contrast')
+    expect(changed(tree, recolour('card', '#f0f0f0'))).toContain('contrast')
+    expect(changed(tree, recolour('t', '#555555'))).not.toContain('contrast')
+    const after = applyWrites(tree, [{ id: 't', fill: '#aaaaaa' }])
+    expect(damageOf(tree, after).map((d) => d.kind)).toContain('contrast')
+    expect(damageOf(tree, after, { asked: new Set(['t']) })).toEqual([])
+    // one that passes may not be made to fail, and may lose contrast while it still passes
+    const fine = screen(rect('card', 20, 20, 200, 100, { fills: [solid('#ffffff')] }), text('t', 40, 40, 100, 20, { fills: [solid('#555555')] }))
+    expect(changed(fine, recolour('card', '#999999'))).toContain('contrast')
+    expect(changed(fine, recolour('card', '#eeeeee'))).not.toContain('contrast')
+  })
+
+  it('SRS-34 AC-21: what lies wholly on a shape may grow on it', () => {
+    const tree = screen(rect('a', 20, 20, 300, 300), rect('b', 60, 60, 40, 40))
+    expect(changed(tree, (get) => { get('b').height = 80 })).not.toContain('overlap')
+  })
+
+  it('SRS-34 AC-21: an uneven row may not get more uneven, and may get even', () => {
+    const row = (...xs) => screen(...xs.map((x, i) => rect(`r${i}`, x, 20, 40, 40)))
+    const tree = row(20, 80, 143) // steps 60 and 63: almost even
+    expect(changed(tree, (get) => { get('r2').x = 160 })).toContain('uneven')
+    expect(changed(tree, (get) => { get('r2').x = 140 })).not.toContain('uneven')
+    // steps 60 and 90 are no fault to grow
+    expect(changed(row(20, 80, 170), (get) => { get('r2').x = 220 })).not.toContain('uneven')
   })
 })

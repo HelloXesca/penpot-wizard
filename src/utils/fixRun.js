@@ -5,7 +5,7 @@ import { cleanName } from '../plugin/beautyRules/shared';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
 import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
-import { damageOf } from './fixGuard';
+import { damageOf, filled, harmful } from './fixGuard';
 import { planFixes } from './fixPlan';
 import { pickEdit, wentRightWay } from './goalEdits';
 
@@ -248,9 +248,9 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
 };
 
 // FR-9.6: the real page is better, and nothing on it is harmed
-const judgeOf = (before, targets, opts, helped) => (after) => {
+const judgeOf = (before, targets, opts, helped, meant, asked) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  const harm = damageOf(before, after.tree, { targets: new Set(targets) }).length > 0;
+  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets), asked, pageBackground: opts.lintOptions.pageBackground, meant }), { meant }).length > 0;
   return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 
@@ -261,7 +261,9 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
       const plan = planFixes(page.tree, { lintOptions, skipKeys, locked, now, ...planOptions });
-      return { ...plan, judge: judgeOf(page.tree, plan.targets, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
+      // out of time before the first repair is not "nothing helps"
+      const why = !plan.writes.length && plan.stats.cut === 'time' ? 'time' : undefined;
+      return { ...plan, why, judge: judgeOf(page.tree, plan.targets, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
     },
     send, signal, now, runId, fromPanel,
   });
@@ -279,15 +281,15 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
       const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike, line }, { lintOptions, skipKeys, locked, now, ...planOptions });
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
-      const { edit: change, name, container, skipped } = picked;
-      const refused = picked.writes.length ? veto?.(page.tree, picked, locked) : null;
+      const { edit: change, name, container, skipped, refusedBy } = picked;
+      const refused = picked.writes.length || picked.why === 'nothing-fits' ? veto?.(page.tree, picked, locked) : null;
       return {
         writes: refused ? [] : picked.writes, expects: picked.expects, near: picked.near, why: refused ?? picked.why, base: picked.base, score: picked.score,
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
-        extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}) },
+        extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}), ...(refusedBy ? { refusedBy } : {}) },
         judge: judgeOf(page.tree, picked.writes.map((w) => w.id), { ...planOptions, lintOptions, skipKeys }, (score, after) =>
-          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
+          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree), change?.meant, filled(picked.writes)),
       };
     },
     send, signal, now, runId, fromPanel,

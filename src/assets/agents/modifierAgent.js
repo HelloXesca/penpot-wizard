@@ -10,6 +10,13 @@ export const modifierAgent = {
   icon: 'AdjustmentsHorizontalIcon',
   delegates: false,
   reuseFirst: true,
+  // SRS-34 FR-6.1: used only while the agent is in CODE_MODE_AGENTS. One script is one step, so it
+  // gets as many steps as the other agents that build.
+  codeMaxSteps: 40,
+  scriptHint: `- Never return a page or a whole shape: return counts and ids.
+- Find, change and check in one script.
+- A colour "everywhere" is every shade of it, in the fills, strokes and gradient stops of the whole board. Then check for what is left of that colour family (by hue), not for the list you replaced.
+- Change nothing that was not asked, also not for contrast: say it in your answer instead.`,
   description:
     'Modifies existing shapes in the Penpot project from free-form instructions. Use get-current-page or get-selected-shapes to identify shapes to modify.',
 

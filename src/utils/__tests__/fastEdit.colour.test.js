@@ -59,6 +59,20 @@ describe('SRS-34 AC-25 a colour edit', () => {
     expect(findNode(w.tree, 'a').fills[0].color).toBe('#111111')
   })
 
+  it('SRS-34 AC-21 AC-25: a card colour that makes its failing text harder to read is put back', async () => {
+    // #888888 on white already fails (3.54 : 1); on the darker card it is lower still
+    const card = () => page([board('S', 0, 0, 400, 400, [
+      rect('card', 20, 20, 200, 100, { fills: [solid('#ffffff')] }),
+      text('t', 40, 40, 100, 20, { fills: [solid('#888888')] }),
+    ], { name: 'Home' })])
+    const darker = world(card())
+    expect(await run(darker, ['card'], { colour: '#DDDDDD' })).toMatchObject({ status: 'unchanged' })
+    expect(findNode(darker.tree, 'card').fills[0].color).toBe('#ffffff')
+    // asked for itself, the text may
+    const own = world(card())
+    expect(await run(own, ['t'], { colour: '#999999' })).toMatchObject({ status: 'applied' })
+  })
+
   it('SRS-34 AC-25: the colour already there writes nothing', async () => {
     const w = world()
     expect(await run(w, ['a'], { colour: '#111111' })).toMatchObject({ status: 'unchanged' })

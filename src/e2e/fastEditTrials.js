@@ -6,6 +6,7 @@ import { selectionForMessage } from '@/stores/canvasSelectionStore.js'
 import { $fastEditsEnabled, setFastEditsEnabled } from '@/stores/settingsStore.js'
 import { decide, judgeRoute } from '@/utils/decisionClient.js'
 import { editContext, questionsFor } from '@/utils/fastEdit.js'
+import { fastEditLog } from '@/utils/fastEditLog.js'
 import { currentSettings, tryFastEdit } from '@/utils/fastEditRun.js'
 import { fastEditsBuilt, setFastEditsBuilt } from '@/utils/fastEditSwitch.js'
 
@@ -78,3 +79,6 @@ export function fastEditSet({ built, on }) {
   if (typeof on === 'boolean') setFastEditsEnabled(on)
   return { built: fastEditsBuilt(), on: $fastEditsEnabled.get() }
 }
+
+/** `panel-fastedit-log`: what the last messages came to. Fixed words and numbers only (SRS-34 FR-11.11). */
+export const fastEditLogTrial = () => ({ log: fastEditLog() })

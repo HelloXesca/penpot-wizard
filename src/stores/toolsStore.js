@@ -6,6 +6,7 @@ import { SKILL_TOOL_IDS, currentToolId } from '@/skills/toolIds';
 import { withApproval } from './approvalStore';
 import { withCreateCheck } from '@/projectSearch/createGuard';
 import { withHomeNote, withPageReturn } from './dsToolHooks';
+import { pageTool } from '@/utils/pageParts';
 import { BUILD_SCREENS_ID } from '@/utils/screenBuild';
 import { onRelocationSwitch, relocationBuilt } from '@/utils/relocationSwitch';
 import { withoutMade } from '@/codeMode/facadeCore';
@@ -58,16 +59,17 @@ const quiet = (fn) => (...args) => {
 
 // Initialize tools uniformly - all tools have a function property
 const initializeTool = async (toolDef) => {
+  const def = pageTool(toolDef); // SRS-37 FR-13: a long page read comes in parts
   const toolInstance = tool({
     id: toolDef.id,
     name: toolDef.name,
-    description: toolDef.description,
-    inputSchema: toolDef.inputSchema,
+    description: def.description,
+    inputSchema: def.inputSchema,
     // PYA VULN-004: destructive tools wait for the user's approval in the chat.
     // SRS-23 FR-2.12: creating tools ask first after a search that was partial for indexing.
     // SRS-25 FR-1.6: the note about a component outside the home, and the page of the user.
     execute: withApproval(toolDef.id, withCreateCheck(toolDef.id,
-      withPageReturn(toolDef.id, withHomeNote(toolDef.id, quiet(toolDef.function))))),
+      withPageReturn(toolDef.id, withHomeNote(toolDef.id, quiet(def.function))))),
     // Optional: what the model sees (e.g. render-preview sends an image, the chat keeps the JSON).
     ...(toolDef.toModelOutput ? { toModelOutput: toolDef.toModelOutput } : {}),
     // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.

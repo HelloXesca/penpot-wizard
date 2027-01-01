@@ -11,9 +11,9 @@ export { ApiError };
 
 /**
  * @param {{ tools: Array, ledger: { add(id): void, beginOp?({ creates }): (ok: boolean) => void, countOp(ok: boolean): void },
- *           guard: { checkNow(): void }, penpot?: { flags?: object } }} deps
+ *           guard: { checkNow(): void }, penpot?: { flags?: object }, dropEmpty?: boolean }} deps
  */
-export function createApiFacade({ tools, ledger, guard, penpot }) {
+export function createApiFacade({ tools, ledger, guard, penpot, dropEmpty = false }) {
   const names = buildFunctionNames(tools.map((t) => t.id));
   const facade = {};
   // Calls can overlap (no await, Promise.all): the script's child order is saved by the
@@ -40,7 +40,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
       try {
         mine = ownList();
         flags = penpot && penpot.flags;
-        const data = parseToolArgs(tool, fn, args);
+        const data = parseToolArgs(tool, fn, args, { dropEmpty });
 
         if (flags && 'naturalChildOrdering' in flags) {
           if (openCalls === 0) orderBefore = flags.naturalChildOrdering;

@@ -39,6 +39,14 @@ describe('FR-1.1 run-script tool', () => {
     expect(arg.deps.apiFnNames).not.toContain('getTokensSets')
   })
 
+  it('SRS-34 FR-6.1: only an agent without single tools has empty fields left out', async () => {
+    runScriptMock.mockResolvedValue({ success: true })
+    for (const ctx of [{}, { singleTools: true }, { singleTools: false }]) {
+      await get(createCodeModeTools(ctx), 'run-script').function({ code: 'x' })
+    }
+    expect(runScriptMock.mock.calls.map(([arg]) => arg.dropEmpty)).toEqual([false, false, true])
+  })
+
   it('works without options (no signal)', async () => {
     runScriptMock.mockResolvedValue({ success: true })
     await get(codeModeTools, 'run-script').function({ code: 'x' })

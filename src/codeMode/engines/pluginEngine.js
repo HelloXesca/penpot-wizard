@@ -3,7 +3,7 @@
 //
 // Talks to src/plugin/script/scriptRunner.js (WP-1.6) through sendMessageToPlugin:
 //   SCRIPT_CAPS  {}                                         -> { evaluator, fetchRemoved, ... }
-//   SCRIPT_RUN   { runId, source, lineOffset, guardParams, limits, onError, surface, apiFnNames?, toolIds? }
+//   SCRIPT_RUN   { runId, source, lineOffset, guardParams, limits, onError, surface, apiFnNames?, toolIds?, dropEmpty? }
 //                                                           -> { success, message, payload: EngineOutcome }
 //   SCRIPT_ABORT { runId }                                  -> { known }
 //
@@ -115,7 +115,7 @@ export function createPluginEngine({
     }
   }
 
-  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal } = {}) {
+  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal, dropEmpty } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -134,6 +134,7 @@ export function createPluginEngine({
       if (Array.isArray(apiFnNames)) payload.apiFnNames = apiFnNames;
       if (Array.isArray(toolIds)) payload.toolIds = toolIds;
       if (pageId) payload.pageId = pageId;
+      if (dropEmpty) payload.dropEmpty = true;
       const timeoutMs = limits.timeoutMs + SCRIPT_RUN_GRACE_MS;
 
       let abortTimer = null;

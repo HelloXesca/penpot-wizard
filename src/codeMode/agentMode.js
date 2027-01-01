@@ -10,12 +10,12 @@
 //       fallback       true when a hybrid/code agent was downgraded because no engine is available
 //       notice         user-facing text when fallback is true, else undefined (FR-7.3)
 //   selectApiTools(config, tools?)  scriptable tools in scope of a resolved code-mode config
-//   CODE_MODE_AGENTS  built-in hybrid agents that work in code mode (SRS-34 FR-6.1). Empty: Modifier and
-//                     ComponentBuilder were measured and not kept. getsCodeMode(agent),
-//                     codeModeOf(agent) -> codeMode config
+//   CODE_MODE_AGENTS  built-in hybrid agents that work in code mode (SRS-34 FR-6.1), by their lines in
+//                     utils/switches.js. getsCodeMode(agent), codeModeOf(agent) -> codeMode config
 //
 // Agents without `executionMode` (or 'tools') get `baseToolIds` / `agent.toolIds` unchanged (AC-10).
 
+import { SWITCHES } from '../utils/switches.js';
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createAssetIds.js';
 
@@ -26,21 +26,28 @@ export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
 // gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1).
 export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout']);
 
-export const CODE_MODE_AGENTS = [];
+export const CODE_MODE_AGENTS = [
+  ...(SWITCHES.scriptsModifier ? ['modifier'] : []),
+  ...(SWITCHES.scriptsComponentBuilder ? ['component-builder'] : []),
+];
 export const getsCodeMode = (agent) => !agent?.isUserCreated && agent?.executionMode === 'hybrid'
   && CODE_MODE_AGENTS.includes(agent?.id);
 
 // The tools that ask on a card before they create (SRS-23 FR-2.12) stay direct: a script has no card.
-const staysDirect = (agent, id) => getsCodeMode(agent) && CREATE_ASSET_TOOL_IDS.has(id);
+// So does the ComponentBuilder's create-page: it gets the user back to their page only after a page it
+// opened by a tool call (SRS-25 FR-1.6, dsToolHooks.js).
+const staysDirect = (agent, id) => getsCodeMode(agent)
+  && (CREATE_ASSET_TOOL_IDS.has(id) || (id === 'create-page' && agent.id === 'component-builder'));
 
 /**
  * The code-mode config of an agent. An agent of CODE_MODE_AGENTS has its own scriptable tools on
- * `api`, except those that stay direct.
+ * `api`, except those that stay direct. It has get-shape there too, also when it is not a tool of its
+ * own: the rules of scripts tell it to read a shape with api.getShape.
  */
 export function codeModeOf(agent) {
   if (!getsCodeMode(agent)) return agent?.codeMode;
   const scriptable = new Set(scriptableTools.map((t) => t.id));
-  return { ...agent.codeMode, apiToolIds: (agent.toolIds || []).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
+  return { ...agent.codeMode, apiToolIds: unique([...(agent.toolIds || []), 'get-shape']).filter((id) => scriptable.has(id) && !staysDirect(agent, id)) };
 }
 
 export const FALLBACK_NOTICE =

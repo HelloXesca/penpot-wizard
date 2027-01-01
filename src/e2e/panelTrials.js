@@ -27,7 +27,7 @@ import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
 import { panelBuild, panelBuildSet } from './panelBuild.js'
 import { conversationTools } from './conversationTools.js'
-import { fastEditSet, fastEditTrial } from './fastEditTrials.js'
+import { fastEditLogTrial, fastEditSet, fastEditTrial } from './fastEditTrials.js'
 import { moveTrial, relocationTrial } from './moveTrial.js'
 import { moveDiag } from './moveDiag.js'
 import { moveTry } from './moveTry.js'
@@ -507,6 +507,7 @@ const OPS = {
   'panel-adjust': adjustTrial,
   'panel-fastedit': ({ forceWorse, ...args }) => fastEditTrial({ ...args, send: trialSend({ forceWorse }) }),
   'panel-fastedit-set': fastEditSet,
+  'panel-fastedit-log': fastEditLogTrial,
   'panel-rag': ragTrial,
   'panel-build': panelBuild,
   'panel-build-set': panelBuildSet,
