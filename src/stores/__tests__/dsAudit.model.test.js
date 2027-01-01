@@ -177,6 +177,6 @@ describe('SRS-25 AC-1 the audit against its model', () => {
     ['G_REST_FRESH', 'restFresh', 'no_false_health'],
   ])('AC-1: without %s the walk fails', async (_guard, flag, invariant) => {
     off[flag] = true
-    expect((await walks(60)).broken).toContain(invariant)
+    expect((await walks(150)).broken).toContain(invariant)
   }, 300000)
 })

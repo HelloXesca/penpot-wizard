@@ -587,7 +587,7 @@ describe('SRS-25 H-7 READ_DS uses', () => {
     const pages = s.f.penpot.currentFile.pages
     const broken = { name: 'Broken', get root() { throw new Error('no') } }
     vi.spyOn(s.f.penpot.currentFile, 'pages', 'get').mockReturnValue([broken, ...pages])
-    expect(await walk(s)).toMatchObject({ failed: ['Broken'], colours: ['k1', 'k2'] })
+    expect(await walk(s)).toMatchObject({ failed: ['Broken'], colours: ['k1', 'k2', 'k3', 'k4'] })
   })
 
   it('a released read is gone', async () => {

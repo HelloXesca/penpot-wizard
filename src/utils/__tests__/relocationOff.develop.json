@@ -61,7 +61,7 @@
   "skills": [
     "accessible-contrast builtin:0f6e4d8a 7f860cd9",
     "design-styles builtin:0313bad2 e4787d98",
-    "design-system-audit builtin:7692af73 dfaa9051",
+    "design-system-audit builtin:d670f1cf 57aa7665",
     "design-system-setup builtin:5d10f663 4965c318",
     "flex-grid-layouts builtin:fad0327f fe0fe5db",
     "icon-libraries builtin:fa7157e0 3fac43d6",
@@ -69,7 +69,7 @@
     "screen-types builtin:9e67bd88 f7e6a0ba",
     "ui-components builtin:fc336bcc 1c156300"
   ],
-  "audit": "fd572b85",
+  "audit": "318a8b07",
   "health": {
     "outside": "This component is outside the home. Do not move it. Tell the user.",
     "many": "2 of these components are outside the home. Do not move them. Tell the user.",
