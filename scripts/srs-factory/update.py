@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """update.py PART STATUS [--pr N] [--note TEXT] [--text FILE] [--repair PART] [--spike PART] [--owner TEXT] [--rounds N] [--kind small|big] [--small N] [--big N] [--by reviewer|tester] [--post SLUG] | update.py --spend USD | update.py --block TEXT | update.py --unblock TEXT
-STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out
+STATUS: waiting, trial, planning, coding, review, checks, penpot-test, merged, done, switched-off, left-out, on-with-faults
 FILE is the JSON text of a finished part for the page /done or /off.
 --repair names the part that will repair a part that is off; it is then counted in the block "Off or left out" as having a repair part.
 --spike names the spike that looks for the cause of a part that is off. A part that is switched off or left out gets one
@@ -11,11 +11,13 @@ checks or penpot-test back to coding.
 --kind says whether that repair is small or big: give it with the move back to coding, or later for a repair counted
 without one. --small and --big set the numbers by hand. All three need --by: the reviewer or tester who found the
 problem decides, never the coder.
+on-with-faults: switched on in develop with known faults. It needs no spike, card on /done or changelog post; its faults
+need a text for /off (--text).
 --post records the changelog post of a part that is merged or done."""
 import json,sys,math,fcntl,datetime,argparse,os,re
 import off
 from paths import STATE as D, POSTS
-S="waiting trial planning coding review checks penpot-test merged done switched-off left-out".split()
+S="waiting trial planning coding review checks penpot-test merged done switched-off left-out on-with-faults".split()
 p=argparse.ArgumentParser();p.add_argument('part',nargs='?');p.add_argument('status',nargs='?',choices=S);p.add_argument('--pr');p.add_argument('--note');p.add_argument('--spend',type=float,help='USD to ADD');p.add_argument('--block');p.add_argument('--unblock');p.add_argument('--text');p.add_argument('--repair');p.add_argument('--spike');p.add_argument('--owner');p.add_argument('--rounds',type=int);p.add_argument('--kind',choices=['small','big']);p.add_argument('--by');p.add_argument('--small',type=int);p.add_argument('--big',type=int)
 p.add_argument('--post')
 a=p.parse_args()
@@ -112,7 +114,7 @@ with open(D+'/.lock','w') as l:
             say.append(f'{a.part}: repair counted, kind not recorded. The reviewer or tester who found the problem decides: {ask}' if r.get('rounds') is not None else f'{a.part}: this repair is not counted, because nobody counted this part. To record it: {ask}')
         r['updated']=datetime.datetime.now().strftime('%Y-%m-%dT%H:%M')
         if r['status']!='waiting':r.setdefault('started',r['updated'])
-        if r['status'] in ('merged','done','switched-off','left-out'):r.setdefault('finished',r['updated'])
+        if r['status'] in (*off.DONE,*off.OFF,off.ON):r.setdefault('finished',r['updated'])
         else:r.pop('finished',None)
     if a.text:
         try:

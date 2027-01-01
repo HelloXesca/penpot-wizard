@@ -21,6 +21,8 @@ export function handleDrawShape(payload) {
       case PenpotShapeType.TEXT:
         newShape = penpot.createText(params.characters);
         delete params.characters;
+        // a new text has line height 1; a text style keeps its own (SRS-10 FR-3.6)
+        if (!params.typographyId) params.lineHeight ??= 1;
         break;
       case PenpotShapeType.BOARD:
         newShape = penpot.createBoard();
