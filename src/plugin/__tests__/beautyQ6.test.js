@@ -7,7 +7,8 @@ import { applyQFix, mirrorTree, shiftTree } from './srs17Fixtures'
 
 const q6 = (tree, opts) => lintDesign(tree, { rules: ['Q-6'], ...opts })
 const scr = (children, extra) => page([board('S', 0, 0, 400, 800, children, { name: 'Home', ...extra })])
-const tb = (x, y, width, height) => ({ textBounds: { x, y, width, height } })
+// no line height: the bounds are the lines (the cases below are about frames and sides, not about letters)
+const tb = (x, y, width, height) => ({ textBounds: { x, y, width, height }, lineHeight: null })
 const pill = (textExtra, pillExtra) => scr([board('pill', 100, 100, 120, 32, [text('lb', 108, 108, 104, 16, textExtra)], { name: 'Pill', fills: [solid('#e8f0fe')], ...pillExtra })])
 const two = (x2, y2, e1, e2) => scr([text('t1', 16, 100, 100, 20, e1), text('t2', x2, y2, 100, 20, e2)])
 const fixed = (tree) => q6(applyQFix(tree, q6(tree).findings[0].fix)).findings
@@ -220,5 +221,29 @@ describe('SRS-17 AC-3 Q-6 text that does not fit', () => {
       expect(q6(tree)).toEqual(q6(tree))
       expect(q6(JSON.parse(JSON.stringify(tree)))).toEqual(q6(tree))
     }
+  })
+})
+
+// measured in real Penpot, 1 January 2027 (SRS-40 AC-5): size, line height, box and `textBounds`
+describe('SRS-17 FR-7.1 the bounds of letters are taller than a line', () => {
+  const own = (size, lineHeight, box, bounds, extra = {}) => scr([text('t', 16, 100, 120, box, {
+    growType: 'fixed', fontSize: size, lineHeight, textBounds: { x: 16, y: 99, width: 110, height: bounds }, ...extra,
+  })])
+
+  it('SRS-17 FR-7.1 one line that fits its line is quiet: 20 px in 24 has bounds of 26, 28 px in 34 has 36', () => {
+    for (const tree of [own(20, 1.2, 24, 26), own(28, 1.2, 34, 36), own(28, 1, 28, 36), own(24, 1.5, 36, 31)]) expect(msgs(tree)).toEqual([])
+  })
+
+  it('SRS-17 FR-7.1 lines that do not fit are named: two of 28 px in 34, two of 20 px in 24, three at 1.5', () => {
+    expect(msgs(own(28, 1.2, 34, 69.6))).toEqual(['"t" is 33.2 px taller than its box'])
+    expect(msgs(own(20, 1, 24, 46))).toEqual(['"t" is 16 px taller than its box'])
+    expect(msgs(own(20, 1.5, 60, 86))).toEqual(['"t" is 26 px taller than its box'])
+  })
+
+  it('SRS-17 FR-7.1 a label in its pill is judged by its line too, and a long word by its width', () => {
+    const label = { fontSize: 20, lineHeight: 1.2, textBounds: { x: 108, y: 103, width: 100, height: 26 } }
+    expect(msgs(scr([board('pill', 100, 104, 120, 24, [text('lb', 108, 104, 104, 24, label)], { name: 'Pill', fills: [solid('#e8f0fe')] })]))).toEqual([])
+    expect(msgs(own(20, 1.2, 24, 26, { textBounds: { x: 16, y: 99, width: 140, height: 26 } }))).toEqual(['"t" is 20 px wider than its box'])
+    expect(msgs(own(20, 1.2, 24, 26, { growType: 'auto-width', textBounds: { x: 16, y: 99, width: 140, height: 26 } }))).toEqual([])
   })
 })

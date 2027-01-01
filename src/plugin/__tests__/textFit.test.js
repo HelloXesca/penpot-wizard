@@ -138,6 +138,70 @@ describe('SRS-40 AC-2 the script of the QuickJS engine', () => {
   }, 30000)
 })
 
+// the bounds of real letters, measured in Penpot (AC-5), on the real measuring
+describe('SRS-40 FR-2.1 fits is judged by the lines', () => {
+  const run = async ({ size, lineHeight, height, bounds, width = 119, wide = 105, growType = 'fixed', name = 'Title', extra = {} }) => {
+    const t = newText('Own style text')
+    Object.assign(fake.record(t.id), {
+      name, fontSize: '16', lineHeight, width, height, growType, textBounds: { x: 0, y: 0, width: wide, height: bounds }, ...extra,
+    })
+    const reply = await dispatchClientQuery(T.MODIFY_SHAPE, { shapeId: t.id, propertiesToModify: { fontSize: String(size) } })
+    expect(reply.success, reply.message).toBe(true)
+    return reply
+  }
+
+  it.each([
+    [20, '1.2', 24, 26], [28, '1.2', 34, 36], [28, '1', 28, 36], [24, '1.5', 36, 31],
+  ])('%s px at %s in a box of %s with bounds %s: quiet', async (size, lineHeight, height, bounds) => {
+    expect((await run({ size, lineHeight, height, bounds })).payload.textFit).toBeUndefined()
+  })
+
+  it.each([
+    [28, '1.2', 34, 69.6, 34], [20, '1', 24, 46, 16], [20, '1.5', 60, 86, 26],
+  ])('%s px at %s in a box of %s with bounds %s: named', async (size, lineHeight, height, bounds, overH) => {
+    expect((await run({ size, lineHeight, height, bounds })).payload.textFit).toMatchObject([{ overH }])
+  })
+
+  it('a word wider than its box is named, unless the box grows in width', async () => {
+    const long = { size: 20, lineHeight: '1.2', height: 24, bounds: 26, wide: 140 }
+    expect((await run({ ...long, growType: 'auto-height' })).payload.textFit).toMatchObject([{ overW: 21 }])
+    expect((await run({ ...long, growType: 'auto-width' })).payload.textFit).toBeUndefined()
+  })
+
+  it('a hidden text, or one in a hidden layer, is not named', async () => {
+    const over = { size: 28, lineHeight: '1.2', height: 34, bounds: 69.6 }
+    expect((await run({ ...over, extra: { hidden: true } })).payload.textFit).toBeUndefined()
+  })
+
+  it('long names are cut, and only the first few are listed', async () => {
+    const over = { lineHeight: '1.2', height: 34, bounds: 69.6 }
+    const ids = []
+    for (let i = 0; i < 17; i += 1) {
+      const t = newText('Own style text')
+      Object.assign(fake.record(t.id), { name: `Text ${i} ${'x'.repeat(60)}`, width: 119, fontSize: '20', growType: 'fixed', ...over, textBounds: { x: 0, y: 0, width: 100, height: over.bounds } })
+      ids.push(t.id)
+    }
+    const out = await onPlugin(`for (const id of ${JSON.stringify(ids)}) penpot.currentPage.getShapeById(id).fontSize = "28"`)
+    expect(out.textFit).toHaveLength(17)
+    expect(out.textFitNote).toContain(' and 12 more')
+    expect(out.textFitNote.length).toBeLessThan(450)
+    const end = await dispatchClientQuery(T.TURN_END, {})
+    expect(end.payload).toMatchObject({ more: 12 })
+    expect(end.payload.names).toHaveLength(5)
+    expect(end.payload.names[0].length).toBeLessThanOrEqual(40)
+  })
+
+  it('a text whose weight, font or line height the user changed since is not named at the end of the turn', async () => {
+    for (const key of ['fontWeight', 'fontFamily', 'lineHeight']) {
+      await dispatchClientQuery(T.TURN_BEGIN, { turnId: key })
+      const { payload } = await run({ size: 28, lineHeight: '1.2', height: 34, bounds: 69.6 })
+      expect(payload.textFit).toHaveLength(1)
+      fake.record(payload.textFit[0].id)[key] = '2'
+      expect((await dispatchClientQuery(T.TURN_END, { turnId: key })).payload?.names).toBeUndefined()
+    }
+  })
+})
+
 describe('SRS-40 AC-2 the tools', () => {
   const TOOLS = [
     ['modify-text', (id) => [T.MODIFY_SHAPE, { shapeId: id, propertiesToModify: { fontSize: '28' } }]],

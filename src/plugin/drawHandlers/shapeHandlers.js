@@ -2,6 +2,7 @@ import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutC
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
+const NOT_AUTO_WIDTH = 'The box keeps the width given and grows in height, so its growType is auto-height, not auto-width.';
 const HEIGHT_NOT_USED = 'The height was not used: this text box grows with its words. To set a height, give growType "fixed".';
 
 export function handleDrawShape(payload) {
@@ -83,7 +84,7 @@ export function handleModifyShape(payload) {
     const report = writeReport('Shape modified', shape, propertiesToModify);
     return {
       success: true,
-      message: notes.heightNotUsed ? `${report.message}. ${HEIGHT_NOT_USED}` : report.message,
+      message: [report.message, notes.heightNotUsed && HEIGHT_NOT_USED, notes.notAutoWidth && NOT_AUTO_WIDTH].filter(Boolean).join('. '),
       payload: {
         shape: curateShapeOutput(shape),
         ...report.extra,

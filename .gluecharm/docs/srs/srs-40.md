@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-40
 **Title:** What happens to the box of a text when an agent changes its size, font or words
-**Version:** 0.4 (FR-2 and FR-3.2 built)
+**Version:** 0.5 (repairs of the review: what "fits" means, FR-1.2, FR-2, FR-3.2)
 **Status:** For review. FR-1 to FR-3 built with unit tests (§7); the tries in Penpot are open. The formal model passes (§6)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
@@ -46,12 +46,12 @@
 ### FR-1: Tools
 
 - **FR-1.1** When `modify-text` changes the font, size, weight, spacing or words of a text with a growing box, the box grows with it, and grows in the same way afterwards.
-- **FR-1.2** A width or height in the same call does not make a growing box fixed. With a width, the box keeps that width and grows in height. A height is not used, and the result says so. Only `growType: "fixed"` in the call makes it fixed.
+- **FR-1.2** A width or height in the same call does not make a growing box fixed. With a width, the box keeps that width and grows in height. A height is not used, and the result says so. Only `growType: "fixed"` in the call makes it fixed. With a width, `growType: "auto-width"` cannot be kept, and the result says so. A `layoutChild` "fill" in the same call is kept.
 - **FR-1.3** The plugin never resizes a fixed box by itself. If the words no longer fit, FR-2 applies.
 
 ### FR-2: The result tells the agent
 
-- **FR-2.1** After a script, `modify-text`, `modify-text-range`, `apply-typography`, or `apply-tokens` with a token for font, size, weight, letter spacing or a whole text style, the result names each text that the call changed and whose words do not fit its own box, by how much, and what to do. A script also names texts that it made. "Fits" is that of SRS-17 FR-7.1.
+- **FR-2.1** After a script, `modify-text`, `modify-text-range`, `apply-typography`, or `apply-tokens` with a token for font, size, weight, letter spacing or a whole text style, the result names each text that the call changed and whose words do not fit its own box, by how much, and what to do. A script also names texts that it made. "Fits" is that of SRS-17 FR-7.1 (v0.3): the height is that of the lines (lines x font size x line height), not of the letters, which stick out a little above and below a line. A hidden text is not named.
   - Left out: `modify-library-typography` and `modify-tokens-set`. They can change texts on every page, also in other files, and one call cannot measure them all. The page check finds those on the open page.
   - Left out: `create-text`. Who draws a screen runs `check-layout` after it (SRS-5 FR-5.1).
 - **FR-2.2** The result of a script also names a text that was there before the script and whose growing box it made fixed, also when the words still fit. A text that the script itself made is not named for this: a drawing script would name nearly all of them. If that was the intention, the agent leaves it.
@@ -61,7 +61,7 @@
 ### FR-3: The agent and the user
 
 - **FR-3.1** The guide for scripts says: new size or words need no resize; `resize` can stop a box from growing, so set `growType` again after it. "Can", because a new width alone leaves a box that grows in height growing (AC-5).
-- **FR-3.2** If a text that the agent changed in this turn does not fit at the end, the chat adds one line with its name, whatever the agent wrote. Texts that the user changed meanwhile are not meant.
+- **FR-3.2** If a text that the agent changed in this turn does not fit at the end, the chat adds one line with its name, whatever the agent wrote. It names at most 5 texts, long names shortened to 40 characters, and says how many more there are. Texts that the user changed meanwhile (words, font, size, weight, spacing or box) or hid are not meant.
 
 ## 4. Decisions
 
@@ -119,7 +119,9 @@ In real Penpot, without a model, on a text of one line in a box of 119 x 24 px, 
 
 **Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0xe7502bf922559a3a`). Mutants: 0 problems, 8 of 8 broke their invariant and 3 of 3 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or Penpot follows them.
 
-**Not covered by the model:** real widths of letters, and what Penpot does with `resize` (AC-5; the model takes the box as fixed after it); `growType: "fixed"` asked for in a tool call (FR-1.2: AC-1); several texts, texts that a script made, tokens, the limits, the wait and a text that cannot be measured (FR-2.1 to FR-2.4: AC-2, AC-5); the guide (FR-3.1: AC-4); changes by the user during a turn (FR-3.2: AC-3); whether the agent repairs what it is told (AC-6).
+**Result, 1 January 2027, after the repairs of the review:** `test:formal:srs40` found no violation (seed `0xfc506d4b4a14dc6a`) and the mutants 0 problems. The model did not change: it takes "fits" as given.
+
+**Not covered by the model:** what counts as fitting (line height, long names, hidden texts; unit tests), real widths of letters, and what Penpot does with `resize` (AC-5; the model takes the box as fixed after it); `growType: "fixed"` asked for in a tool call (FR-1.2: AC-1); several texts, texts that a script made, tokens, the limits, the wait and a text that cannot be measured (FR-2.1 to FR-2.4: AC-2, AC-5); the guide (FR-3.1: AC-4); changes by the user during a turn (FR-3.2: AC-3); whether the agent repairs what it is told (AC-6).
 
 ## 7. Order of work
 

@@ -20,7 +20,7 @@ import { createSelectionPublisher } from './selection';
 import { readPageSummary } from './pageSummary';
 import { configureComments } from './api10/comments';
 import { configureLayoutWait, waitForLayout } from './layoutWait';
-import { SCRIPT_WAIT_MS, beginRun, endRun, turnMisfits } from './textFit';
+import { SCRIPT_WAIT_MS, beginRun, endRun } from './textFit';
 import { configureLintPause } from './lintPause';
 import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
@@ -199,8 +199,6 @@ penpot.ui.onMessage(async (message) => {
       const ended = endSession(payload || {});
       const waited = await waitForLayout(SCRIPT_WAIT_MS, penpot);
       responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited) } };
-    } else if (type === ClientQueryType.TEXT_FIT) {
-      responseMessage = { success: true, message: 'Texts that do not fit', payload: turnMisfits() };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
     }

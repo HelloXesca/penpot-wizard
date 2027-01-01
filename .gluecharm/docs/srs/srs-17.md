@@ -2,9 +2,10 @@
 
 **Document ID:** SRS-17
 **Title:** Ten visual quality rules (side margins, edge crowding, empty space, spacing rhythm, crowded neighbours, text that does not fit, incomplete repeats, card paddings, small targets and text, nested corner radii) added to the SRS-15 linter, with the same findings, suggestions and switches
-**Version:** 0.2 (as built, 2026-12-20)
+**Version:** 0.3 (2027-01-01: FR-7.1 measures a text against its own box by its lines)
 **Status:** Implemented, merged to `main` (PR #20, `841eb08`). D-1 to D-8 implemented as proposed, still to confirm (product owner). Formal model checked (§10); model-based tests AC-9 pass. Spec corrections and choices in §12
-**Last updated:** 2026-12-20
+**Last updated:** 2027-01-01
+**Changes:** v0.3: FR-7.1. `textBounds` are as tall as the letters, taller than a line when the line height is small, so one line of 20 px in a box of 24 px (bounds 26 px) was reported. The own box is now judged by lines x line height, with the same function as SRS-40 (`linesBox`). On the saved real pages this drops 54 of 57 findings, each a text whose lines fit its box (§12.5).
 **Depends on:** SRS-15 v0.8 (lint engine, design units, finding format, suggestions, Guardrails tab; committed as `e87b7c8` and `635bce1`), SRS-5 (layout check)
 
 ---
@@ -129,7 +130,7 @@ SRS-15's definitions apply (unit, part, role, owner, finding, warning, hint). Ne
 - **FR-6.4 Message and fix.** `"<a>" is <g> px from "<b>"`. Fix: `Leave at least <lo> px between them (move "<b>" <lo − g> px <direction>)`, moving the later one in reading order; for a flex parent: `Set the gap of "<parent>" to at least <lo> px`. *(v0.2, N-32)* In a flex or grid parent, all crowded layout-managed pairs give one finding (the fix is one setting).
 
 ### FR-7: Rule Q-6, text that does not fit (warning)
-- **FR-7.1 Overflow.** *(v0.2, N-37: only texts with `textBounds`; against its own box, the width when not auto-width, the height only when fixed.)* A text whose content box (`textBounds`) sticks out of its own box (a fixed text whose lines do not fit), or of its nearest framed ancestor inside the same unit (a label wider than its pill), by more than `eps`.
+- **FR-7.1 Overflow.** *(v0.2, N-37: only texts with `textBounds`; against its own box, the width when not auto-width, the height only when fixed.)* A text whose content box (`textBounds`) is wider than its own box or, when fixed, whose lines are taller than it, or whose lines stick out of its nearest framed ancestor inside the same unit (a label wider than its pill), by more than `eps`. *(v0.3)* The height of the lines is the number of lines (bounds height / line, rounded, at least one) x line, where line = font size x line height, and never more than the bounds; they are centred on the bounds. Without a font size or line height the bounds are used. Against the own box only the height counts, not where the bounds start, which depends on the letters. Collisions (FR-7.2) keep the bounds.
 - **FR-7.2 Collision.** Two visible texts in the same unit (direct parts, or inside the same control) whose content boxes overlap by more than `eps` on both axes. The order of the two does not matter. At most 300 texts per lint (as B-4).
 - **FR-7.3** Texts whose content box is unknown (SRS-15 FR-2.2) use their own box, and only for collisions.
 - **FR-7.4 Message and fix.** Overflow: `"<text>" is <d> px wider than "<frame>"`, fix `Make "<frame>" <d + 2·padding> px wider, or shorten the text`. *(v0.2, N-38)* `padding` is the frame's layout padding; when the content sticks out on one side only, the frame grows by `d + padding`, the inset the text keeps on its anchored side. Collision: `"<a>" and "<b>" are drawn over each other`, fix `Move "<b>" below or beside "<a>", or merge them into one text`.
@@ -224,9 +225,11 @@ Lean model: [`specs/lean/srs17`](../../../specs/lean/srs17) (Lean 4.37.1, core l
 | `Edge.lean` | Q-2, Q-5 | `crowded eps lo d` |
 | `Padding.lean` | Q-3 | `pads` of content in a box, `dead slack t b`, the height fix |
 | `Rhythm.lean` | Q-4 | `tooMany near limit gaps` (with `clusters`), `offGrid` |
-| `Overlap.lean` | Q-6 | `ov` (interval overlap), `collide`, `overflows` |
+| `Overlap.lean` | Q-6 | `ov` (interval overlap), `collide`, `overflows`, `lines`, `linesHeight`, `tooTall` |
 | `Radius.lean` | Q-10 | `ideal rout p`, `pinched slack rin rout p` |
 | `Target.lean` | Q-9 | `level w h size` |
+
+**Result (2027-01-01, v0.3):** `npm run test:formal:srs17` builds; `Overlap.lean` gains 2 theorems and 7 `example`s (35 in all, each run on the code by `srs17.model.test.js`) with real sizes (24/26 and 34/36 quiet, 34/69.6 and 24/46 reported, line heights 1, 1.2, 1.5). Not modelled: the rounding of the code's floats, and that lines are centred on the bounds (unit tests in `beautyQ6.test.js`).
 
 ### 10.1 Requirements covered
 
@@ -239,7 +242,7 @@ Lean model: [`specs/lean/srs17`](../../../specs/lean/srs17) (Lean 4.37.1, core l
 | FR-4.2; NFR-4 | `Padding.symmetric` (flipping the box gives the same verdict), `Padding.equal_quiet`, `Padding.flagged_sound`, `Padding.slack_monotone`, `Padding.pads_translate` |
 | FR-4.4 fix | `Padding.fix_height`, `Padding.fix_quiet` |
 | FR-5.2, FR-5.3 | `Rhythm.limit_monotone`, `Rhythm.even_quiet`, `Rhythm.grid8_on_grid4` |
-| FR-7.1, FR-7.2; NFR-4 | `Overlap.ov_symm`, `Overlap.ov_translate`, `Overlap.ov_apart`, `Overlap.collide_symm` (order of the two texts does not matter), `Overlap.side_by_side_quiet`, `Overlap.inside_quiet` |
+| FR-7.1, FR-7.2; NFR-4 | `Overlap.ov_symm`, `Overlap.ov_translate`, `Overlap.ov_apart`, `Overlap.collide_symm` (order of the two texts does not matter), `Overlap.side_by_side_quiet`, `Overlap.inside_quiet`, `Overlap.linesHeight_le_bounds`, `Overlap.one_line_quiet` |
 | FR-9.2 | uses `Margins.clusters` with its theorems |
 | FR-10.2, FR-10.3 | `Target.monotone` (larger is never worse), `Target.large_quiet`, `Target.warning_sound` |
 | FR-11.2 to FR-11.4 | `Radius.ideal_nonneg`, `Radius.ideal_le_outer`, `Radius.concentric_quiet` (the fix is quiet), `Radius.square_quiet`, `Radius.smaller_monotone` |
@@ -382,3 +385,7 @@ Run on 2026-12-20 in the worktree (baseline before SRS-17: 156 files, 2915 passe
 | AC-8 / NFR-2 | the Q rules alone take about 3.5 to 3.8 ms on the 2,010-shape design and 0.5 ms on one board of 2,000 children (budget 15 ms) |
 | AC-8 / NFR-5 | 300 seeded clean designs give no Q finding |
 | AC-9 | `srs17.model.test.js`: the 28 Lean examples give the model's verdicts; the Overlap, Target and Radius properties hold on 300 seeded cases each (bounded: 300 cases, seed `0x5E170`) |
+
+### 12.5 v0.3: the saved real pages (2027-01-01)
+
+Q-6 before and after over `src/utils/__tests__/fixScreens/*.json` and one saved page of a real run: 57 findings before, 3 after. Each of the 54 that disappear is a text whose lines (at most 0.26 x font size shorter than its bounds) fit its box: 6 on the hotel page, 19 on the stay page, 29 on the zine page. The 3 that stay, all on the zine page, are a text 31 px taller than its box, the overlap it causes, and a sign whose one line is 1.2 px taller than its box.

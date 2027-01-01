@@ -229,7 +229,7 @@ export const getCurrentTurn = () => currentTurn;
 
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(() => sendMessageToPlugin(type, payload))
     .catch(() => {});
 }
@@ -338,7 +338,9 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
       mergeStickySkills(conversationId, getTurnSkillUses());
       clearTurnSkills();
-      notifyPluginTurn(ClientQueryType.TURN_END, { turnId });
+      // SRS-40 FR-3.2: the plugin answers with the texts the turn left that do not fit
+      notifyPluginTurn(ClientQueryType.TURN_END, { turnId })
+        .then((reply) => noteTextFit(conversationId, review?.rootTurnId ?? turnId, reply?.payload));
       setTurnModelId('');
       resetIntelligenceLevel();
       currentTurn = null;
@@ -720,7 +722,6 @@ async function runUserTurn(text, hidden) {
   try {
     return await turnAndReview(text, hidden, trail);
   } finally {
-    if (turnSeq === trail.last && trail.fitFor) noteTextFit(trail.fitFor); // SRS-40 FR-3.2
     // SRS-37 FR-7.1. Not when a newer turn has started (FR-6.2): that one goes back when it ends.
     if (turnSeq === trail.last) returnToUserPage();
     $openUserTurns.set($openUserTurns.get() - 1);
@@ -738,7 +739,6 @@ async function turnAndReview(text, hidden, trail) {
     triggerLint();
     return run;
   }
-  trail.fitFor = run.conversationId;
   const directorId = $activeAgent.get();
   const directorCanDismiss = (getAgentById(directorId)?.toolIds ?? []).includes('dismiss-suggestion');
   // SRS-26 FR-4.3: a turn that ended well and was not stopped may get the line under its reply

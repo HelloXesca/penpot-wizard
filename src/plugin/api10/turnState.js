@@ -5,7 +5,7 @@
 // Quint model: specs/quint/srs10_design_system.qnt (G_PAGE_CHECK, G_PAGE_ACTIVE, G_CHECKPOINT).
 import { errorText, pp } from './common';
 import { beginTouched, endTouched, resetTouched } from './touched';
-import { beginFitTurn } from '../textFit';
+import { beginFitTurn, turnMisfits } from '../textFit';
 
 export const CHECKPOINT_PREFIX = 'AI Wizard checkpoint: ';
 export const CHECKPOINTS_KEPT = 10;
@@ -50,7 +50,7 @@ export function endTurn({ turnId } = {}) {
   if (turnId != null && state.turnId != null && turnId !== state.turnId) return { ignored: true };
   state = fresh();
   endTouched();
-  return {};
+  return turnMisfits(); // SRS-40 FR-3.2: the chat names them
 }
 
 /** A page read (get-current-page, get-pages, get-page of the current page, open-page...). */
