@@ -58,8 +58,8 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 17 | With the drawing helpers, requests were slower and dearer | SRS-34 FR-5, NFR-4, NFR-6 | 6.8, spike 6.19 |
 | 18 | Scripts for the Modifier: not decided. Details wait | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
 | | **Several screens at once** | | |
-| 19 | Four screens cost 47% more | SRS-34 NFR-4, AC-18 | 6.18, after spike 6.17 |
-| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it | SRS-34 NFR-1, NFR-6, AC-18 | 6.18, after spike 6.17 |
+| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
+| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
 | 21 | One more open point. Details wait | SRS-34 FR-8, §10 | No part yet |
 | 22 | Stop while the empty boards are removed can say "0 of 4 screens built" although they are there | SRS-34 FR-8.7 | No part yet |
 | 23 | A script that already runs when the user opens another page can draw on that page. The guard for scripts that start later was not tried again in Penpot | SRS-34 FR-8.9, §5, SRS-10 FR-2.6 | No part yet (known limit) |
