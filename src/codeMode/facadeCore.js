@@ -16,7 +16,9 @@
 //   jsonClone(value)                       JSON round trip; ApiError when not serialisable
 //   formatIssues(zodError)                 -> [{ path: 'a.b', message }]
 //   parseToolArgs(tool, fn, args)          -> validated data (undefined args = {}); ApiError with
-//                                          issues when the input schema rejects them
+//                                          issues when the input schema rejects them. Empty fields
+//                                          (null, undefined) are left out first, see dropEmpty
+//   NULL_FIELDS                            the fields where a tool takes null: left as they are
 //   invokeTool(tool, fn, data)             -> JSON clone of the tool payload; ApiError when the tool
 //                                          throws or answers success: false
 //   collectCreatedIds(tool, payload)       -> ids of newly created shapes (tool.createsShapes keys)
@@ -60,8 +62,29 @@ export function formatIssues(error) {
   }));
 }
 
+// SRS-34 FR-6.1: what api.getShape returns has empty fields that the modify tools refuse. In these
+// fields null is a value (no size limit, a track without a size, no rotation centre, a token value).
+export const NULL_FIELDS = Object.freeze(['maxWidth', 'maxHeight', 'minWidth', 'minHeight', 'value', 'center']);
+
+const isRecord = (v) => {
+  if (v === null || typeof v !== 'object') return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === null || Object.getPrototypeOf(proto) === null; // an object literal of any realm
+};
+
+/** `args` without its empty fields, at any depth. The script's own objects are not changed. */
+function dropEmpty(args, depth = 0) {
+  if (depth > 20) return args; // a cycle: the schema decides
+  if (Array.isArray(args)) return args.map((v) => dropEmpty(v, depth + 1));
+  if (!isRecord(args)) return args;
+  return Object.fromEntries(Object.entries(args).flatMap(([key, value]) => {
+    if (NULL_FIELDS.includes(key)) return [[key, value]];
+    return value === null || value === undefined ? [] : [[key, dropEmpty(value, depth + 1)]];
+  }));
+}
+
 export function parseToolArgs(tool, fn, args) {
-  const parsed = tool.inputSchema.safeParse(args === undefined ? {} : args);
+  const parsed = tool.inputSchema.safeParse(args === undefined ? {} : dropEmpty(args));
   if (!parsed.success) {
     const issues = formatIssues(parsed.error);
     const detail = issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');

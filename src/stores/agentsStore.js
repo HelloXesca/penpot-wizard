@@ -172,7 +172,9 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
   if (projectSearchOn()) instructions += '\n' + projectSearchInstructions(agent, toolset);
   // SRS-34 FR-8.1: last, so it stands after what the code mode block says about run-script.
   if (getsBuildScreens(agent)) instructions += '\n' + BUILD_SCREENS_INSTRUCTIONS;
-  return { tools, instructions, toolset };
+  // one script is one step (SRS-34 FR-6.1): an agent that only writes scripts may need more of them
+  const maxSteps = (getsCodeMode(agent) && agent.codeMaxSteps) || agent.maxSteps;
+  return { tools, instructions, toolset, maxSteps };
 };
 
 // Base atoms for predefined agents data
@@ -232,12 +234,12 @@ export const initializeAgents = () => {
 
     const updatedAgents = agentsData.map(agent => {
       try {
-        const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
+        const { tools, instructions, toolset, maxSteps } = buildAgentRuntime(agent, { engineAvailable });
 
         const agentInstance = createAgentInstance({
           instructions,
           tools: withSkillTools(tools),
-          maxSteps: agent.maxSteps,
+          maxSteps,
           agentId: agent.id,
         });
 

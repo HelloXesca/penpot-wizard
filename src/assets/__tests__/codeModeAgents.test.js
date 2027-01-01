@@ -80,6 +80,19 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
     expect(drawer.instructions).toContain('single tools for one-off edits')
   })
 
+  it('SRS-34 AC-10: the Modifier has its script rules and 40 steps only while it is listed', () => {
+    const modifier = listed()[0]
+    const on = buildAgentRuntime(modifier, { engineAvailable: true })
+    expect(on.instructions).toContain('Never return a page or a whole shape')
+    expect(on.maxSteps).toBe(40)
+    expect(modifier.scriptHint.length).toBeLessThanOrEqual(700)
+    CODE_MODE_AGENTS.splice(0, 1)
+    const off = buildAgentRuntime(modifier, { engineAvailable: true })
+    CODE_MODE_AGENTS.unshift('modifier')
+    expect(off.instructions).not.toContain('Never return a page or a whole shape')
+    expect(off.maxSteps).toBeUndefined() // DEFAULT_MAX_STEPS
+  })
+
   it('SRS-34 AC-10: without an engine they have their classic tools and the notice', () => {
     for (const agent of listed()) {
       const { tools, toolset } = buildAgentRuntime(agent, { engineAvailable: false })

@@ -108,6 +108,10 @@ function hostCall(name, json, site) {
     function (text) { throw toError(text, site); });
 }
 
+// JSON writes NaN and Infinity as null, and an empty field is left out of a call (SRS-34 FR-6.1):
+// they go as text, so that the check of the arguments still refuses them
+function finite(key, v) { return typeof v === 'number' && v - v !== 0 ? '' + v : v; }
+
 var api = {};
 fnNames.forEach(function (name) {
   var fn = function (args) {
@@ -115,7 +119,7 @@ fnNames.forEach(function (name) {
     var json = '';
     if (args !== undefined) {
       try {
-        json = stringify(args);
+        json = stringify(args, finite);
       } catch (e) {
         return reject(new TypeErrorCtor('api.' + name + ': arguments must be JSON-serialisable (' + (e && e.message) + ')'));
       }
