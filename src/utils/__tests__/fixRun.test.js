@@ -234,6 +234,13 @@ describe('SRS-34 AC-22 the result', () => {
 describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
   const adjust = (w, request) => runAdjust(request, { send: w.send, planOptions })
 
+  it('SRS-34 FR-9.4: a plan that runs out of time before its first repair says that, not that nothing helps', async () => {
+    const w = world(goalScreen())
+    const result = await runFix({}, { send: w.send, planOptions: { budgetMs: 0 } })
+    expect(result).toMatchObject({ status: 'unchanged', why: 'time' })
+    expect(w.sent.map((s) => s.type)).toEqual([T.LINT_DESIGN])
+  })
+
   it('SRS-34 FR-10.5: an edit is written, checked and kept', async () => {
     const w = world(goalScreen())
     const result = await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })

@@ -498,6 +498,7 @@ Also an estimate:
 - **Steps and tokens per single Drawer are not recorded:** usage records carry the agent's id only, so the row `drawer` sums all of them.
 - **A Drawer has no time limit of its own;** a provider that never answers holds the tool, as with `send-query-to-agent`.
 - **More calls run when the user presses Stop**, so more tokens may be lost.
+- **Fix now repairs less on large pages.** The plan stops after 300 ms (FR-9.4), and each step it tries is checked against the whole page, its contrast too. Above about 500 shapes one press makes fewer repairs, above about 1,800 often one or none. When something was repaired, pressing again goes on. When the time ends before the first repair, the user reads that the page is too large to fix at once. Measured in Node, not in Penpot.
 - **Undo.** Each script is its own undo step, so scripts of different screens alternate in the history.
 - **If the user changes page during a build,** `api.*` writes are refused by the check of SRS-10 FR-2.6, and a script of a screen does not start. **A script already running when the page changes is not covered:** its raw `penpot` calls can land on the new page. The page is checked once, at the start of the script. Empty boards then stay, and the result says how many.
 - **The summary can be old** when the user edits during a turn, or another agent draws.

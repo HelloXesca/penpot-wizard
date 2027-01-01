@@ -261,7 +261,9 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
       const plan = planFixes(page.tree, { lintOptions, skipKeys, locked, now, ...planOptions });
-      return { ...plan, judge: judgeOf(page.tree, plan.targets, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
+      // out of time before the first repair is not "nothing helps"
+      const why = !plan.writes.length && plan.stats.cut === 'time' ? 'time' : undefined;
+      return { ...plan, why, judge: judgeOf(page.tree, plan.targets, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
     },
     send, signal, now, runId, fromPanel,
   });

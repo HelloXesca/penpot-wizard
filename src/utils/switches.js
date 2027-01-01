@@ -23,7 +23,8 @@ export const SWITCHES = Object.freeze({
   fastEdits: true,
   // Fixes by code (SRS-34 phase 5). Known faults: repairs about 23% of the findings; on one real screen one of
   // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
-  // minute. SRS-34 §10.
+  // minute. Above about 500 shapes one press makes fewer repairs, above about 1,800 often one or none; pressing
+  // again goes on when something was repaired. SRS-34 §5 and §10.
   // SRS-37 faults: 14-16.
   fixNow: true,
   // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper).
