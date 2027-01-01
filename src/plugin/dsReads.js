@@ -5,7 +5,7 @@ import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, p
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
-import { lockPart } from './moveLockFile';
+import { lockPart } from './moveLockPart';
 import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { layers } from './utils';
 

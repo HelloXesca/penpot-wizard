@@ -393,6 +393,18 @@ describe('SRS-25 moving one unit', () => {
 })
 
 describe('SRS-36 FR-4: the steps of a move', () => {
+  it('SRS-36 FR-4.3: a set that is put back beside a layer that stays off is unknown, not skipped', async () => {
+    const s = scene('flex')
+    const a = s.main(s.screenId, 'Chip / A')
+    const b = s.main(s.screenId, 'Chip / B')
+    const set = s.f.penpot.createVariantFromComponents([s.shape(a), s.shape(b)]).id
+    s.shape(s.screenId).appendChild(s.shape(set))
+    s.f.layout()
+    const out = await run(s, set, { guard: () => 'turn', wait: async () => { s.f.record(s.before).width = 160 } })
+    expect(s.shape(set).parent.id).toBe(s.screenId)
+    expect(out).toMatchObject({ skipped: [], unknown: [set] })
+  })
+
   // the calls of one move without the lock writes, with a mark at each layout; `during(n)` acts after the nth one
   const traced = async (s, { during, ...options } = {}) => {
     const locks = []
