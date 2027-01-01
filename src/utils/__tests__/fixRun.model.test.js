@@ -5,6 +5,8 @@
 // The user's edits change a shape the plan may write, or its parent: a change of another shape between the reading and
 // the write is not seen (SRS-34 §5). The model's invariants are checked after every step. Bounded testing, not proof.
 // scripts/checkSrs34Mutants.js runs it against copies with one rule removed.
+// The shape `edge` is in no goal: a finding asks to move it to its board's edge (the copy), and Penpot's layout may
+// push it there (the real page).
 // @covers SRS-34 FR-9.3 FR-9.4 FR-9.5 FR-9.6 FR-9.8 FR-10.5
 import { describe, it, expect, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../../plugin/api10/testing/fakePenpot10'
@@ -19,6 +21,7 @@ const WALKS = 300
 const STEPS = 25
 const FIRST_SEED = 34500
 const GOOD = 10
+const AT = 50 // where `edge` is; 2 is on the edge of the board
 const IDS = ['s0', 's1', 's2', 's3', 's4', 's5']
 
 afterEach(() => { abandonAll(); delete globalThis.penpot })
@@ -45,6 +48,7 @@ function makeLint(onLint) {
     onLint()
     const idx = indexTree(tree)
     const findings = []
+    if (idx.get(onLint.edge)?.node.x === AT) findings.push({ key: 'k-edge', rule: 'B-2', level: 'warning', excess: 3, message: 'edge', fix: { action: 'move', shapeId: onLint.edge, dx: 2 - AT } })
     for (const [name, id] of onLint.ids) {
       const node = idx.get(id)?.node
       if (!node || node.scope || node.x === GOOD) continue
@@ -74,13 +78,18 @@ function makeWorld(r) {
     ids.set(name, s.id)
   })
   fake.record(ids.get('s5')).tokens = { x: 'a' }
-  return { fake, board: board.id, ids }
+  const edge = fake.penpot.createRectangle()
+  Object.assign(fake.record(edge.id), { x: AT, y: 370, width: 100, height: 20 })
+  board.appendChild(edge)
+  fake.record(edge.id).layoutChild = { absolute: true }
+  return { fake, board: board.id, ids, edge: edge.id }
 }
 
 /** One walk: one request, with the messages handed over one at a time. */
 async function walk(seed, reached) {
   const r = rng(seed)
-  const { fake, board, ids } = makeWorld(r)
+  const { fake, board, ids, edge } = makeWorld(r)
+  const onEdge = () => fake.record(edge).x - fake.record(board).x === 2
   const rec = (name) => fake.record(ids.get(name))
   // as the shape is seen from the board: a board that the user moves takes its shapes with it
   const relative = (name) => [rec(name).x - fake.record(board).x, rec(name).y - fake.record(board).y]
@@ -107,6 +116,7 @@ async function walk(seed, reached) {
     // Penpot moves something the copy does not model, written by the plan or not
     const free = ['s0', 's1', 's2'].filter((n) => !userSet.has(n))
     if (free.length) rec(pick(r, free)).x = GOOD + 7
+    if (r() < 0.3) fake.record(edge).x = fake.record(board).x + 2
   }
 
   const execute = async (type, payload) => {
@@ -135,6 +145,8 @@ async function walk(seed, reached) {
       hold(!controller.signal.aborted, 'inv_stop: a write after Stop')
       // inv_protected
       for (const w of payload.writes) {
+        // inv_safe, on the copy
+        hold(w.id !== edge, 'inv_safe: a step that harms a shape')
         hold(w.id !== ids.get('s5'), 'inv_protected: the token shape')
         if (kind === 'fix') hold(w.id !== ids.get('s3'), 'inv_protected: the ignored shape')
       }
@@ -144,6 +156,7 @@ async function walk(seed, reached) {
 
   const onLint = () => { if (r() < stopChance / 8) controller.abort() }
   onLint.ids = ids
+  onLint.edge = edge
   const planOptions = { lint: makeLint(onLint), layout: () => ({ issues: [] }), maxSteps: 2, budgetMs: 60000 }
   const request = { signal: controller.signal, skipKeys: new Set(['k-s3']) }
   let result = null
@@ -198,7 +211,9 @@ async function walk(seed, reached) {
     if (kind === 'fix') expect(better(result.real, result.before), `${at}: kept, not better`).toBe(true)
     else expect(result.real[1], `${at}: kept, worse`).toBeLessThanOrEqual(result.before[1])
   }
-  if (result.why === 'not-better') {
+  // inv_safe, on the real page
+  if (result.status === 'applied' && !userSet.size && !result.unchecked) expect(onEdge(), `${at}: kept with harm`).toBe(false)
+  if (result.why === 'not-better' || result.why === 'harm') {
     for (const w of written) {
       const name = IDS.find((n) => ids.get(n) === w.id)
       // a change the user made after the block was closed
@@ -210,6 +225,7 @@ async function walk(seed, reached) {
 
   if (result.status === 'applied') reached.add('applied')
   if (result.why === 'not-better') reached.add('put back')
+  if (result.why === 'harm') reached.add('harm put back')
   if (result.status === 'applied' && refusals) reached.add('read again and applied')
   if (result.why === 'user-changed') reached.add("a user's change kept")
   if (result.steps.length === 2) reached.add('a full plan')
@@ -222,6 +238,6 @@ describe('SRS-34 model srs34_fast_edit on the real code', () => {
   it(`SRS-34 AC-21: the invariants of the fix model hold on ${WALKS} seeded walks`, async () => {
     const reached = new Set()
     for (let seed = FIRST_SEED; seed < FIRST_SEED + WALKS; seed += 1) await walk(seed, reached)
-    expect([...reached].sort()).toEqual(['a full plan', "a user's change kept", 'applied', 'nothing helps', 'put back', 'read again and applied', 'stopped'])
+    expect([...reached].sort()).toEqual(['a full plan', "a user's change kept", 'applied', 'harm put back', 'nothing helps', 'put back', 'read again and applied', 'stopped'])
   }, 60000)
 })
