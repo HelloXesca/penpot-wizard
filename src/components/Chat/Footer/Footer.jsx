@@ -17,6 +17,8 @@ import { initBeautyLint } from '@/stores/beautyLintStore'
 import { $draftRequest, takeDraft } from '@/stores/messageDraftStore'
 import styles from './Footer.module.css'
 
+const startList = () => document.querySelector('[data-list]')
+
 /**
  * Footer Component
  * Input area for sending messages
@@ -142,9 +144,11 @@ function Footer() {
     }
   }, [isStreaming])
 
-  // Don't render if no active conversation
+  // Don't render if no active conversation, but for a question that waits (SRS-36 FR-3.1)
   if (!activeConversation) {
-    return null
+    return relocationBuilt()
+      ? <div className={styles.startNotice}><MoveNotice next={startList} /></div>
+      : null
   }
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import ChatMessages from './ChatMessages/ChatMessages'
 import Footer from './Footer/Footer'
+import { MoveBar } from './Footer/MoveNotice'
 import CodeModeNotice from './CodeModeNotice/CodeModeNotice'
 import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
@@ -107,12 +108,14 @@ function Chat() {
       <SettingsPanel
         isOpen={isSettingsPanelOpen}
         onClose={closeSettingsPanel}
+        bar={<MoveBar />}
       />
 
       {/* Conversation history panel */}
       <ConversationHistoryPanel
         isOpen={isConversationHistoryPanelOpen}
         onClose={closeConversationHistoryPanel}
+        bar={<MoveBar />}
       />
 
       {/* File hierarchy panel (SRS-19) */}

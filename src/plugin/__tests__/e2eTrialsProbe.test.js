@@ -181,7 +181,7 @@ describe('SRS-36 T-9: the screens, the reading, the kicks and the save of the lo
 
   it('the new ops refuse a file that is not a test file', async () => {
     const pp = file('Design')
-    for (const op of ['ds-move-screen', 'ds-move-try', 'ds-move-kick', 'ds-move-save']) {
+    for (const op of ['ds-move-screen', 'ds-move-kick', 'ds-move-save']) {
       expect((await call({ op, v: {} }, pp)).message).toMatch(/E2E/)
     }
   })

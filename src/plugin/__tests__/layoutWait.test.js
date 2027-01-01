@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { configureLayoutWait, waitForLayout } from '../layoutWait'
+import { configureLayoutWait, savedRaw, waitForLayout } from '../layoutWait'
 
 afterEach(() => {
   configureLayoutWait({ refs: {} })
@@ -20,5 +20,18 @@ describe('waitForLayout', () => {
     expect(set).toHaveBeenCalledTimes(1)
     expect(clear).toHaveBeenCalledTimes(1)
     expect(await waitForLayout(10, { waitForLayoutUpdate: () => new Promise(() => {}) })).toBe('timeout')
+  })
+})
+
+describe('savedRaw', () => {
+  it.each([
+    ['ok', () => Promise.resolve()],
+    ['rolled', () => Promise.reject(new Error('Change rolled back'))],
+    ['timeout', () => Promise.reject(new Error('Timeout'))],
+    ['timeout', () => new Promise(() => {})],
+    ['error', () => Promise.reject(new Error('no'))],
+    ['missing', undefined],
+  ])('SRS-36 FR-1.2: answers %s', async (said, waitForSave) => {
+    expect(await savedRaw(10, { waitForSave })).toBe(said)
   })
 })

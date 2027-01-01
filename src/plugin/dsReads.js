@@ -5,7 +5,8 @@ import { connectedLibraries, errorText, fail, findShapeAnywhere, ok, pageById, p
 import { allComponents } from './api10/components';
 import { handleGetTokensSets } from './drawHandlers/tokenHandlers';
 import { readHead, readLibraryParts } from './projectAssets';
-import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
+import { lockPart } from './moveLockPart';
+import { DS_HOME_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 import { layers } from './utils';
 
 const MAX_PAGES = 100;
@@ -303,27 +304,6 @@ function readCopies({ start, units: ids = [], workMs = 12 }) {
   return ok('', out);
 }
 
-/** FR-5.16: the record of a unit on its way, or null. */
-export function readRecord() {
-  try {
-    const record = JSON.parse(pp().currentFile.getSharedPluginData(SKILLS_NAMESPACE, DS_MOVE_KEY) || 'null');
-    return record?.v === 1 ? record : null;
-  } catch {
-    return null;
-  }
-}
-
-// the copy as the file holds it now, never as the record says; the panel finds the main and judges (FR-5.16)
-function record() {
-  const stored = readRecord();
-  const found = stored?.copy && findShapeAnywhere(stored.copy);
-  return ok('', {
-    record: stored,
-    session: pp().currentUser?.sessionId ?? null,
-    copy: found && found.shape.component?.()?.id === stored.c ? { id: stored.copy, pageId: found.page.id } : null,
-  });
-}
-
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
 function extras() {
   const lib = pp().library.local;
@@ -391,7 +371,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, open, places, where, release, units, copies: readCopies, record, extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, open, places, where, release, units, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

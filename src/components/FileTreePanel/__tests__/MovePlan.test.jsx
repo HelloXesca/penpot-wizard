@@ -129,7 +129,7 @@ describe('MovePlan', () => {
     await render()
     await plan()
     expect(dialog()).toBeNull()
-    expect(view.calls.some((c) => c.type === T.MOVE_BEGIN || c.payload?.part === 'record')).toBe(false)
+    expect(view.calls.some((c) => c.type === T.MOVE_BEGIN || c.payload?.part === 'lock')).toBe(false)
     setRelocationBuilt(true)
   })
 

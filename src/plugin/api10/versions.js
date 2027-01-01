@@ -78,6 +78,14 @@ export async function handleRestoreVersion(payload) {
   const { version, error } = await findVersion(createdAt, label);
   if (error) return fail(error);
   const restoring = version.restore();
+  // the panel says "restored" only once it is so (SRS-36 FR-3.4)
+  if (payload.wait) {
+    try {
+      await restoring;
+    } catch (err) {
+      return fail(`The version could not be restored: ${errorText(err)}`);
+    }
+  }
   // FR-9.3: the page may have changed under the agent, and so may the file's skills (SRS-8)
   markPageContextChanged();
   const tellPanel = () => {

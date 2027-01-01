@@ -116,8 +116,8 @@ export async function runPlanRelocation() {
   const plan = await planForAgent();
   if (!plan) {
     const { notice } = $dsMove.get();
-    const first = notice?.kind === 'interrupted' ? ' The user has to choose Finish the move or Remove the copy in the plugin first.' : '';
-    const error = notice ? `${cleanLine(notice.text)}${first}` : 'A move is being read or run. Ask again when it ends.';
+    const said = notice?.kind === 'interrupted' ? MOVE_TEXTS.answerFirst : notice && cleanLine(notice.text);
+    const error = said ?? 'A move is being read or run. Ask again when it ends.';
     return { success: false, message: error, payload: { error } };
   }
   const units = plan.units.map((u) => ({ name: cleanLine(u.name) }));
