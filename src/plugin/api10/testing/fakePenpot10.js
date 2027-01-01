@@ -16,7 +16,7 @@
 //   the OPEN page. Setting thread.resolved shows on that object at once but is saved later
 //   (options.resolveDelayMs); a re-read before then returns the old value.
 //
-// `control.ignore(name, id)` true: that move of a shape does nothing, as Penpot can ignore a write.
+// `control.ignore(name, id)` true: that move or removal of a shape does nothing, as Penpot can ignore a write.
 //
 // `options.realGrid` (SRS-36 part 6.10): places come with the layout. Until then a grid counts the cell of a child that
 // left as taken; a child that was pushed on is drawn in that cell whatever its cell says later; a push past the last
@@ -221,7 +221,7 @@ export function createFakePenpot10(options = {}) {
         if (rec.grid && c.parentId !== rec.id) gridInsert(rec, c, i);
         attach(c, rec, !flags.naturalChildOrdering || rec.flex ? rec.childIds.length - i : i);
       },
-      remove() { note('shape.remove'); if (writable(rec)) removeRec(rec); },
+      remove() { note('shape.remove'); if (writable(rec) && !control.ignore?.('remove', rec.id)) removeRec(rec); },
       clone() { note('shape.clone'); return view(cloneTree(rec, live(rec.parentId)).id); },
       // strictIndexes: nothing may rely on what Penpot does with an index out of range
       setParentIndex(n) { const p = live(rec.parentId); const i = options.indexCountsSelf && p && p.childIds.indexOf(rec.id) < n ? n - 1 : n; if (p && !(options.strictIndexes && (i < 0 || i >= p.childIds.length))) { p.childIds = p.childIds.filter((c) => c !== rec.id); p.childIds.splice(i, 0, rec.id); } },
