@@ -11,7 +11,7 @@ const DIR = resolve(__dirname, '../srs-factory')
 const SECRET = 'sk-test-0123456789abcdef'
 const hasPython = spawnSync('python3', ['--version']).status === 0
 let state
-const env = () => ({ ...process.env, SRS_FACTORY_STATE: state, SRS_FACTORY_LOGS: join(state, 'logs'), PYTHONDONTWRITEBYTECODE: '1' })
+const env = () => ({ ...process.env, SRS_FACTORY_STATE: state, SRS_FACTORY_LOGS: join(state, 'logs'), SRS_FACTORY_POSTS: join(state, 'posts'), PYTHONDONTWRITEBYTECODE: '1' })
 const py = (...args) => execFileSync('python3', args, { cwd: DIR, env: env(), encoding: 'utf8' })
 const status = () => JSON.parse(py('status.py', '--json'))
 
@@ -821,6 +821,73 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(cell('1.6')).toEqual(['1 big, limit 3', 'Earlier repairs not counted'])
       expect(cell('1.7')).toEqual(['3', '3 big, limit 3'])
       expect(dom.window.document.documentElement.outerHTML).not.toMatch(/at most 2|limit 2\b|2 rounds/)
+    })
+  })
+
+  // The examples of specs/lean/srs35/Srs35/Coverage.lean (SRS-35 FR-6, AC-8, AC-9).
+  describe('changelog posts', () => {
+    const file = () => join(state, 'progress.json')
+    const run = (...args) => spawnSync('python3', ['update.py', ...args], { cwd: DIR, env: env(), encoding: 'utf8' })
+    const write = (slugs, files = slugs) => {
+      mkdirSync(join(state, 'posts'), { recursive: true })
+      writeFileSync(join(state, 'posts/index.json'), JSON.stringify(slugs))
+      for (const slug of files) writeFileSync(join(state, `posts/${slug}.json`), '{}')
+    }
+    const named = () => {
+      const line = py('status.py').match(/^Finished but without a changelog post: (.*)$/m)[1]
+      const said = run('--spend', '0').stdout.match(/^No changelog post yet: (.*?)\. Write/m)?.[1] ?? 'none'
+      expect(said).toBe(line)
+      return line
+    }
+    beforeEach(() => {
+      const j = JSON.parse(readFileSync(file(), 'utf8'))
+      const parts = [['1', 'merged', 'seven'], ['2', 'done'], ['3', 'switched-off'], ['4', 'coding']]
+      j.parts = parts.map(([id, status, post]) => ({ ...j.parts[0], id, status, post, updated: '2026-01-31T10:00' }))
+      writeFileSync(file(), JSON.stringify(j))
+    })
+
+    it('names exactly the finished parts without a post that exists', () => {
+      expect(named()).toBe('1, 2')
+      write(['seven', 'eight'])
+      expect(named()).toBe('2')
+      rmSync(join(state, 'posts'), { recursive: true })
+      write(['eight'])
+      expect(named()).toBe('1, 2')
+    })
+
+    it('records a post, and then names no part', () => {
+      write(['seven', 'eight'])
+      expect(run('2', '--post', 'eight').status).toBe(0)
+      expect(named()).toBe('none')
+      expect(JSON.parse(readFileSync(file(), 'utf8')).parts[1].post).toBe('eight')
+    })
+
+    it('refuses a post for a part that is not finished, a post that does not exist, and a post of another part', () => {
+      write(['seven', 'eight', 'ten'], ['seven', 'eight'])
+      const before = readFileSync(file(), 'utf8')
+      for (const [part, slug] of [['3', 'eight'], ['4', 'eight'], ['2', 'nine'], ['2', 'seven'], ['2', 'ten']]) {
+        expect(run(part, '--post', slug).status, `${part} ${slug}`).not.toBe(0)
+        expect(readFileSync(file(), 'utf8')).toBe(before)
+      }
+    })
+
+    it('records the post in the same call that merges the part', () => {
+      write(['seven', 'eight'])
+      expect(run('4', 'merged', '--post', 'eight').status).toBe(0)
+      expect(JSON.parse(readFileSync(file(), 'utf8')).parts[3]).toMatchObject({ status: 'merged', post: 'eight' })
+    })
+
+    it('names a part that is off but still has a post', () => {
+      const line = () => py('status.py').match(/^Off or left out, but with a post: (.*)$/m)[1]
+      expect(line()).toBe('none')
+      write(['seven', 'eight'])
+      py('update.py', '1', 'switched-off')
+      expect(line()).toBe('1')
+    })
+
+    it('refuses a post without a part', () => {
+      write(['eight'])
+      expect(run('--post', 'eight').status).not.toBe(0)
     })
   })
 })
