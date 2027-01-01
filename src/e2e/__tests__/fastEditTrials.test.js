@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ClientQueryType as T } from '@/types/types'
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
 import { $openaiApiKey, $isValidatedOpenai, $primaryProvider, $fastEditsEnabled } from '@/stores/settingsStore.js'
-import { fastEditsBuilt } from '@/utils/fastEditSwitch.js'
+import { fastEditsBuilt, setFastEditsBuilt } from '@/utils/fastEditSwitch.js'
 import { solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { scr } from '../../utils/__tests__/fixFixtures'
 import { isPanelTrial, runPanelTrial } from '../panelTrials.js'
@@ -15,6 +15,9 @@ const writes = []
 
 beforeEach(() => {
   writes.length = 0
+  // a trial starts from both switches off, also while a build has them on
+  setFastEditsBuilt(false)
+  $fastEditsEnabled.set(false)
   $primaryProvider.set('openai')
   $openaiApiKey.set('sk-test-0123456789')
   $isValidatedOpenai.set(true)

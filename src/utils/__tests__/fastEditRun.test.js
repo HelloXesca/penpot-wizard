@@ -6,6 +6,7 @@ import { ClientQueryType as T } from '../../types/types'
 import { decide } from '../decisionClient'
 import { tryFastEdit } from '../fastEditRun'
 import { setFastEditsBuilt } from '../fastEditSwitch'
+import { $fastEditsEnabled } from '../../stores/settingsStore'
 
 const screen = () => page([board('S', 0, 0, 400, 800, [
   text('a', 20, 20, 200, 20, { fontSize: 16, fills: [solid('#111111')] }),
@@ -85,9 +86,15 @@ describe('SRS-34 AC-24 one request', () => {
     }
   })
 
-  it('SRS-34 AC-24: with the real settings, which have no Fast edits yet, it is off', async () => {
+  it('SRS-34 AC-24: with the real settings it is on at first (part 6.16): no key, nothing sent; switched off by the user, off', async () => {
     const w = world()
-    expect(await ask({ send: w.send })).toEqual({ taken: false, why: 'off' })
+    expect(await ask({ send: w.send })).toEqual({ taken: false, why: 'no-route' })
+    $fastEditsEnabled.set(false)
+    try {
+      expect(await ask({ send: w.send })).toEqual({ taken: false, why: 'off' })
+    } finally {
+      $fastEditsEnabled.set(true)
+    }
     expect(w.sent).toEqual([])
   })
 

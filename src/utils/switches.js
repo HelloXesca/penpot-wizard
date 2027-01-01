@@ -13,7 +13,7 @@ export const SWITCHES = Object.freeze({
   // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;
   // large boards often fail because a reading stops at 150 ms; "much bigger" took a text from size 13 to 14;
   // "all alike" looks only at siblings.
-  fastEdits: false,
+  fastEdits: true,
   // Fixes by code (SRS-34 phase 5). Known faults: repairs about 23% of the findings; on one real screen one of
   // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
   // minute. SRS-34 §10.
