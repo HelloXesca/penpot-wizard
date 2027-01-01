@@ -304,6 +304,52 @@ function readCopies({ start, units: ids = [], workMs = 12 }) {
   return ok('', out);
 }
 
+// SRS-25 H-7: what the layers of every page use, in steps; a page that cannot be read is named and left out
+function uses({ start, workMs = 12, limit = Infinity }) {
+  if (start) {
+    readings.uses = { pages: pagesOf(), at: 0, left: null, layers: 0, failed: [], mixedTexts: 0, components: new Set(), colours: new Set(), tokens: new Set() };
+  }
+  const read = readings.uses;
+  if (!read) return fail('The read was dropped.');
+  const { pages, components, colours, tokens } = read;
+  const end = Date.now() + workMs;
+  let n = 0;
+  while (read.at < pages.length && read.layers < limit && (!n || Date.now() < end)) {
+    try {
+      read.left ??= Array.from(pages[read.at].root.children ?? []);
+      const s = read.left.pop();
+      if (!s) {
+        read.at += 1;
+        read.left = null;
+        continue;
+      }
+      n += 1;
+      read.layers += 1;
+      if (s.isComponentHead?.() && !s.isComponentMainInstance()) components.add(s.component()?.id);
+      // the ranges of a text with mixed colours are not read
+      if (s.type === 'text' && !Array.isArray(s.fills)) read.mixedTexts += 1;
+      for (const f of Array.isArray(s.fills) ? s.fills : []) if (f.fillColorRefId) colours.add(f.fillColorRefId);
+      for (const f of s.strokes ?? []) if (f.strokeColorRefId) colours.add(f.strokeColorRefId);
+      for (const name of Object.values(s.tokens ?? {})) tokens.add(name);
+      for (const child of s.children ?? []) read.left.push(child);
+    } catch {
+      read.failed.push(pages[read.at].name);
+      read.at += 1;
+      read.left = null;
+    }
+  }
+  const done = read.at >= pages.length || read.layers >= limit;
+  const out = { page: { index: Math.min(read.at + 1, pages.length), of: pages.length }, layers: read.layers, done };
+  if (done) {
+    Object.assign(out, {
+      components: [...components], colours: [...colours], tokens: [...tokens], mixedTexts: read.mixedTexts,
+      failed: read.failed, capped: read.at < pages.length,
+    });
+    delete readings.uses;
+  }
+  return ok('', out);
+}
+
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
 function extras() {
   const lib = pp().library.local;
@@ -371,7 +417,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, open, places, where, release, units, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, open, places, where, release, units, uses, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

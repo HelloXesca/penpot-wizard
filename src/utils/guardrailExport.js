@@ -51,7 +51,7 @@ const HEALTH_THRESHOLDS = {
   'H-1': { minUnits: FEW_UNITS }, 'H-3': { minUnits: FEW_UNITS }, 'H-4': { minUnits: FEW_UNITS },
   'H-6': {}, 'H-8': { minUnits: FEW_UNITS, normal: 4.5, large: 3 }, 'H-10': {},
   'H-2': { minUnits: FEW_UNITS, share: SYSTEM_SHARE, minAssets: SYSTEM_ASSETS }, 'H-5': { minUnits: FEW_UNITS, gapMin: GAP_MIN },
-  'H-9': { minUnits: FEW_UNITS },
+  'H-7': { minUnits: FEW_UNITS }, 'H-9': { minUnits: FEW_UNITS },
 };
 
 /** The TOLERANCES key of a lint rule: B-3 -> b3; B-10T (the thirds part of b10) -> b10. */

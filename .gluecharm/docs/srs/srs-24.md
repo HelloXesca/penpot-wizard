@@ -1099,6 +1099,7 @@ Draft texts, for the product owner to review. At most 90 characters each. Some r
 | H-4 | Duplicate in the system | Some people use one and some the other, so the design drifts apart. |
 | H-5 | Missing variants or states | People draw the missing state by hand, each time a little differently. |
 | H-6 | Broken token | What uses this token can get a wrong value, or none. |
+| H-7 | Not used in this file | Items that nobody uses make the right one harder to find. |
 | H-8 | Low contrast between roles | Text in these colours is hard to read wherever the pair is used. |
 | H-9 | Not documented | People have to guess when and how to use it. |
 | H-10 | Broken in Penpot | Copies may no longer follow the component. |

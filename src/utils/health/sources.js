@@ -13,8 +13,9 @@ const named = (item) => ({ ...item, path: cleanLine(item.path), name: cleanLine(
  * @param {object} reads.names the parts of READ_PROJECT_ASSETS, or `{ components, colors, typographies }`
  * @param {boolean} [reads.partialPlaces] not every component's place was read
  * @param {boolean} [reads.namesRead] the names were read in full
+ * @param {object} [reads.uses] the end of the part `uses`, only when every page was read
  */
-export function toDs({ home, items = [], tops = [], names, tokens, extras, errors = [], session = null, partialPlaces = false, namesRead = !!names }) {
+export function toDs({ home, items = [], tops = [], names, tokens, extras, errors = [], session = null, partialPlaces = false, namesRead = !!names, uses, mixedTexts = 0 }) {
   const units = unitsOf(items, tops);
   const places = new Map(items.map((i) => [i.id, i]));
   const variantErrors = new Map((extras?.variantErrors ?? []).map((e) => [e.id, cleanLine(e.error)]));
@@ -39,6 +40,8 @@ export function toDs({ home, items = [], tops = [], names, tokens, extras, error
     themes: tokens?.themes ?? [],
     errors,
     connected: (extras?.connected ?? []).map(cleanLine),
+    // only of a read that saw every layer (H-7)
+    uses, mixedTexts,
     coverage: {},
   };
 }

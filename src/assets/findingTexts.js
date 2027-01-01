@@ -42,6 +42,7 @@ export const LINT_EFFECTS = {
   'H-4': 'Some people use one and some the other, so the design drifts apart.',
   'H-5': 'People draw the missing state by hand, each time a little differently.',
   'H-6': 'What uses this token can get a wrong value, or none.',
+  'H-7': 'Items that nobody uses make the right one harder to find.',
   'H-8': 'Text in these colours is hard to read wherever the pair is used.',
   'H-9': 'People have to guess when and how to use it.',
   'H-10': 'Copies may no longer follow the component.',

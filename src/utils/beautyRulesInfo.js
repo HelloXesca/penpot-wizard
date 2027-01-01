@@ -81,6 +81,8 @@ export const BEAUTY_RULES = [
     description: 'An interactive family has no focus or disabled state, or a variant set has a few combinations missing.' },
   { id: 'H-6', group: 'health', name: 'Broken token', levels: ['warning'], show: true, suggest: true,
     description: 'A token refers to a token that does not exist or to itself, or has no value in a theme.' },
+  { id: 'H-7', group: 'health', name: 'Not used in this file', levels: ['hint'], show: true, showHint: false, suggest: false,
+    description: 'A component, colour or token that no layer of this file uses.' },
   { id: 'H-8', group: 'health', name: 'Low contrast between roles', levels: ['warning', 'hint'], show: true, showHint: false, suggest: true,
     description: 'A text colour token on a surface colour token is below 4.5:1 in a theme.' },
   { id: 'H-9', group: 'health', name: 'Not documented', levels: ['hint'], show: true, showHint: false, suggest: false,

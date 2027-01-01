@@ -30,7 +30,7 @@ const button = (name) => qa('button').find((b) => b.textContent === name)
 const click = async (el) => { await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 30)) }) }
 const text = () => container.textContent
 
-const READ = { names: true, tokens: true, extras: true, errors: true, places: { done: 9, total: 9, layers: 9 }, changed: false }
+const READ = { names: true, tokens: true, extras: true, errors: true, uses: true, places: { done: 9, total: 9, layers: 9 }, changed: false }
 const data = () => ds({
   components: [...plainFive(), comp('x', 'Rectangle'), comp('n', 'Card / Lost', { noMain: true }), comp('y', 'Button / Ghost', { top: 'screen' })],
   stored: '{"v":1,"home":{"pageId":"p1","boardId":"home"}}',
@@ -91,6 +91,17 @@ describe('SRS-25 FR-4.8 the report view', () => {
     expect(text()).toContain('Complete')
     expect(button('Check again')).toBeDefined()
     expect(qa('li').filter((li) => /^File integrity: needs work/.test(li.textContent))).toHaveLength(1)
+  })
+
+  it('FR-4.3: Check the rest is offered when reading again can help, and gives its focus to the main button', () => {
+    show({ report: reportOf(), rest: true })
+    button('Check the rest').focus()
+    show({ status: 'running', report: reportOf(), progress: { page: 4, of: 12 } })
+    expect(button('Check the rest')).toBeUndefined()
+    expect(document.activeElement).toBe(button('Checking…'))
+    expect(qa('[role="status"]').map((e) => e.textContent)).toContain('Reading page 4 of 12')
+    show({ report: reportOf(), rest: true, old: true })
+    expect(button('Check the rest')).toBeUndefined()
   })
 
   it('AC-10: with Show me off for H-1 the finding is in the report', () => {

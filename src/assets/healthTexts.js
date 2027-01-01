@@ -2,7 +2,7 @@
 // the SRS gives. Panel only: it imports nothing but the build switch of relocation.
 import { onRelocationSwitch, relocationBuilt } from '../utils/relocationSwitch';
 export const AREA_NAMES = Object.freeze({
-  place: 'Place', names: 'Names', duplicates: 'Duplicates', variants: 'Variants and states', tokens: 'Tokens', contrast: 'Contrast',
+  place: 'Place', names: 'Names', duplicates: 'Duplicates', variants: 'Variants and states', tokens: 'Tokens', use: 'Use', contrast: 'Contrast',
   documentation: 'Documentation', integrity: 'File integrity',
 });
 
@@ -26,6 +26,7 @@ export const MESSAGES = Object.freeze({
   wrongSet: (name, set, plain) => `${name} has a ${plain ? 'plain value' : 'reference'} but is in set ${set}, where the others ${plain ? 'point to other tokens' : 'have plain values'}.`,
   noState: (family, states) => `${family} has no ${states.join(' and no ')} state.`,
   gaps: (family, have, total, missing) => `${family} has ${count(have)} of ${count(total)} combinations. Missing: ${missing.slice(0, 3).join('; ')}${missing.length > 3 ? `; and ${count(missing.length - 3)} more` : ''}.`,
+  unused: (name) => `${name} is not used in this file.`,
   noBoard: 'This design system has no documentation board.',
   noNote: (name) => `${name} has no note that says when to use it.`,
   defaultName: (name, part) => (part === name ? `"${name}" is a default name.` : `"${part}" in "${name}" is a default name.`),
@@ -56,6 +57,7 @@ export const WHAT_TO_DO = Object.freeze({
   'H-6': 'Point it to a token that exists, or give it a value.',
   'H-8': 'Use a darker or lighter step for one of the two.',
   'H-5': 'Add what is missing, or ignore this if the component is meant to be so.',
+  'H-7': 'Other files may use it.',
   'H-9': "Write in the component's note when to use it.",
   noBoard: 'Add a board named Documentation that says how the system is used.',
   noMain: 'Restore it in Assets, or delete it.',
@@ -89,6 +91,7 @@ export const GROUP_WHAT = Object.freeze({
   'H-2|W-5': (n) => some(n, 'token is in the wrong kind of set', 'tokens are in the wrong kind of set'),
   'H-5|states': (n) => some(n, 'family lacks states', 'families lack states'),
   'H-5|gaps': (n) => some(n, 'variant set has gaps', 'variant sets have gaps'),
+  'H-7|unused': (n) => some(n, 'asset is not used in this file', 'assets are not used in this file'),
   'H-9|note': (n) => some(n, 'component has no note', 'components have no note'),
   'H-3|default': (n) => `${n} components have a default name`,
   'H-3|variant': (n) => `${n} variant names are invalid`,
@@ -110,6 +113,7 @@ export const listLabel = (n, noun) => `List the ${n} ${noun}`;
 /** The reasons of a partial area (FR-4.3). `indexing` and `stale` are the words of SRS-23. */
 export const REASONS = Object.freeze({
   stopped: 'stopped',
+  later: "not read in the check after the agent's turn",
   failed: 'could not be read',
   part: 'only part was read',
   changed: 'the design changed during the check',
@@ -118,6 +122,8 @@ export const REASONS = Object.freeze({
   formula: (n) => some(n, 'value could not be worked out', 'values could not be worked out'),
   unmeasured: (n) => `${some(n, 'pair', 'pairs')} could not be measured`,
   pairs: 'the limit of 2,000 pairs was reached',
+  pages: (n, of) => `${count(n)} of ${count(of)} pages were not read`,
+  mixedTexts: (n) => `${some(n, 'text', 'texts')} with mixed colours ${n === 1 ? 'was' : 'were'} not read`,
 });
 export const FEW_REASON = 'fewer than 5 components';
 // FR-6.6: the colours are there, the rule waits for a system of 5

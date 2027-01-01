@@ -8,7 +8,7 @@ import { CONTENT_SAVE } from '@/utils/beautyEvents'
 import { WORDS } from '@/projectSearch/status'
 import { REASONS } from '@/assets/healthTexts'
 import {
-  $dsAudit, runAudit, stopAudit, checkAgain, currentOrRun, checkRevision, noteDesignSignal,
+  $dsAudit, runAudit, stopAudit, checkAgain, checkRest, currentOrRun, checkRevision, noteDesignSignal,
   healthAfterTurn, __setDsAuditTransport, __setDsAuditIndex, resetDsAuditStoreForTests,
 } from '../dsAuditStore'
 import { $healthTurn } from '../healthTurnStore'
@@ -17,6 +17,7 @@ import { $dsHome } from '../dsHomeStore'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'
 import { withLevelSwitch, withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
+import { healthRuleIds } from '@/utils/guardrailRouting'
 
 let fake
 let calls
@@ -181,7 +182,7 @@ describe('SRS-25 FR-4 the audit', () => {
       return reply
     }
     await runAudit()
-    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(8).fill('partial'))
+    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(9).fill('partial'))
   })
 
   it('AC-8: an edit after the report marks it "May be out of date", and Check again clears it', async () => {
@@ -280,6 +281,82 @@ describe('SRS-25 FR-4 the audit', () => {
   })
 })
 
+describe('SRS-25 FR-4.3 the read of uses and Check the rest', () => {
+  const isUses = (payload) => payload?.part === 'uses'
+  const parts = () => calls.map((c) => c.payload.part).filter(Boolean)
+  /** A check whose read of uses was stopped after its first step. */
+  const stopped = async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isUses(payload)) {
+        reply.payload.done = false
+        stopAudit()
+      }
+      return reply
+    }
+    await runAudit()
+    around = null
+    calls = []
+  }
+
+  it('Stop during the uses keeps Place and gives Use partial', async () => {
+    await stopped()
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.stopped })
+    expect(area('place').state).not.toBe('partial')
+    expect($dsAudit.get().rest).toBe(true)
+  })
+
+  it('Check the rest reads the uses and not what was read in full', async () => {
+    await stopped()
+    await checkRest()
+    expect(parts()).toContain('uses')
+    expect(parts()).not.toContain('places')
+    expect(parts()).not.toContain('home')
+    expect(calls.filter((c) => c.type === T.GET_TOKENS_SETS || (c.type === T.READ_PROJECT_ASSETS && !c.payload.only))).toEqual([])
+    expect($dsAudit.get()).toMatchObject({ rest: false, old: false })
+    expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('FR-4.4: after an edit, before or during Check the rest, it reads everything', async () => {
+    await stopped()
+    noteDesignSignal({ type: CONTENT_SAVE })
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places', 'uses']))
+    await stopped()
+    let once = true
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isUses(payload) && once) {
+        once = false
+        noteDesignSignal({ type: CONTENT_SAVE })
+      }
+      return reply
+    }
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places']))
+    expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('a read of uses that fails makes Use partial; the limit of layers offers no Check the rest', async () => {
+    around = async (type, payload, send) => (isUses(payload) ? { success: false, message: 'no' } : send())
+    await runAudit()
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.failed })
+    expect($dsAudit.get().rest).toBe(true)
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isPlaces(payload)) Object.assign(reply.payload, { layers: 20000, next: 3 })
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get().rest).toBe(false)
+  })
+
+  it('AC-15 (FR-6.5): H-7 never runs after a turn', () => {
+    const v2 = withLevelSwitch(emptyGuardrailsV2(), 'H-7', 'hint', 'show', true)
+    expect(healthRuleIds(v2)).not.toContain('H-7')
+  })
+})
+
 describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
   const turn = async (write) => {
     await dispatchClientQuery(T.TURN_BEGIN, { turnId: 1, rootTurnId: 'r1', health: true })
@@ -297,6 +374,19 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect(result.fresh.filter((f) => f.level === 'warning').map(nameOf)).toEqual(['H-4 Accent'])
     expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
     expect($healthTurn.get()).toMatchObject({ turnId: 1, findings: result.fresh })
+  })
+
+  it('AC-15 (FR-6.5): the check after a turn does not read the uses, and its report does not claim Use', async () => {
+    await turn(duplicate)
+    expect(calls.filter((c) => c.payload.part === 'uses')).toEqual([])
+    expect(area('use')).toMatchObject({ state: 'partial', why: REASONS.later })
+    expect($dsAudit.get()).toMatchObject({ rest: true, old: false })
+    // the tool of the agent reads the rest, and nothing twice
+    calls = []
+    await currentOrRun()
+    expect(calls.map((c) => c.payload.part).filter(Boolean)).toContain('uses')
+    expect(calls.filter((c) => isPlaces(c.payload) || c.type === T.GET_TOKENS_SETS)).toEqual([])
+    expect(area('use').state).not.toBe('partial')
   })
 
   it('AC-15 (FR-6.5): a new H-5 Hint is not sent to the agent', async () => {

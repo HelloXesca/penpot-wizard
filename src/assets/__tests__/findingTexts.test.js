@@ -33,8 +33,8 @@ const BASE = {
 }
 
 describe('SRS-24 AC-13 effects of the lint rules (Appendix A)', () => {
-  it('SRS-24 AC-13: all 39 lint rules have an effect, and no other id does', () => {
-    expect(BEAUTY_RULES).toHaveLength(39)
+  it('SRS-24 AC-13: all 40 lint rules have an effect, and no other id does', () => {
+    expect(BEAUTY_RULES).toHaveLength(40)
     expect(Object.keys(LINT_EFFECTS).sort()).toEqual(BEAUTY_RULES.map((r) => r.id).sort())
     expect(effectOf({ rule: 'X-9' })).toBe('')
     expect(effectOf(undefined)).toBe('')
@@ -42,7 +42,7 @@ describe('SRS-24 AC-13 effects of the lint rules (Appendix A)', () => {
 
   it('SRS-24 AC-13: every effect is one sentence of at most 90 characters', () => {
     const all = [...Object.values(LINT_EFFECTS), ...Object.values(VARIANT_EFFECTS).flat().map((v) => v.effect)]
-    expect(all).toHaveLength(45)
+    expect(all).toHaveLength(46)
     for (const t of all) {
       expect(t.length, t).toBeLessThanOrEqual(EFFECT_MAX_CHARS)
       expect(t).toMatch(/^[A-Z][^<>\n]*\.$/)
@@ -50,7 +50,7 @@ describe('SRS-24 AC-13 effects of the lint rules (Appendix A)', () => {
   })
 
   it('SRS-24 AC-13: effects and names are the lint rows of Appendix A', () => {
-    expect(APPENDIX).toHaveLength(45)
+    expect(APPENDIX).toHaveLength(46)
     for (const [rule, variant, name, effect] of APPENDIX) {
       for (const measured of variant ? MEASURED[`${rule} ${variant}`] : BASE[rule] ?? [{}]) {
         expect(effectOf({ rule, measured }), `${rule} ${variant}`).toBe(effect)

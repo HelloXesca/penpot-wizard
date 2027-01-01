@@ -116,7 +116,8 @@ export const HEALTH_SEND_COLUMN = 'send';
 /** SRS-25 FR-6.5: the health rules that run after a turn: Lint is on, and Show me or Send is on at a level. */
 export function healthRuleIds(v2) {
   if (!typeOn(v2, 'lint')) return [];
-  return GUARDRAIL_RULES.filter((r) => isHealthRule(r.id) && r.reports.some((l) => ['show', HEALTH_SEND_COLUMN].some((c) => levelSwitch(v2, r.id, l, c))))
+  // H-7 needs every layer: never after a turn
+  return GUARDRAIL_RULES.filter((r) => isHealthRule(r.id) && r.id !== 'H-7' && r.reports.some((l) => ['show', HEALTH_SEND_COLUMN].some((c) => levelSwitch(v2, r.id, l, c))))
     .map((r) => r.id);
 }
 

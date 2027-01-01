@@ -22,6 +22,7 @@ export const AREAS = Object.freeze([
   { id: 'duplicates', rules: ['H-4'], reads: ['names', 'extras'], items: 'assets', few: true },
   { id: 'variants', rules: ['H-5'], reads: ['names', 'extras'], items: 'variants', few: true },
   { id: 'tokens', rules: ['H-6'], reads: ['tokens'], items: 'tokens' },
+  { id: 'use', rules: ['H-7'], reads: ['names', 'tokens', 'uses'], items: 'used', few: true },
   { id: 'contrast', rules: ['H-8'], reads: ['tokens'], items: 'pairs', few: true },
   { id: 'documentation', rules: ['H-9'], reads: ['names', 'places'], items: 'components', few: true },
   { id: 'integrity', rules: ['H-10'], reads: ['names', 'errors', 'places'], items: 'integrity' },
@@ -39,11 +40,13 @@ function whySource(source, read) {
     return stopped ? REASONS.stopped : null;
   }
   const value = read[source];
+  if (value?.missed) return REASONS.pages(value.missed, value.of);
   return value === true ? null : INDEX_WORDS[value] ?? REASONS[value ?? 'stopped'];
 }
 
 // `changed`: 'places' when the cheap reads were made again but the places were not, 'all' after a second change
-const isChanged = (area, changed) => changed === 'all' || (changed === 'places' && area.reads.includes('places'));
+// the uses are read with the places, once
+const isChanged = (area, changed) => changed === 'all' || (changed === 'places' && area.reads.some((s) => s === 'places' || s === 'uses'));
 
 function why(area, ds, read) {
   if (isChanged(area, read.changed)) return REASONS.changed;
@@ -51,6 +54,7 @@ function why(area, ds, read) {
   if (own) return own;
   const { formula, contrastUnknown, contrastCut } = ds.coverage;
   if ((area.id === 'tokens' || area.id === 'contrast') && formula) return REASONS.formula(formula);
+  if (area.id === 'use' && ds.mixedTexts) return REASONS.mixedTexts(ds.mixedTexts);
   if (area.id !== 'contrast') return null;
   if (contrastCut) return REASONS.pairs;
   return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;
@@ -83,13 +87,14 @@ function hasItems(area, ds) {
     case 'assets': return assetCount(ds) > 0;
     case 'tokens': return viewedCount(ds) > 0;
     case 'pairs': return ds.coverage.pairs > 0;
+    case 'used': return assetCount(ds) > 0 || viewedCount(ds) > 0;
     case 'variants': return ds.components.some((c) => c.set || isInteractive(familyOf(c.path, c.name)));
     default: return ds.components.length > 0 || ds.errors.length > 0;
   }
 }
 
 const labelOf = (s) => (s.path ? `${s.path} / ${s.name}` : s.name);
-const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-5': 1, 'H-1': 2, 'H-2': 2, 'H-3': 3, 'H-4': 3, 'H-9': 3 };
+const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-5': 1, 'H-7': 3, 'H-1': 2, 'H-2': 2, 'H-3': 3, 'H-4': 3, 'H-9': 3 };
 const LEVEL_RANK = { warning: 0, hint: 1 };
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

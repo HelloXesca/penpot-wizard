@@ -232,8 +232,8 @@ describe('SRS-24 AC-10 the impact question', () => {
   const subjects = Object.keys(impact.problems)
 
   it('SRS-24 AC-10 FR-4.3: every lint rule has a phrase or is never asked, and every variant key is one of Appendix A', () => {
-    expect(impact.never).toEqual(['B-4', 'Q-9', 'B-10T', 'R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'H-1', 'H-2', 'H-3', 'H-4', 'H-5', 'H-6', 'H-8', 'H-9', 'H-10'])
-    expect(lintRules).toHaveLength(39)
+    expect(impact.never).toEqual(['B-4', 'Q-9', 'B-10T', 'R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'H-1', 'H-2', 'H-3', 'H-4', 'H-5', 'H-6', 'H-7', 'H-8', 'H-9', 'H-10'])
+    expect(lintRules).toHaveLength(40)
     for (const rule of lintRules) expect(impact.never.includes(rule) !== Object.hasOwn(impact.problems, rule)).toBe(true)
     for (const id of subjects) {
       const [rule, variant] = id.split('/')

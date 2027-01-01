@@ -31,6 +31,7 @@ Give one sentence per area, in the order of the report: its name, its word (heal
 - **Duplicates**: colours, text styles or components with the same folder and name, colours with one value in one folder, and equal text styles. Tokens are not compared.
 - **Variants and states**: interactive families without a focus or disabled state, and variant sets with a few combinations missing. It goes by the words in names and variant values.
 - **Tokens**: tokens that have no value, point to a token that does not exist, or point at each other.
+- **Use**: components, colours and tokens that no layer of this file uses. Other files may use them, so advise no deletion.
 - **Contrast**: pairs of role colour tokens that are hard to read in a theme.
 - **Documentation**: no documentation board, and interactive components without a note.
 - **File integrity**: errors that Penpot finds in the file and its libraries.

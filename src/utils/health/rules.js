@@ -434,6 +434,35 @@ function brokenInPenpot(ds) {
   return out;
 }
 
+/** H-7: an asset no layer uses, from a read of every layer. Text styles are left out: a text does not say its style. */
+function notUsed(ds, resolved) {
+  const { uses } = ds;
+  if (!uses) return [];
+  const found = { components: new Set(uses.components), colours: new Set(uses.colours), tokens: new Set(uses.tokens) };
+  const out = [];
+  const add = (subject, asset) => out.push(draft({
+    level: 'hint', variant: 'unused', value: '', subject, message: MESSAGES.unused(shown(asset)), todo: WHAT_TO_DO['H-7'], ask: false,
+  }));
+  for (const members of unitGroups(ds)) {
+    if (members.some((m) => !m.noMain) && !members.some((m) => found.components.has(m.id))) add(component(ds, members[0]), members[0]);
+  }
+  // a text with mixed colours may use any of them
+  if (!ds.mixedTexts) for (const c of ds.colours.filter((c) => !found.colours.has(c.id))) add(subjectOf(ds, 'colour', c), c);
+  // a token that another one refers to is used
+  for (const s of ds.sets) {
+    for (const t of s.tokens) for (const [, name] of String(t.value ?? '').matchAll(/\{([^{}"]+)\}/g)) found.tokens.add(name);
+  }
+  const viewed = new Set(resolved.views.flatMap((v) => [...v.tokens.values()].map((t) => t.setId)));
+  for (const s of ds.sets.filter((x) => viewed.has(x.setId))) {
+    for (const t of s.tokens) {
+      if (found.tokens.has(t.name)) continue;
+      found.tokens.add(t.name);
+      add(tokenSubject(ds, t.name, { tokenId: t.id, setName: s.name }), { name: t.name });
+    }
+  }
+  return out;
+}
+
 export const HEALTH_RULES = Object.freeze([
   { id: 'H-1', area: 'place', run: outOfPlace, needsSystem: true },
   { id: 'H-2', area: 'place', run: wrongFolder, needsSystem: true },
@@ -441,6 +470,7 @@ export const HEALTH_RULES = Object.freeze([
   { id: 'H-4', area: 'duplicates', run: duplicates, needsSystem: true },
   { id: 'H-5', area: 'variants', run: missingStates, needsSystem: true },
   { id: 'H-6', area: 'tokens', run: brokenTokens },
+  { id: 'H-7', area: 'use', run: notUsed, needsSystem: true },
   { id: 'H-8', area: 'contrast', run: lowContrast, needsSystem: true },
   { id: 'H-9', area: 'documentation', run: notDocumented, needsSystem: true },
   { id: 'H-10', area: 'integrity', run: brokenInPenpot },

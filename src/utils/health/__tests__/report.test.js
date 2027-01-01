@@ -10,7 +10,7 @@ import { setRelocationBuilt } from '../../relocationSwitch.js'
 // SRS-25 §9.4: built and switched off; on for these tests
 setRelocationBuilt(true)
 
-const FULL = { names: true, tokens: true, extras: true, errors: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
+const FULL = { names: true, tokens: true, extras: true, errors: true, uses: true, places: { done: 5, total: 5, layers: 40, capped: false }, changed: false }
 
 function report(input, { read, ignored, stopped } = {}) {
   const data = ds(input)
@@ -32,7 +32,7 @@ describe('SRS-25 AC-8 coverage', () => {
   it('AC-8: an area that was not read in full is never healthy, with or without findings', () => {
     for (const input of [messy(), {}]) {
       const r = report(input, { read: { names: 'failed', tokens: 'failed' } })
-      expect(partialIds(r)).toEqual(['place', 'names', 'duplicates', 'variants', 'tokens', 'contrast', 'documentation', 'integrity'])
+      expect(partialIds(r)).toEqual(['place', 'names', 'duplicates', 'variants', 'tokens', 'use', 'contrast', 'documentation', 'integrity'])
       expect(r.areas.filter((a) => a.state === 'healthy')).toEqual([])
     }
   })
@@ -48,7 +48,7 @@ describe('SRS-25 AC-8 coverage', () => {
     r = report(messy(), { read: { changed: 'places' } })
     expect(partialIds(r)).toEqual(['place', 'documentation', 'integrity'])
     expect(area(r, 'integrity').why).toBe('the design changed during the check')
-    expect(partialIds(report(messy(), { read: { changed: 'all' } }))).toHaveLength(8)
+    expect(partialIds(report(messy(), { read: { changed: 'all' } }))).toHaveLength(9)
     r = report(messy(), { read: { names: 'indexing' } })
     expect(area(r, 'names').why).toBe('still being indexed')
     expect(area(report(messy(), { read: { names: 'stale' } }), 'duplicates').why).toBe('may be out of date')
@@ -164,7 +164,7 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
     const lines = reportForAgent(r, { old: true }).split('\n')
     expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), Documentation (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
     expect(lines[1]).toBe("Home: board COMPONENTS on page Design system (this file's own structure).")
-    expect(lines.slice(2, 10)).toEqual(r.areas.map(areaText))
+    expect(lines.slice(2, 11)).toEqual(r.areas.map(areaText))
   })
 
   it('AC-10: at most 40 findings and the number left out', () => {
@@ -261,7 +261,7 @@ describe('SRS-25 the areas that cannot say what is gone', () => {
 describe('SRS-25 FR-4.2 the areas of the later rules', () => {
   it('FR-4.2, FR-4.6: variants and documentation in their order; nothing to check without components of their kind', () => {
     const cards = report({})
-    expect(cards.areas.map((a) => a.name)).toEqual(['Place', 'Names', 'Duplicates', 'Variants and states', 'Tokens', 'Contrast', 'Documentation', 'File integrity'])
+    expect(cards.areas.map((a) => a.name)).toEqual(['Place', 'Names', 'Duplicates', 'Variants and states', 'Tokens', 'Use', 'Contrast', 'Documentation', 'File integrity'])
     expect(area(cards, 'variants').state).toBe('nothing')
     const r = report({ components: [...plainFive(), comp('a', 'Button / A'), comp('b', 'Button / B'), comp('s', 'Card / S', { top: 'screen' })] })
     expect(area(r, 'variants')).toMatchObject({ state: 'needs-work', hints: 1 })
@@ -275,5 +275,23 @@ describe('SRS-25 FR-4.2 the areas of the later rules', () => {
     const r = report({}, { read: { tokens: 'failed' } })
     expect(area(r, 'place')).toMatchObject({ state: 'partial', why: 'could not be read' })
     expect(area(r, 'documentation').state).toBe('needs-work')
+  })
+})
+
+describe('SRS-25 FR-4.3, FR-4.5 the area Use', () => {
+  const uses = { components: [], colours: [], tokens: [] }
+
+  it('AC-8: a page that was not read, the layer limit, a stop and a mixed text make Use partial, never healthy', () => {
+    const why = (value) => area(report({ uses }, { read: { uses: value } }), 'use')
+    expect(why({ missed: 3, of: 12 })).toMatchObject({ state: 'partial', why: '3 of 12 pages were not read' })
+    expect(why('layers').why).toBe('the limit of 20,000 layers was reached')
+    expect(why('stopped').why).toBe('stopped')
+    expect(why(undefined).state).toBe('partial')
+    expect(area(report({ uses, mixedTexts: 4 }), 'use')).toMatchObject({ state: 'partial', why: '4 texts with mixed colours were not read' })
+    expect(area(report({ uses }), 'use')).toMatchObject({ state: 'needs-work', hints: 5 })
+  })
+
+  it('FR-4.4: a change after the places makes Use partial too', () => {
+    expect(area(report({ uses }, { read: { changed: 'places' } }), 'use').why).toBe('the design changed during the check')
   })
 })

@@ -166,6 +166,8 @@ const healthDs = () => toDs({
     typographies: [],
   },
   tokens: { sets: [{ setId: 'roles', name: 'roles', active: true, tokens: HEALTH_TOKENS }], themes: [] },
+  // nothing is used (H-7)
+  uses: { components: [], colours: [], tokens: [] },
 });
 
 function healthFixture(rule, level) {

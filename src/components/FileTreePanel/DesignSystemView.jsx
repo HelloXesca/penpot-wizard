@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsHome, $dsHomeMarks, readHome } from '@/stores/dsHomeStore';
 import { homeText, HOME_TEXTS, isDefaultPlace } from '@/utils/dsHome';
-import { $dsAudit, checkAgain, checkRevision, stopAudit } from '@/stores/dsAuditStore';
+import { $dsAudit, checkAgain, checkRest, checkRevision, stopAudit } from '@/stores/dsAuditStore';
 import { askDraft } from '@/components/Chat/Footer/askHealth';
 import HomePicker from './HomePicker';
 import HealthReport from './HealthReport';
@@ -22,20 +22,20 @@ const refresh = () => readHome().then(() => readHome());
 
 const number = (n) => n.toLocaleString('en-US');
 
-/** Goes away when the check ends; a focus it had then goes to the button that stays. */
-function StopButton({ next }) {
+/** A button that goes away; a focus it had then goes to the button that stays. */
+function PassingButton({ next, onClick, children }) {
   const button = useRef(null);
   useLayoutEffect(() => {
     const own = button.current;
     const to = next.current;
     return () => { if (document.activeElement === own) to?.focus(); };
   }, [next]);
-  return <button ref={button} type="button" className={panel.textBtn} onClick={stopAudit}>Stop</button>;
+  return <button ref={button} type="button" className={panel.textBtn} onClick={onClick}>{children}</button>;
 }
 
 /** SRS-25 FR-4.8: the six states of the report. */
 function Audit() {
-  const { status, report, old, progress } = useStore($dsAudit);
+  const { status, report, old, progress, rest } = useStore($dsAudit);
   // an edit made in another tab sends no signal
   useEffect(() => { checkRevision(); }, []);
   const action = (label, onClick) => <button type="button" className={panel.textBtn} onClick={onClick}>{label}</button>;
@@ -50,11 +50,14 @@ function Audit() {
       {status === 'none' && <p>Not checked yet.</p>}
       {failed && <div role="alert"><p>Could not read the design system.</p></div>}
       <div role="status">
-        {running && progress && <p>{`Reading components ${number(progress.done)} of ${number(progress.total)}`}</p>}
+        {running && progress && (
+          <p>{progress.of ? `Reading page ${number(progress.page)} of ${number(progress.of)}` : `Reading components ${number(progress.done)} of ${number(progress.total)}`}</p>
+        )}
       </div>
       {/* one button in one place, so that it keeps the focus whatever the check does */}
       <button ref={main} type="button" className={panel.textBtn} aria-disabled={running} onClick={() => { if (!running) checkAgain(); }}>{label}</button>
-      {running && progress && <StopButton next={main} />}
+      {running && progress && <PassingButton next={main} onClick={stopAudit}>Stop</PassingButton>}
+      {!running && rest && !old && report && !report.empty && <PassingButton next={main} onClick={checkRest}>Check the rest</PassingButton>}
       {report && !report.empty && <HealthReport report={report} old={old} />}
       {report?.empty && (
         <>

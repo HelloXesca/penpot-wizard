@@ -183,6 +183,7 @@ describe('SRS-25 FR-6.6, FR-6.7, FR-4.9', () => {
     const more = bad()
     // two buttons without a focus state (H-5), and a card outside the folder of the cards (H-2)
     more.components.push(...plainFive(), comp('b1', 'Button / Primary'), comp('b2', 'Button / Ghost'), comp('old', 'Old / Card'))
+    more.uses = { components: [], colours: [], tokens: [] }
     expect([...new Set(run(more).map((f) => f.rule))]).toEqual(HEALTH_RULES.map((r) => r.id))
   })
 
@@ -413,5 +414,34 @@ describe('SRS-25 FR-6.4 no double reports', () => {
     const found = run({ colours }, ['H-2', 'H-4', 'H-5'])
     expect(found.filter((f) => f.subject.id === 'm').map((f) => f.rule)).toEqual(['H-2', 'H-4'])
     expect(found.filter((f) => f.rule === 'H-5')).toEqual([])
+  })
+})
+
+describe('SRS-25 FR-6.2 H-7 not used in this file', () => {
+  const uses = (more = {}) => ({ components: [], colours: [], tokens: [], ...more })
+  const every = () => plainFive().map((c) => c.id)
+  const ids = (input) => of(input, 'H-7').map((f) => f.subject.name)
+
+  it('AC-15 (H-7): a component without a copy, a colour without a reference and a token no layer carries', () => {
+    const found = of({ colours: [colour('k1', 'Used'), colour('k2', 'Spare', '#000000')], sets: [set('a', [token('color.on', '#111111'), token('color.off', '#222222')])], uses: uses({ components: every().slice(1), colours: ['k1'], tokens: ['color.on'] }) }, 'H-7')
+    expect(found.map((f) => [f.subject.assetType, f.subject.name])).toEqual([['colour', 'Spare'], ['component', 'One'], ['token', 'color.off']])
+    expect(found[1]).toMatchObject({ level: 'hint', variant: 'unused', ask: false, message: 'Card / One is not used in this file.', fix: { text: 'Other files may use it.' } })
+  })
+
+  it('AC-15 (H-7): a token that only another token refers to is used, also from a set that is off', () => {
+    const sets = [set('a', [token('base.1', '#111111'), token('base.2', '#222222'), token('role', '{base.1}')]), set('dark', [token('other', '{base.2} * 2')], false)]
+    expect(ids({ sets, uses: uses({ components: every(), tokens: ['role'] }) })).toEqual([])
+  })
+
+  it('AC-15 (H-7): a variant set with one used variant is used', () => {
+    const members = ['a', 'b'].map((id) => comp(id, 'Button / Primary', { set: 's1' }))
+    expect(ids({ components: five(...members), uses: uses({ components: [...every(), 'b'] }) })).toEqual([])
+  })
+
+  it('AC-8: without a read of every page nothing is reported, and a mixed text silences the colours', () => {
+    const input = { colours: [colour('k', 'Spare')] }
+    expect(ids(input)).toEqual([])
+    expect(ids({ ...input, uses: uses({ components: every() }), mixedTexts: 1 })).toEqual([])
+    expect(ids({ ...input, uses: uses({ components: every() }) })).toEqual(['Spare'])
   })
 })
