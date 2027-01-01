@@ -19,7 +19,7 @@ figure a{position:relative;display:inline-block;vertical-align:top}.m{position:a
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
 const pic=(src,alt,label,marks)=>{const f=el('figure'),a=el('a'),i=el('img');i.src=a.href='/shots/'+src;i.alt=alt;a.append(i);for(const m of marks||[]){const b=el('span',null,'m'+(m.good?'':' no'));Object.assign(b.style,{left:m.x+'%',top:m.y+'%',width:m.w+'%',height:m.h+'%'});b.append(el('b',m.n+(m.good?' Good':' Bad')));a.append(b)}if(label)f.append(el('figcaption',label));f.append(a);return f}
 function part(p){const A=el('article');A.id='p'+p.id
- A.append(el('h2',p.id+' '+(p.title||p.name)),el('p',[p.result.ok?p.result.label:p.repair?'Repair in part '+p.repair:p.status==='left-out'?'Left out':'Switched off',p.name,p.pr&&'PR #'+p.pr].filter(Boolean).join(' · '),'tag'))
+ A.append(el('h2',p.id+' '+(p.title||p.name)),el('p',[p.result.ok?p.result.label:p.repair?'Repair in part '+p.repair:p.status==='left-out'?'Left out':'Switched off',p.name,p.pr&&'PR #'+p.pr,p.spike&&'Spike in part '+p.spike].filter(Boolean).join(' · '),'tag'))
  const D=el('dl'),row=(k,v)=>{if(!v||!v.length)return;const d=el('dd',Array.isArray(v)?null:v);if(Array.isArray(v)){const u=el('ul');v.forEach(x=>u.append(el('li',x)));d.append(u)}D.append(el('dt',k),d)}
  row('What it should do',p.goal);row('What went wrong',p.happened||p.note||'No explanation has been written yet.');row('Why',p.why);row('What is missing',p.missing);row('Size of the work',p.size);A.append(D)
  if(p.how){const h=el('p',p.how+' ','key');h.append(el('b','Good'),' marks what is right, ',el('b','Bad','no'),' marks what is wrong.');A.append(h)}

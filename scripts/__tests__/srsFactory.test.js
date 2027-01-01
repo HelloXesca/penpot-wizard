@@ -163,7 +163,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
   })
 
   it('shows a part that is off as finished but not working, until its repair works', () => {
-    py('update.py', '0.1', 'switched-off', '--pr', '7')
+    py('update.py', '0.1', 'switched-off', '--pr', '7', '--spike', '1.2')
     py('update.py', '0.1', '--repair', '1.1')
     const results = () => status().stages.flatMap((s) => s.parts.map((p) => p.result))
     const before = status()
@@ -287,7 +287,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(text).toContain('Running parts with a repair of a kind not recorded: 0.1 (1), 1.1 (6)\n')
     expect(status()).toMatchObject({ big_limit: 3, stages: [{ parts: [{ rounds: 1, small: 0, big: 0, no_kind: 1 }] }, { parts: [{ rounds: 6, no_kind: 6 }, { rounds: null, no_kind: null }] }] })
     expect(status()).not.toHaveProperty('rounds_limit')
-    py('update.py', '0.1', 'switched-off')
+    py('update.py', '0.1', 'switched-off', '--spike', '1.2')
     expect(py('status.py')).toContain('not working (switched off), 1 repair (kind not recorded) |')
     expect(py('status.py')).toContain('not recorded: 1.1 (6)\n')
   })
@@ -403,14 +403,14 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
   })
 
   it('plans no second spike for a repair part at the limit', () => {
-    py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+    py('update.py', '0.1', 'switched-off', '--repair', '1.1', '--spike', '1.2')
     py('update.py', '1.1', 'coding')
     const big = () => back('1.1', '--kind', 'big', '--by', 'reviewer')
     big()
     big()
     for (const out of [big(), big()]) {
-      expect(out).toContain('This is already a repair part, so add no second spike: the product owner decides (update.py PART --owner TEXT).')
-      expect(out).not.toContain('add a spike part')
+      expect(out).toContain('This problem already has its spike, so add no second one: the product owner decides (update.py PART --owner TEXT).')
+      expect(out).not.toContain('adds a spike')
     }
   })
 
@@ -506,6 +506,160 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(one.pace).toBeCloseTo(1, 1)
     expect(slow.pace).toBeGreaterThan(2)
     expect(slow.eta_ms).toBeGreaterThan(one.eta_ms)
+  })
+
+  const byId = (id) => progress().parts.find((p) => p.id === id)
+  const noSpike = () => status().no_spike
+
+  it('adds a spike for a part that is switched off, in its stage and with more hours for it', () => {
+    const hours = () => progress().stages.find((s) => s.id === '1').hours
+    patch('1.1', { lane: 'A' })
+    const before = hours()
+    expect(py('update.py', '1.1', 'switched-off')).toContain('1.1: spike 1.3 created. The orchestrator starts it next.')
+    expect(byId('1.3')).toEqual({ id: '1.3', stage: '1', lane: 'A', name: 'Spike: why SRS-1 step 1 is off', status: 'waiting', updated: null, pr: null, note: '', is_spike: true })
+    expect(progress().parts.map((p) => p.id)).toEqual(['0.1', '1.1', '1.2', '1.3'])
+    expect(byId('1.1').spike).toBe('1.3')
+    expect(hours()).toBe(Math.round((before * 3 / 2) * 1e4) / 1e4)
+    expect(py('update.py', '0.1', 'left-out')).toContain('0.1: spike 0.2 created.')
+    expect(progress().parts.map((p) => p.id)).toEqual(['0.1', '0.2', '1.1', '1.2', '1.3'])
+    expect(noSpike()).toEqual([])
+    expect(py('status.py')).toContain('Off without a spike: none')
+  })
+
+  it('links a spike that is named, and refuses one that is unknown or the part itself', () => {
+    const before = saved()
+    for (const wrong of ['9.9', '0.1', '']) {
+      const r = run('0.1', 'switched-off', '--spike', wrong)
+      expect(r.status).not.toBe(0)
+      expect(r.stderr).toContain('unknown spike part')
+    }
+    expect(run('--spike', '1.1').stderr).toContain('need a part')
+    expect(saved()).toBe(before)
+    expect(py('update.py', '0.1', 'switched-off', '--spike', '1.2')).not.toContain('created')
+    expect(byId('0.1').spike).toBe('1.2')
+    expect(progress().parts).toHaveLength(3)
+  })
+
+  it('adds no second spike for one problem', () => {
+    py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+    const count = () => progress().parts.length
+    expect(count()).toBe(4)
+    for (const to of ['switched-off', 'left-out']) py('update.py', '0.1', to)
+    py('update.py', '0.1', 'coding')
+    py('update.py', '0.1', 'switched-off')
+    expect(count()).toBe(4)
+    expect(py('update.py', '1.1', 'switched-off')).toContain('1.1: shares spike 0.2 with 0.1 (once per problem).')
+    expect([byId('1.1').spike, count()]).toEqual(['0.2', 4])
+    expect(py('update.py', '0.2', 'switched-off')).not.toContain('Off without a spike')
+    expect([count(), noSpike()]).toEqual([4, []])
+  })
+
+  it('links the part that waits for a repair that goes off without a spike', () => {
+    patch('0.1', { status: 'switched-off', repair: '1.1', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+    expect(noSpike()).toEqual(['0.1'])
+    expect(py('status.py')).toContain('Off without a spike: 0.1')
+    expect(py('update.py', '--spend', '0')).toContain('Off without a spike: 0.1. Link one with: update.py PART --spike SPIKE_PART')
+    py('update.py', '1.1', 'switched-off')
+    expect([byId('0.1').spike, byId('1.1').spike, noSpike()]).toEqual(['1.3', '1.3', []])
+  })
+
+  it('leaves the file unchanged when the text of a part that goes off is wrong', () => {
+    const before = saved()
+    writeFileSync(join(state, 'text.json'), '{}')
+    expect(run('0.1', 'switched-off', '--text', join(state, 'text.json')).status).not.toBe(0)
+    expect(saved()).toBe(before)
+  })
+
+  it('gives two parts that are switched off at once their own spikes', async () => {
+    const later = (id) => new Promise((done) => spawn('python3', ['update.py', id, 'switched-off'], { cwd: DIR, env: env() }).on('close', done))
+    await Promise.all(['1.1', '1.2'].map(later))
+    expect([byId('1.1').spike, byId('1.2').spike].sort()).toEqual(['1.3', '1.4'])
+  })
+
+  it('says at the limit whether a spike follows or the product owner decides', () => {
+    py('update.py', '1.1', 'coding')
+    for (let i = 0; i < 2; i++) back('1.1', '--kind', 'big', '--by', 'reviewer')
+    expect(back('1.1', '--kind', 'big', '--by', 'reviewer')).toContain('update.py then adds a spike by itself; one repair part follows when the spike finds a solution.')
+    py('update.py', '1.1', '--spike', '1.2')
+    expect(back('1.1', '--kind', 'big', '--by', 'reviewer')).toContain('This problem already has its spike')
+  })
+
+  const offAt = { status: 'switched-off', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' }
+  const more = (...ids) => {
+    const j = progress()
+    for (const id of ids) j.parts.push({ ...j.parts[2], id })
+    writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+  }
+  const refused = (why, ...args) => {
+    const before = saved()
+    const r = run(...args)
+    expect(r.status).not.toBe(0)
+    expect(r.stderr).toContain(why)
+    expect(saved()).toBe(before)
+  }
+
+  it('refuses a part that is off as a spike, unless it is a spike already', () => {
+    patch('1.2', offAt)
+    refused('part 1.2 is off, so it cannot be the spike', '0.1', 'switched-off', '--spike', '1.2')
+    py('update.py', '1.1', 'switched-off')
+    py('update.py', '1.3', 'switched-off')
+    py('update.py', '0.1', 'switched-off', '--spike', '1.3')
+    expect(byId('0.1').spike).toBe('1.3')
+  })
+
+  it('gives a spike no spike, so that no links go in a circle', () => {
+    py('update.py', '0.1', 'switched-off', '--spike', '1.1')
+    refused('part 1.1 is a spike itself', '1.1', '--spike', '0.1')
+    py('update.py', '1.2', 'switched-off')
+    refused('part 1.3 is a spike itself', '1.3', '--spike', '1.1')
+  })
+
+  it('removes a spike that nobody started once no part names it, with its hours', () => {
+    const hours = () => progress().stages.find((s) => s.id === '1').hours
+    const before = hours()
+    py('update.py', '1.1', 'switched-off')
+    expect(py('update.py', '1.1', '--spike', '1.2')).toContain('1.1: spike 1.3 removed, no part needs it any more.')
+    expect(byId('1.3')).toBeUndefined()
+    expect(hours()).toBeCloseTo(before, 3)
+  })
+
+  it.each([
+    ['another part names it as its spike', () => patch('0.1', { spike: '1.3' })],
+    ['another part names it as its repair', () => patch('0.1', { repair: '1.3' })],
+    ['it has started', () => patch('1.3', { started: '2026-01-31T09:00' })],
+    ['it is not waiting', () => patch('1.3', { status: 'trial', updated: '2026-01-31T09:00' })],
+    ['it is not marked as a spike', () => patch('1.3', { is_spike: false })],
+  ])('keeps the old spike when %s', (_, change) => {
+    py('update.py', '1.1', 'switched-off')
+    change()
+    expect(py('update.py', '1.1', '--spike', '1.2')).not.toContain('removed')
+    expect(byId('1.3')).toBeDefined()
+  })
+
+  it('counts all parts that repair links connect as one problem', () => {
+    more('1.4', '1.5')
+    // 0.1 and 1.2 are both repaired by 1.1, which is repaired by 1.4.
+    patch('0.1', { ...offAt, repair: '1.1' })
+    patch('1.2', { ...offAt, repair: '1.1' })
+    patch('1.1', { repair: '1.4' })
+    py('update.py', '1.4', 'switched-off')
+    const spike = byId('1.4').spike
+    expect([byId('0.1').spike, byId('1.2').spike]).toEqual([spike, spike])
+    expect(py('update.py', '1.1', 'switched-off')).toContain(`1.1: shares spike ${spike} with`)
+    expect(progress().parts.filter((p) => p.is_spike)).toHaveLength(1)
+    expect(status().stages.flatMap((s) => s.parts).filter((p) => p.had_spike).map((p) => p.id)).toEqual(['0.1', '1.1', '1.2', '1.4', spike])
+  })
+
+  it('finds the parts of a problem past cycles and unknown ids', () => {
+    const code = 'import json,off;f=[{"id":"a","repair":"b"},{"id":"b","repair":"a"},{"id":"c","repair":"b"},{"id":"d","repair":"z"}];print(json.dumps([sorted(off.problem(p,f)) for p in f]))'
+    expect(JSON.parse(py('-c', code))).toEqual([['a', 'b', 'c'], ['a', 'b', 'c'], ['a', 'b', 'c'], ['d']])
+  })
+
+  it('adds no spike for a part that goes off after its repair is merged', () => {
+    py('update.py', '1.1', 'merged')
+    expect(py('update.py', '0.1', 'switched-off', '--repair', '1.1')).not.toContain('created')
+    expect(progress().parts).toHaveLength(3)
+    expect(noSpike()).toEqual([])
   })
 
   describe('SRS Factory page', () => {
@@ -780,6 +934,67 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(block('Off or left out').querySelector('a')).toBe(link)
     })
 
+    const spikeBlock = () => block('Spike: find out why')
+    const spikeLines = () => items('Spike: find out why').map((l) => l.textContent)
+
+    it('lists the spikes in their own block, and counts the parts that have one', async () => {
+      await open()
+      expect(spikeLines()).toEqual(['No part is off'])
+      expect(spikeBlock().getAttribute('class')).toBe('')
+      py('update.py', '0.1', 'switched-off')
+      await refresh()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1', '1 of 1 part that is off has a spike'])
+      expect(items('Spike: find out why')[0].title).toBe('Spike: why Prepare the test build is off')
+      expect(spikeBlock().querySelector('[data-row]').getAttribute('data-row')).toBe('3')
+      const node = items('Spike: find out why')[0]
+      py('update.py', '0.2', 'trial')
+      await refresh()
+      expect(items('Spike: find out why')[0]).toBe(node)
+      expect(node.textContent).toBe('0.2 · Trial · for 0.1')
+      expect(spikeBlock().getAttribute('class')).toBe('on')
+      expect($('#dia .mv')).not.toBeNull()
+      py('update.py', '0.2', 'done')
+      py('update.py', '0.1', 'merged')
+      await refresh()
+      expect(spikeLines()).toEqual(['0.2 · Done · for 0.1', 'No part is off'])
+    })
+
+    it('lists a spike once for all the parts that share it', async () => {
+      py('update.py', '0.1', 'switched-off')
+      py('update.py', '1.1', 'switched-off', '--spike', '0.2')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1, 1.1', '2 of 2 parts that are off have a spike'])
+      for (const id of ['0.1', '1.1']) expect(row(id).children[4].textContent).toContain('Spike: part 0.2, waiting')
+    })
+
+    it('does not say that no part is off when only a spike or a repaired part is', async () => {
+      py('update.py', '0.1', 'switched-off')
+      py('update.py', '0.2', 'switched-off')
+      py('update.py', '0.1', 'merged')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Switched off · for 0.1', 'No part needs a spike'])
+    })
+
+    it('warns about a part that is off without a spike, and links the spike in the table', async () => {
+      patch('1.1', { status: 'switched-off', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+      py('update.py', '0.1', 'switched-off')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1', '1 of 2 parts that are off has a spike', 'No spike yet: 1.1'])
+      expect(spikeBlock().querySelector('.ov svg')).not.toBeNull()
+      expect(row('1.1').children[4].querySelector('.s-bad').textContent).toBe('No spike yet')
+      const link = row('0.1').children[4].querySelector('a')
+      expect([link.getAttribute('href'), link.getAttribute('aria-label')]).toEqual(['#r0.2', 'Go to part 0.2: Spike: why Prepare the test build is off'])
+      expect(row('0.1').children[4].textContent).toContain('Spike: part 0.2, waiting')
+      link.focus()
+      py('update.py', '0.1', '--note', 'Changed')
+      await refresh()
+      expect(focused()).toBe(link)
+      py('update.py', '0.1', '--repair', '1.2')
+      await refresh()
+      expect(row('0.1').querySelector('a[href^="#r"]').getAttribute('href')).toBe('#r1.2')
+      expect(focused()).toBe(link)
+    })
+
     it('shows the repairs of each part in the table, with the limit of 3 big ones', async () => {
       edit((j) => {
         for (const id of ['2', '3', '4', '5', '6']) j.parts.push({ ...j.parts[2], id: '1.' + (Number(id) + 1) })
@@ -796,7 +1011,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       }
       Object.assign(given, {
         1.1: { ...fields },
-        0.1: { repair: '1.8' },
+        0.1: { repair: '1.8', spike: '1.2' },
         1.8: { ...fields, rounds: 3, big: 3 },
       })
       edit((j) => {
