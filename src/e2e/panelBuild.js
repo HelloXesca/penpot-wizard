@@ -4,7 +4,7 @@
 import { runScript } from '@/codeMode/runScript.js'
 import { buildScreens } from '@/assets/tools/buildScreensTool'
 import { sendMessageToPlugin } from '@/utils/pluginUtils.js'
-import { createLimiter, MAX_DRAWERS, MIN_SCREENS, MAX_SCREENS, BUILD_SCREENS_AGENT_IDS } from '@/utils/screenBuild'
+import { createLimiter, MAX_DRAWERS, MIN_SCREENS, MAX_SCREENS, BUILD_SCREENS_AGENT_IDS, PAGE_CHANGED } from '@/utils/screenBuild'
 import { relocationBuilt, setRelocationBuilt } from '@/utils/relocationSwitch.js'
 import { $streamingMessage, startStreaming, addToolCall, updateToolCall, finalizeStreaming } from '@/stores/streamingMessageStore'
 import { addMessageToActive } from '@/stores/activeConversationStore'
@@ -81,7 +81,7 @@ export async function panelBuild({ screens = 4, widths = [], fail, empty, slowMs
   let maxAtOnce = 0
   let boardsMs = null
 
-  const runDrawer = async ({ query, parentToolCallId, abortSignal }) => {
+  const runDrawer = async ({ query, parentToolCallId, abortSignal, screenPage }) => {
     const n = Number(query.screen.name.split(' ')[1])
     boardIds[n - 1] = query.board.id
     running += 1
@@ -93,10 +93,13 @@ export async function panelBuild({ screens = 4, widths = [], fail, empty, slowMs
         const input = { description: `Draw part ${part} of screen ${n}`, code: standInCode(query.board.id, part, slowMs) }
         addToolCall({ toolCallId, toolName: 'run-script', state: 'started', input }, parentToolCallId)
         const askedMs = since()
+        // the page guard, as run-script passes it on for a real Drawer
         const r = await run({
+          pageId: screenPage?.id,
           code: input.code, signal: abortSignal, toolCallId,
           agentCodeMode: { engine: 'plugin', limits: { timeoutMs: Math.min(300000, 20000 + slowMs) } },
         })
+        if (screenPage && r.error?.message.includes(PAGE_CHANGED)) r.error = { type: 'Aborted', message: screenPage.refused() }
         updateToolCall(toolCallId, { state: r.success ? 'success' : 'error', output: r })
         scripts.push({
           screen: n, part, askedMs, waitMs: Math.max(0, since() - askedMs - Math.round(r.stats?.durationMs ?? 0)),

@@ -64,6 +64,16 @@ describe('panel-build', () => {
     expect(r.boards.map((b) => b.name)).toEqual(['Screen 1', 'Screen 3', 'Screen 4'])
   })
 
+  it('sends the scripts of a stand-in Drawer through the page guard', async () => {
+    const guarded = vi.fn(async (args) => (args.pageId === penpot.currentPage.id
+      ? { success: false, error: { type: 'ScriptError', message: 'The user opened another page' }, stats: {} }
+      : run(args)))
+    const r = await panelBuild({ screens: 2 }, { send, run: guarded })
+    expect(r.scripts.map((s) => s.errorType)).toEqual(['Aborted', 'Aborted'])
+    expect(r.screens.map((s) => s.status)).toEqual(['failed', 'failed'])
+    expect(r.screens[0].reason).toMatch(/^The user opened another page\. This screen is on page "E2E-speed 1"/)
+  })
+
   it('stops after the given time', async () => {
     const slow = vi.fn(async ({ signal }) => {
       await new Promise((r) => signal.addEventListener('abort', r))
