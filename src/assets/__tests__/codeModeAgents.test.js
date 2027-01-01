@@ -75,6 +75,7 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       expect(instructions).not.toContain('single tools for one-off edits')
       expect(tools['run-script'].description).not.toContain('single-operation tools')
     }
+    expect(buildAgentRuntime(listed()[1], { engineAvailable: true }).instructions).toContain('api.convertToComponent')
     const drawer = buildAgentRuntime(agents.find((a) => a.id === 'drawer'), { engineAvailable: true })
     expect(drawer.instructions).toContain('single tools for one-off edits')
   })

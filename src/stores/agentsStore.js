@@ -165,6 +165,7 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
       engine: config.engine,
       tools: selectApiTools(config),
       singleTools: !getsCodeMode(agent),
+      hint: getsCodeMode(agent) ? agent.scriptHint : undefined,
     });
   }
   // SRS-23 FR-2.7: only while project search is on.

@@ -1,7 +1,7 @@
 // Code-mode prompt block (SRS-3 FR-8.1, FR-8.2, plan v2 WP-1.8 "M1 prompt block").
 //
-// buildCodeModePrompt({ surface?, tools?, engine?, singleTools? }) -> string
-//   singleTools false: the agent has no single drawing tools (SRS-34 FR-6.1)
+// buildCodeModePrompt({ surface?, tools?, engine?, singleTools?, hint? }) -> string
+//   singleTools false: the agent has no single drawing tools (SRS-34 FR-6.1); hint: one more rule for it
 //   surface 'both' (default): rules + raw cheat sheet + api name list + both examples
 //   surface 'api'           : no raw penpot cheat sheet or raw example (also forced when engine is 'quickjs')
 //   surface 'penpot'        : no api list or facade example
@@ -84,11 +84,11 @@ export function estimatePromptTokens(text) {
   return Math.ceil(String(text ?? '').length / 4);
 }
 
-export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine, singleTools = true } = {}) {
+export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools, engine, singleTools = true, hint } = {}) {
   const effective = engine === 'quickjs' ? 'api' : surface;
   const showRaw = effective !== 'api';
   const showApi = effective !== 'penpot';
-  const parts = [singleTools ? RULES : RULES.replace(SINGLE_TOOLS_RULE, SCRIPT_ONLY_RULES)];
+  const parts = [singleTools ? RULES : RULES.replace(SINGLE_TOOLS_RULE, () => [SCRIPT_ONLY_RULES, hint].filter(Boolean).join('\n'))];
   if (showRaw) {
     // only in-scope tools are named, like the api list below
     const names = buildFunctionNames(tools.map((t) => t.id));
