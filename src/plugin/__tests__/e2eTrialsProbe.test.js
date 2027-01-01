@@ -104,6 +104,34 @@ describe('SRS-26 trial steps for strokes and token names', () => {
     expect(fake.calls.filter((c) => c.startsWith('set:'))).toEqual([])
   })
 
+  it('SRS-26 TR-1: use-token holds the block over the layout, and a second apply takes the token off', async () => {
+    const fake = file('E2E tokens')
+    const r = { id: 'r1', tokens: { fill: 'color.danger' } }
+    const token = { name: 'radius.md' }
+    r.applyToken = (t, props) => {
+      for (const p of props) r.tokens = r.tokens[p] === t.name ? { fill: r.tokens.fill } : { ...r.tokens, [p]: t.name }
+    }
+    const penpot = { ...fake.penpot, history: fake.penpot.history, waitForLayoutUpdate: async () => {}, currentPage: { name: 'E2E tokens', getShapeById: () => r }, library: { local: { tokens: { sets: [{ active: true, tokens: [token] }] } } } }
+    const out = await call({ op: 'use-token', shapeIds: [r.id], tokenName: 'radius.md', property: 'borderRadiusTopLeft', again: true }, penpot)
+    expect(out.payload).toMatchObject({ layers: 1, readable: 1, again: { readable: 0 } })
+    expect(out.payload.after[0].tokens).toEqual({ fill: 'color.danger', borderRadiusTopLeft: 'radius.md' })
+    expect(out.payload.again.after[0].tokens).toEqual({ fill: 'color.danger' })
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('SRS-26 TR-2: text-style applies in one block and reads the six values and what is kept', async () => {
+    const fake = file('E2E type')
+    const text = fake.penpot.createText('Hello')
+    const style = fake.penpot.library.local.createTypography()
+    style.fontSize = '16'
+    const begun = fake.history.begun
+    const out = await call({ op: 'text-style', shapeIds: [text.id], typographyId: style.id, waitMs: 0 }, fake.penpot)
+    expect(out.payload.after[0]).toMatchObject({ fontSize: '16', characters: 'Hello' })
+    expect(out.payload.before[0].characters).toBe('Hello')
+    expect(fake.history.begun - begun).toBe(1)
+    expect(fake.history.open).toBe(0)
+  })
+
   it('SRS-26 U-7: tokens-of gives the tokens of one layer', async () => {
     const fake = file('E2E tokens')
     const r = fake.penpot.createRectangle()
