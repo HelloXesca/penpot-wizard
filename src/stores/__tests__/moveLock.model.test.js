@@ -7,7 +7,8 @@
 // Part 6.15: screens also without a layout or in a row that closes up. Between an interruption and an answer somebody
 // moves, turns or resizes a screen, widens, deletes or adds a layer, or resizes a copy or an original. Then a question
 // without Continue writes nothing on Continue, Go back puts back for sure or is not offered, and a question with
-// Continue ends in one click.
+// Continue ends in one click. Part 6.15b: somebody also changes what is inside a copy or an original: no edited copy is
+// ever removed, and no version is offered over an edit made while the move stood open.
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
@@ -26,7 +27,12 @@ import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
 
 setRelocationBuilt(true)
 
-const sabotage = vi.hoisted(() => ({ browser: false, alwaysPasses: false, resizes: false }))
+const sabotage = vi.hoisted(() => ({ browser: false, alwaysPasses: false, resizes: false, blindInside: false }))
+// a comparison that finds every copy like its original
+vi.mock('../../plugin/replaceKind.js', async (original) => {
+  const real = await original()
+  return { ...real, sameInside: (copy, main) => sabotage.blindInside || real.sameInside(copy, main) }
+})
 // a check that passes whatever it finds
 vi.mock('../../utils/moveLock.js', async (original) => {
   const real = await original()
@@ -75,7 +81,7 @@ function reset() {
 }
 
 afterEach(() => {
-  Object.assign(sabotage, { browser: false, alwaysPasses: false, resizes: false })
+  Object.assign(sabotage, { browser: false, alwaysPasses: false, resizes: false, blindInside: false })
   reset()
   delete globalThis.penpot
   vi.restoreAllMocks()
@@ -168,6 +174,9 @@ async function walk(seed, reached, spoil = {}) {
   const layers = [title, neighbour].filter(Boolean)
   layers.forEach((id) => { put.widths[id] = s.f.record(id).width })
   const userMoved = new Set()
+  // the copies somebody edited inside, with what they wrote; and whether an edit was made beside an open move
+  const edits = new Map()
+  let editedOpen = false
   const locked = () => !!readLock(s.f.penpot) || !!readBrowserLock(fileId)
   const oops = []
   let told = false
@@ -193,10 +202,28 @@ async function walk(seed, reached, spoil = {}) {
   }
   /** FR-4.7: one change of a screen, of a layer in it, or of a copy or an original of the run. */
   let frameChanged = false
+  const fillsOf = (id) => JSON.stringify(s.f.record(s.kids(id)[0]).fills)
+  /** One value inside the copy of a run, or inside an original: no size changes. */
+  const editInside = (i, original) => {
+    const id = original ? mains[i] : ours(i)[0]
+    if (!id || !s.shape(id) || !s.kids(id).length) return
+    s.f.record(s.kids(id)[0]).fills = [{ fillColor: `#${String(Math.floor(next() * 1e6)).padStart(6, '0')}` }]
+    const unit = readLock(s.f.penpot)?.units.find((u) => u.id === mains[i])
+    // an edit of an original is no edit of the copies made of it later: only what is a copy now is followed
+    if (!original) edits.set(id, fillsOf(id))
+    if (unit && (original || unit.copy === id)) editedOpen = true
+    reached.add(original ? 'the user edited inside an original' : 'the user edited inside a copy')
+  }
   const byHandChange = () => {
-    const what = Math.floor(next() * 7)
+    // the edits inside are a walk of their own kind: without them a walk draws as before
+    const what = Math.floor(next() * (spoil.edits ? 9 : 7))
     const i = Math.floor(next() * mains.length)
     blur()
+    if (what > 6) {
+      frameChanged = false
+      editInside(i, what === 8)
+      return
+    }
     frameChanged = what === 0 || what === 3 || what === 4
     if (what === 1 && title && s.shape(title) && s.f.record(title).width < 200) {
       s.f.record(title).width += 60
@@ -257,12 +284,12 @@ async function walk(seed, reached, spoil = {}) {
     const i = mains.indexOf(id)
     if (inScreen(i)) return
     const kind = ['whole', 'untouched', 'extra', 'missing'][Math.floor(next() * 4)]
-    if (kind === 'untouched' || kind === 'missing') ours(i).forEach((c) => s.shape(c).remove())
+    if (kind === 'untouched' || kind === 'missing') ours(i).forEach((c) => { edits.delete(c); s.shape(c).remove() })
     if (kind === 'untouched' || kind === 'extra') {
       goBackTo(id, index, cell, others)
       // back in its screen at its old place; beside a copy it is the copy that was not laid out yet (part 6.9)
       // a row lays it out at once, and without a copy there is nothing left to lay out
-      if (!grid && !plain && !row && kind === 'extra') Object.assign(s.f.record(id), { x: 0, y: 0 })
+      if (!grid && !plain && !row && kind === 'extra') Object.assign(s.shape(id), { x: 0, y: 0 })
     }
     if (kind === 'untouched') mark(s.f.penpot, id, 'todo', { copy: null })
     else mark(s.f.penpot, id, 'moving')
@@ -409,7 +436,7 @@ async function walk(seed, reached, spoil = {}) {
         // the user repairs by hand what was left, so that the walk goes on
         mains.forEach((id, i) => {
           if (!half(i)) return
-          if (inScreen(i)) ours(i).forEach((c) => s.shape(c).remove())
+          if (inScreen(i)) ours(i).forEach((c) => { edits.delete(c); s.shape(c).remove() })
           else putIn(components[i].instance(), { row: 1 + Math.floor(i / 2), column: 1 + (i % 2) }, spots[mains[i]])
         })
         await s.f.penpot.waitForLayoutUpdate()
@@ -443,7 +470,7 @@ async function walk(seed, reached, spoil = {}) {
         touched = true
         reached.add('the user added a copy')
       } else if (!inScreen(i) && !locked() && ours(i).length) {
-        s.f.record(ours(i)[0]).x += 50
+        s.shape(ours(i)[0]).x += 50
         userMoved.add(ours(i)[0])
         touched = true
         reached.add('the user moved a copy')
@@ -491,6 +518,9 @@ async function walk(seed, reached, spoil = {}) {
     if (dead) await reload()
     calm = false
     if (oops.length) return oops[0]
+    if ([...edits].some(([id, fills]) => !s.shape(id) || fillsOf(id) !== fills)) return 'edited_kept'
+    if (!locked()) editedOpen = false
+    if (editedOpen && $dsMove.get().notice?.kind === 'interrupted' && $dsMove.get().notice.can.restore) return 'no_restore_over_edit'
     if ([...users].some((id) => !s.shape(id))) return 'user_copy_kept'
     // what the walk put somewhere is there still
     const moved = s.f.record(screen).x !== put.at[0] || s.f.record(screen).y !== put.at[1]
@@ -528,6 +558,7 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
   it('AC-1 (FR-1.1, FR-1.2, FR-1.4, FR-2.2, FR-2.3, FR-3.1): every invariant holds after every step, and the walks are not empty', async () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
+    expect(await first(RUNS, { edits: true }, reached)).toBeNull()
     expect([...reached].sort()).toEqual([
       'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
       'reloaded with a unit extra', 'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole',
@@ -537,6 +568,7 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
       'a repair refused', 'a variant set', 'the user added a copy', 'the user moved a copy', 'the user moved a main home',
       'a screen without layout', 'a row that closes up', 'the user moved a screen', 'a layer before was widened',
       'a layer before was deleted', 'continued after a change by hand',
+      'the user edited inside a copy', 'the user edited inside an original',
     ].sort())
   }, 600000)
 
@@ -549,6 +581,7 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     ['a check that always passes', 'cleared_when_checked', () => { sabotage.alwaysPasses = true }, { keeps: true }],
     ['a Go back that resizes the original', 'go_back_sure', () => { sabotage.resizes = true }, {}],
     ['a repair that writes a neighbour', 'hands_off', () => {}, { neighbour: true }],
+    ['a comparison that sees nothing inside a copy', 'edited_kept', () => { sabotage.blindInside = true }, { edits: true }],
   ])('AC-1: with %s the walks break %s', async (_name, invariant, set, spoil) => {
     set()
     expect(await first(RUNS, spoil)).toBe(invariant)

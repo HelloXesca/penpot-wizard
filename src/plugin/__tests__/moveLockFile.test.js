@@ -74,7 +74,7 @@ describe('SRS-36 FR-4.7 what the lock and the design keep of a screen', () => {
 
   it('keeps the screen where it stands, and distances and rotation of what is in it', () => {
     const s = placed()
-    expect(s.lock).toMatchObject({ v: 4, units: [{ box: [20, 10, 120, 40, 0] }] })
+    expect(s.lock).toMatchObject({ v: 5, units: [{ box: [20, 10, 120, 40, 0] }] })
     expect(s.lock.rest[s.screenId]).toEqual({ g: null, f: [70, 30, 600, 600, 0, 0, 0], l: '', kids: [[s.unit, 20, 10, 120, 40, 0], [s.out, -50, 0, 10, 10, 0]] })
     Object.assign(s.f.record(s.screenId), { rotation: 15, flipY: true })
     s.f.record(s.out).rotation = 15

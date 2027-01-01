@@ -250,7 +250,10 @@ export function createFakePenpot10(options = {}) {
         }
         attach(c, target, !flags.naturalChildOrdering || target.flex ? 0 : target.childIds.length);
         // a layout moves a child that is not absolute to its place
-        if (target.grid && !c.layoutChild?.absolute) Object.assign(c, { x: target.x, y: target.y });
+        if (target.grid && !c.layoutChild?.absolute) {
+          shiftTree(c, 'x', target.x - c.x);
+          shiftTree(c, 'y', target.y - c.y);
+        }
       },
       // and insertChild counts from the other end
       insertChild(i, child) {
@@ -356,7 +359,9 @@ export function createFakePenpot10(options = {}) {
         note(`set:${String(key)}`);
         if (!writable(rec)) return true; // S-2: ignored without an error
         if (key === 'name' && typeof value !== 'string') return true;
-        rec[key] = keep(value);
+        // as in Penpot, what is in a shape goes with it
+        if (key === 'x' || key === 'y') shiftTree(rec, key, value - rec[key]);
+        else rec[key] = keep(value);
         dropTokens(rec, key);
         return true;
       },
@@ -412,7 +417,10 @@ export function createFakePenpot10(options = {}) {
           if (kind === 'grid' && !(Number.isInteger(row) && row >= 0 && Number.isInteger(column) && column >= 0)) return;
           if (kind === 'grid') gridAppend(rec, c, row, column);
           attach(c, rec, rec.childIds.length);
-          if (kind === 'grid' && !c.layoutChild?.absolute) Object.assign(c, { x: rec.x, y: rec.y });
+          if (kind === 'grid' && !c.layoutChild?.absolute) {
+            shiftTree(c, 'x', rec.x - c.x);
+            shiftTree(c, 'y', rec.y - c.y);
+          }
         },
       });
     }

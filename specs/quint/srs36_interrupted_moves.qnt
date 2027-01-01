@@ -2,6 +2,8 @@
 // One run over UNITS components. "half" is a unit whose write was not checked: the copy or the main can be out of
 // place. A reload brings the file back to what Penpot had saved; the browser keeps its lock.
 // Part 6.15: a screen changed by hand after the interruption is not repaired. The question then has no Continue.
+// Part 6.15b: what somebody changed inside a copy or an original is compared: no copy with it is removed, and the
+// version is not restored over it.
 // Each G_ constant is one guard of the SRS. Switched off, it gives a mutant that must break the invariant beside it.
 module srs36_base {
   const G_BROWSER: bool   // FR-1.1 the lock is also kept in the browser
@@ -16,6 +18,7 @@ module srs36_base {
   const G_SAFEBACK: bool  // FR-3.4 the version is restored only while the screen is unchanged; after a change the component is put back alone, and only where its place is certain
   const G_WAYOUT: bool    // FR-3.3 Ignore is always offered
   const G_ELSEWHERE: bool // FR-3.4 the version is not offered when another screen of the run was changed by hand
+  const G_INSIDE: bool    // FR-4.7 the content of copies and originals is compared; not sure counts as edited
 
   pure val UNITS = Set(1, 2, 3)
 
@@ -24,6 +27,8 @@ module srs36_base {
   var anchored: bool         // that change leaves the place of the component certain (the screen moved, a neighbour changed): not turned, not resized
   var stuck: bool            // a Continue or a Go back on the half unit did not pass its check; kept in the lock
   var elsewhere: bool        // somebody changed, by hand, another screen of the run that the plugin compares
+  var inside: bool           // somebody changed what is inside the copy of the unfinished component
+  var insideDone: bool       // ... or inside another copy of the run, or inside an original
   var presses: int           // clicks on Continue in a row that left the question standing
   var fileLock: bool
   var browserLock: bool
@@ -34,7 +39,7 @@ module srs36_base {
   var losses: int            // locks lost by something outside: undo, cleared browser data, another browser
   var oops: { startedOver: bool, clearedEarly: bool, wroteChanged: bool, saidDone: bool, lostWork: bool }
   var saw: { damageAsked: bool, continued: bool, ignored: bool, quiet: bool, paused: bool, stopped: bool,
-    changed: bool, putBack: bool, onlyIgnore: bool, restored: bool, failed: bool }
+    changed: bool, putBack: bool, onlyIgnore: bool, restored: bool, failed: bool, edited: bool }
 
   pure def all_are(u: int -> str, s: str): bool = UNITS.forall(c => u.get(c) == s)
   val locked = fileLock or browserLock
@@ -42,14 +47,15 @@ module srs36_base {
   // FR-2.3: finished or never begun needs no question
   val settled = all_are(unit, "whole") or all_are(unit, "untouched")
   // the one verdict: what the plugin cannot be sure of counts as changed
-  val changedSeen = damaged and ((G_STRICT and touched) or stuck)
+  val changedSeen = damaged and ((G_STRICT and touched) or stuck or (G_INSIDE and inside))
   val canContinue = asked and not(changedSeen)
   val canRestore = asked and (if (G_SAFEBACK) not(changedSeen) else true) and not(G_ELSEWHERE and elsewhere)
-  val canPutBack = asked and not(canRestore) and damaged and (touched implies anchored) and not(stuck)
+    and not(G_INSIDE and (inside or insideDone))
+  val canPutBack = asked and not(canRestore) and damaged and (touched implies anchored) and not(stuck) and not(G_INSIDE and inside)
   val canIgnore = asked and (G_WAYOUT or not(changedSeen))
 
   action init = all {
-    elsewhere' = false,
+    elsewhere' = false, inside' = false, insideDone' = false,
     unit' = UNITS.mapBy(_ => "untouched"),
     fileLock' = false, browserLock' = false,
     saved' = { unit: UNITS.mapBy(_ => "untouched"), lock: false },
@@ -57,12 +63,12 @@ module srs36_base {
     touched' = false, anchored' = false, stuck' = false, presses' = 0,
     oops' = { startedOver: false, clearedEarly: false, wroteChanged: false, saidDone: false, lostWork: false },
     saw' = { damageAsked: false, continued: false, ignored: false, quiet: false, paused: false, stopped: false,
-      changed: false, putBack: false, onlyIgnore: false, restored: false, failed: false },
+      changed: false, putBack: false, onlyIgnore: false, restored: false, failed: false, edited: false },
   }
 
   // FR-1.2: both locks, and the save of the file, before the first change
   action start = all {
-    elsewhere' = false,
+    elsewhere' = false, inside' = false, insideDone' = false,
     phase == "ready", not(damaged),
     if (G_BLOCK) all { not(asked), not(locked) } else true,
     touched' = false, anchored' = false, stuck' = false, presses' = 0,
@@ -74,7 +80,7 @@ module srs36_base {
   }
 
   action write(c: int): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running", not(damaged), unit.get(c) == "untouched",
     unit' = unit.set(c, "half"),
@@ -84,7 +90,7 @@ module srs36_base {
 
   // FR-4: checked after the layout, and right
   action check(c: int): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running", unit.get(c) == "half",
     unit' = unit.set(c, "whole"),
@@ -94,7 +100,7 @@ module srs36_base {
 
   // FR-4.4: checked and wrong: put back, and the run can go on or stop
   action putBack(c: int): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running", unit.get(c) == "half",
     unit' = unit.set(c, "untouched"),
@@ -103,7 +109,7 @@ module srs36_base {
   }
 
   action save = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running",
     saved' = { unit: unit, lock: fileLock },
@@ -113,7 +119,7 @@ module srs36_base {
 
   // FR-1.4: the end of a run, also after Stop or a failure that was put back
   action endRun = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running",
     if (G_CHECKED) not(damaged) else true,
@@ -125,7 +131,7 @@ module srs36_base {
 
   // FR-2.1, FR-4.5: a run ends early with a unit in progress, as when another page is opened
   action pause = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "running", damaged,
     phase' = "ready", asked' = locked,
@@ -136,7 +142,7 @@ module srs36_base {
   // a reload, a closed tab or a crash, at any moment. What was changed by hand and what the lock says of a failed
   // answer are in the file, so they stay
   action reload = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = 0,
     phase != "shut",
     unit' = saved.unit, fileLock' = saved.lock,
@@ -145,7 +151,7 @@ module srs36_base {
   }
 
   action loseFileLock = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "shut", fileLock,
     fileLock' = false, saved' = saved.with("lock", false), losses' = losses + 1,
@@ -153,7 +159,7 @@ module srs36_base {
   }
 
   action loseBrowserLock = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     phase == "shut", browserLock,
     browserLock' = false, losses' = losses + 1,
@@ -165,7 +171,7 @@ module srs36_base {
     val looksFine = if (G_LOOK) settled else true
     val ask = locked and not(looksFine)
     all {
-      elsewhere' = elsewhere,
+      elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
       touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
       phase == "shut",
       phase' = "ready", asked' = ask,
@@ -174,23 +180,35 @@ module srs36_base {
       unit' = unit, told' = told, losses' = losses, oops' = oops,
       saw' = { ...saw, damageAsked: saw.damageAsked or (ask and damaged), quiet: saw.quiet or (locked and not(ask)),
         changed: saw.changed or (ask and damaged and G_STRICT and touched),
-        onlyIgnore: saw.onlyIgnore or (ask and damaged and G_STRICT and touched and not(anchored)) },
+        onlyIgnore: saw.onlyIgnore or (ask and damaged and G_STRICT and touched and not(anchored)),
+        edited: saw.edited or (ask and damaged and G_INSIDE and inside) },
     }
   }
 
   // FR-4.7: somebody changes the screen of the unit in progress while no run is on: moves, turns or resizes it, or
   // changes a layer in it. `keeps` says whether the place of the component is still certain
   action handChange(keeps: bool): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     phase != "running", damaged, not(touched),
     touched' = true, anchored' = keeps, stuck' = stuck, presses' = presses,
     unit' = unit, fileLock' = fileLock, browserLock' = browserLock, saved' = saved, phase' = phase,
     asked' = asked, told' = told, losses' = losses, oops' = oops, saw' = saw,
   }
 
+  // FR-4.7: somebody changes what is inside a copy or an original, without a size. `copy` says that it is the copy
+  // of the unfinished component
+  action handInside(copy: bool): bool = all {
+    elsewhere' = elsewhere,
+    inside' = (inside or (copy and damaged)), insideDone' = (insideDone or not(copy)),
+    phase != "running", locked,
+    unit' = unit, touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
+    fileLock' = fileLock, browserLock' = browserLock, saved' = saved, phase' = phase,
+    asked' = asked, told' = told, losses' = losses, oops' = oops, saw' = saw,
+  }
+
   // FR-3.4: a change on another screen of the run, which the plugin can compare
   action handElsewhere = all {
-    elsewhere' = true,
+    elsewhere' = true, inside' = inside, insideDone' = insideDone,
     phase != "running", locked,
     unit' = unit, touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     fileLock' = fileLock, browserLock' = browserLock, saved' = saved, phase' = phase,
@@ -200,7 +218,7 @@ module srs36_base {
   // FR-3.2: Continue, offered only on a screen that is as the plugin left it. It sets the unit right and checks it by
   // the verdict. `ok` is whether that check passes. A repair that does not pass is not tried again
   action continueRun(good: bool): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     canContinue,
     phase == "ready",
     // with nothing half done there is no repair that could fail: the run just goes on
@@ -215,7 +233,8 @@ module srs36_base {
       fileLock' = (if (done and not(ok)) false else G_FILE), browserLock' = (if (done and not(ok)) false else G_BROWSER),
       saved' = saved.with("lock", if (done and not(ok)) false else G_FILE),
       oops' = { ...oops, wroteChanged: oops.wroteChanged or (touched and damaged),
-        saidDone: oops.saidDone or (not(ok) and done and damaged) },
+        saidDone: oops.saidDone or (not(ok) and done and damaged),
+        lostWork: oops.lostWork or (inside and damaged) },
       saw' = { ...saw, continued: saw.continued or ok, failed: saw.failed or (not(ok) and not(done) and damaged) },
     },
     touched' = touched, anchored' = anchored, told' = false, losses' = 0,
@@ -223,7 +242,7 @@ module srs36_base {
 
   // FR-1.4, FR-3.2: Continue is refused or stopped before its repair (an agent turn, a fix, Stop, another page)
   action continueStopped = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     canContinue, phase == "ready",
     val keep = G_REPAIR or not(damaged)
@@ -238,7 +257,7 @@ module srs36_base {
 
   // FR-3.3: changes nothing in the design
   action ignore = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     touched' = touched, anchored' = anchored, stuck' = stuck, presses' = presses,
     canIgnore, phase == "ready",
     unit' = unit, fileLock' = false, browserLock' = false, saved' = { unit: unit, lock: false },
@@ -248,20 +267,20 @@ module srs36_base {
 
   // FR-3.4, screen unchanged: the version from before the move, after the warning. It takes everything back
   action restore = all {
-    elsewhere' = false,
+    elsewhere' = false, inside' = false, insideDone' = false,
     canRestore, phase == "ready",
     unit' = UNITS.mapBy(_ => "untouched"),
     fileLock' = false, browserLock' = false, saved' = { unit: UNITS.mapBy(_ => "untouched"), lock: false },
     phase' = phase, asked' = false, told' = false, losses' = losses,
     touched' = false, anchored' = false, stuck' = false, presses' = 0,
-    oops' = oops.with("lostWork", oops.lostWork or (touched and damaged) or elsewhere),
+    oops' = oops.with("lostWork", oops.lostWork or (touched and damaged) or elsewhere or inside or insideDone),
     saw' = saw.with("restored", true),
   }
 
   // FR-3.4, screen changed: only the unfinished component goes back into its screen, and only where its place is
   // certain. What the user changed stays. `ok` is whether the check after it passes; if not, it says so
   action putBackAlone(ok: bool): bool = all {
-    elsewhere' = elsewhere,
+    elsewhere' = elsewhere, inside' = inside, insideDone' = insideDone,
     canPutBack, phase == "ready",
     val done = ok or not(G_VERIFY)
     all {
@@ -271,7 +290,7 @@ module srs36_base {
       fileLock' = (fileLock and not(done)), browserLock' = (browserLock and not(done)),
       saved' = if (done) { unit: if (ok) unit.keys().mapBy(c => if (unit.get(c) == "half") "untouched" else unit.get(c)) else unit, lock: false }
         else saved,
-      oops' = oops.with("saidDone", oops.saidDone or (not(ok) and done)),
+      oops' = oops.with("saidDone", oops.saidDone or (not(ok) and done)).with("lostWork", oops.lostWork or (inside and damaged)),
       saw' = saw.with("putBack", saw.putBack or ok),
     },
     touched' = touched, anchored' = anchored, presses' = presses,
@@ -285,6 +304,7 @@ module srs36_base {
     { nondet keeps = Set(true, false).oneOf()  handChange(keeps) },
     { nondet ok = Set(true, false).oneOf()  any { continueRun(ok), putBackAlone(ok) } },
     continueStopped, ignore, restore, handElsewhere,
+    { nondet copy = Set(true, false).oneOf()  handInside(copy) },
   }
 
   // FR-1.1, FR-2.2: with at most one lock lost, damage is never silent once the plugin is open
@@ -303,7 +323,7 @@ module srs36_base {
   val hands_off_changed = not(oops.wroteChanged)
   // FR-3.2, FR-3.4: never "done" while a component is unfinished
   val never_done_wrong = not(oops.saidDone)
-  // FR-3.4: Go back never takes away what was changed by hand on that screen
+  // FR-3.4, FR-4.7: nothing changed by hand is removed or overwritten, on a screen or inside a copy or an original
   val no_work_lost = not(oops.lostWork)
   // FR-3.3: the question always has a way out
   val way_out = asked implies (canContinue or canRestore or canPutBack or canIgnore)
@@ -325,44 +345,48 @@ module srs36_base {
   val w_only_ignore = not(saw.onlyIgnore)
   val w_restored = not(saw.restored)
   val w_failed = not(saw.failed)
+  val w_edited = not(saw.edited)
 }
 
 module srs36_interrupted_moves {
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_browser { // never_silent
-  import srs36_base(G_BROWSER = false, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = false, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_file { // never_silent
-  import srs36_base(G_BROWSER = true, G_FILE = false, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = false, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_look { // never_silent
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = false, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = false, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_block { // no_second_move
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = false, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = false, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_clear_early { // cleared_when_checked
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = false, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = false, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_end_unrepaired { // cleared_when_checked
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = false, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = false, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_loose { // hands_off_changed
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = false, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = false, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_verify { // never_done_wrong
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = false, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = false, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_again { // continue_ends
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = false, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = false, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_restore_changed { // no_work_lost
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = false, G_WAYOUT = true, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = false, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_no_way_out { // way_out
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = false, G_ELSEWHERE = true).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = false, G_ELSEWHERE = true, G_INSIDE = true).*
 }
 module mut_restore_elsewhere { // no_work_lost
-  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = false).*
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = false, G_INSIDE = true).*
+}
+module mut_blind_inside { // no_work_lost
+  import srs36_base(G_BROWSER = true, G_FILE = true, G_LOOK = true, G_BLOCK = true, G_CHECKED = true, G_REPAIR = true, G_STRICT = true, G_VERIFY = true, G_ONCE = true, G_SAFEBACK = true, G_WAYOUT = true, G_ELSEWHERE = true, G_INSIDE = false).*
 }

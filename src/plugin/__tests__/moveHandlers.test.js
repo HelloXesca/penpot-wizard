@@ -12,6 +12,7 @@ import { moveFile } from './moveFixtures.js'
 import { mark, readDesign, readLock, writeLock } from '../moveLockFile.js'
 import { verdictsOf } from '../../utils/moveLock.js'
 import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
+import { readFileSync } from 'node:fs'
 
 // SRS-25 §9.4: built and switched off; on for these tests
 setRelocationBuilt(true)
@@ -467,6 +468,70 @@ describe('SRS-36 FR-4.7 after an interruption', () => {
     expect([reply.payload.reason, writes(s), s.f.calls, lockUnit(s).st]).toEqual(['changed', [], [], 'moving'])
   })
 
+  const INSIDE = {
+    'a fill': (s, id) => { s.f.record(s.kids(id)[0]).fills = [{ fillColor: '#ff0000' }] },
+    'a flip': (s, id) => { s.f.record(s.kids(id)[0]).flipX = true },
+    'a hidden layer': (s, id) => { s.f.record(s.kids(id)[0]).hidden = true },
+    'a layer added': (s, id) => s.inside(id, 'text', { characters: 'Sign in' }),
+    'a layer moved': (s, id) => { s.f.record(s.kids(id)[0]).x += 7 },
+  }
+  const everyEdit = ['plain', 'row', 'grid'].flatMap((kind) => Object.keys(INSIDE).map((name) => [kind, name]))
+
+  it.each(everyEdit)('%s screen, %s inside the copy that stays: Continue and Go back write nothing (B1)', async (kind, name) => {
+    const s = await cut(kind)
+    const id = s.copy()
+    INSIDE[name](s, id)
+    expect(verdict(s)).toMatchObject({ state: 'changed', left: ['edited'], back: false })
+    for (const how of [undefined, { back: true }]) {
+      const reply = await mend(s, how)
+      expect([reply.payload.reason, writes(s), s.copy()]).toEqual(['changed', [], id])
+    }
+  })
+
+  /** The original back in its screen beside the run's copy, as a rollback of Penpot leaves them. */
+  function beside() {
+    const s = file('plain')
+    const lock = s.lockFor([s.unit])
+    const copy = s.component.instance()
+    s.shape(s.screenId).appendChild(copy)
+    Object.assign(copy, { x: s.shape(s.unit).x, y: s.shape(s.unit).y })
+    Object.assign(lock.units[0], { copy: copy.id, st: 'moving' })
+    writeLock(s.f.penpot, lock)
+    return { ...s, copy: copy.id }
+  }
+
+  it.each(Object.keys(INSIDE))('an edited copy beside its original (%s) stays after MOVE_BACK, which says so', async (name) => {
+    const s = beside()
+    INSIDE[name](s, s.copy)
+    const reply = await send(T.MOVE_BACK, { unitId: s.unit, copyId: s.copy })
+    expect(reply.payload).toMatchObject({ removed: false, copyLeft: true, edited: true })
+    expect(s.kids(s.screenId)).toContain(s.copy)
+  })
+
+  it('an untouched copy beside its original is removed by MOVE_BACK', async () => {
+    const s = beside()
+    const reply = await send(T.MOVE_BACK, { unitId: s.unit, copyId: s.copy })
+    expect(reply.payload).toMatchObject({ removed: true, copyLeft: false })
+  })
+
+  it('no wait stands between a comparison and the removal it allows', () => {
+    const source = (name) => readFileSync(`src/plugin/${name}.js`, 'utf8')
+    const [handlers, kind] = [source('moveHandlers'), source('moveKind')]
+    const sites = [
+      [handlers, 'async function putBack(', 'copy.remove()'], [handlers, 'async function putBack(', 'returnMain('],
+      [handlers, 'async function mend(', 'extra.remove()'], [handlers, 'async function back(', 'copy.shape.remove()'],
+      [kind, 'function startBack(', 'copy.remove()'], [kind, 'function startBack(', 'returnMain('],
+    ]
+    for (const [text, head, write] of sites) {
+      const body = text.slice(text.indexOf(head), text.indexOf('\n}\n', text.indexOf(head)))
+      const at = body.indexOf(write)
+      const check = body.lastIndexOf('sameInside(', at)
+      expect([head, write, at > 0, check > 0, body.slice(check, at).includes('await')]).toEqual([head, write, true, true, false])
+    }
+    // a new removal is added to the list above
+    expect([handlers, kind].map((t) => t.match(/\.remove\(\)/g).length)).toEqual([3, 2])
+  })
+
   // a row closes up when its copy goes: that is a change
   it.each(['plain', 'grid'])('%s screen as the plugin left it: a missing copy is placed and the unit is checked', async (kind) => {
     const s = await cut(kind)
@@ -478,7 +543,7 @@ describe('SRS-36 FR-4.7 after an interruption', () => {
 
   it('FR-4.3: a copy that is not laid out yet is laid out, and nothing of it is written', async () => {
     const s = await cut('row')
-    Object.assign(s.f.record(s.copy()), { x: 0, y: 0 })
+    Object.assign(s.shape(s.copy()), { x: 0, y: 0 })
     s.f.calls.length = 0
     expect((await send(T.MOVE_MEND, { runId: s.runId, id: s.unit })).success).toBe(true)
     expect([writes(s), s.rel(), lockUnit(s).st]).toEqual([[], s.was, 'checked'])
@@ -499,7 +564,7 @@ describe('SRS-36 FR-4.7 after an interruption', () => {
     const s = await cut('plain')
     s.shape(s.copy()).remove()
     // the placed copy lands somewhere else
-    s.f.penpot.waitForLayoutUpdate = async () => { if (s.copy()) s.f.record(s.copy()).x += 7 }
+    s.f.penpot.waitForLayoutUpdate = async () => { if (s.copy()) s.shape(s.copy()).x += 7 }
     expect((await send(T.MOVE_MEND, { runId: s.runId, id: s.unit })).payload.reason).toBe('stays')
     expect([lockUnit(s).x, verdict(s).state]).toEqual([1, 'changed'])
     s.f.calls.length = 0

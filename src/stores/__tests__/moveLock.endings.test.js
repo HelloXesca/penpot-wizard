@@ -78,19 +78,19 @@ const FAULTS = {
   tracks: (s) => { s.f.record(s.screen).grid.columns.push({ type: 'flex', value: 1 }) },
   // FR-4.7: the copy stands elsewhere in its screen, or in another cell of it, or is not laid out
   'missing and moved': (s) => { FAULTS.missing(s); s.shape(s.screen).parentX += 500 },
-  misplaced: (s) => { s.f.record(s.copies()[0]).x += 40 },
+  misplaced: (s) => { s.shape(s.copies()[0]).x += 40 },
   slot: (s) => { s.f.record(s.copies()[0]).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 } },
   // Penpot has not placed the copy in its layout yet
   layout: (s) => {
     const [copy, screen] = [s.f.record(s.copies()[0]), s.f.record(s.screen)]
     copy.was = { [s.screen]: [copy.x - screen.x, copy.y - screen.y] }
-    copy.x += 30
+    s.shape(s.copies()[0]).x += 30
   },
   'two at once': (s) => { FAULTS.misplaced(s); FAULTS.shifted(s) },
   // the component lies outside its board, which has no layout to bring it back
   outside: (s) => {
     delete s.f.record(s.home).flex
-    s.f.record(s.units[0]).x += 2000
+    s.shape(s.units[0]).x += 2000
   },
   // the component is broken and, while the run ends, its screen cannot be read
   unreadable: (s) => {

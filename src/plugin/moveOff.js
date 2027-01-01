@@ -17,4 +17,4 @@ export const moveHandlers = {
 };
 
 // READ_DS part `lock`: nothing of a move was ever written, so there is none to read
-export const lockPart = () => ({ file: null, stale: false, session: pp().currentUser?.sessionId ?? null, fileId: pp().currentFile.id, reads: null });
+export const lockPart = () => ({ file: null, stale: false, old: false, session: pp().currentUser?.sessionId ?? null, fileId: pp().currentFile.id, reads: null });

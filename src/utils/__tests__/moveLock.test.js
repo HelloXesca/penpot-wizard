@@ -11,18 +11,18 @@ const title = ['t', 100, 10, 200, 20, 0]
 const foot = ['n', 100, 400, 120, 40, 0]
 const rest = { g: null, f: F, l: '', kids: [title, ['m', ...BOX], foot] }
 const unit = (extra) => ({
-  id: 'm', c: 'comp', h: 'home', s: 's', p: 's', i: 1, box: BOX, cell: null, copy: 'k', st: 'moving', bare: false, ...extra,
+  id: 'm', c: 'comp', h: 'home', s: 's', p: 's', i: 1, box: BOX, cell: null, copy: 'k', st: 'moving', bare: false, e: 'i', ...extra,
 })
 const copyOf = (extra) => ({ id: 'k', box: BOX, cell: null, abs: false, ...extra })
 /** The design after a whole move. */
 const read = (extra) => ({
   main: { parent: 'home', box: [-800, 0, 120, 40, 0] }, home: HOME, homeName: 'Components', gone: false, lay: false, f: F, l: '',
-  copies: [copyOf()], stray: false, kids: [title, ['k', ...BOX], foot], name: 'Button', screen: 'Login', ...extra,
+  copies: [copyOf()], stray: false, kids: [title, ['k', ...BOX], foot], name: 'Button', screen: 'Login', inside: 'i', ...extra,
 })
 const HOLE = { copies: [], kids: [title, foot] }
 const IN_SCREEN = { main: { parent: 's', box: [170, 80, 120, 40, 0] }, copies: [], kids: [title, ['m', ...BOX], foot] }
 const BESIDE = { main: IN_SCREEN.main, kids: [title, ['m', ...BOX], ['k', ...BOX], foot] }
-const lock = (units = [unit()], extra) => ({ v: 4, run: 'move-100', by: 'me', at: 1000, units, rest: { s: rest }, ...extra })
+const lock = (units = [unit()], extra) => ({ v: 5, run: 'move-100', by: 'me', at: 1000, units, rest: { s: rest }, ...extra })
 const of = (r = {}, u, extra) => verdictsOf(lock([unit(u)], extra), { m: read(r) }, true).m
 const judge = (args, r = { m: read() }) => judgeLock({ session: 'me', now: 2000, ...args }, r)
 const lost = { m: read(HOLE) }
@@ -149,7 +149,7 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect([parseLock('{'), parseLock(''), parseLock(null), parseLock('{"v":1,"c":"x"}')]).toEqual([null, null, null, null])
     expect(judge({})).toEqual({ action: 'none' })
     expect(parseLock('{"v":3,"units":[]}')).toBeNull()
-    expect(parseLock('{"v":4,"units":[]}')).toEqual({ v: 4, units: [] })
+    expect(parseLock('{"v":5,"units":[]}')).toEqual({ v: 5, units: [] })
   })
 
   it('AC-2: of two locks the newer run counts; of one run the state of the file and either copy id', () => {
@@ -313,5 +313,48 @@ describe('SRS-36 FR-3.6 what the question says', () => {
     const four = ['a', 'b', 'c', 'd'].map((name) => fault({ name }))
     expect(said(four).text).toContain('And 1 more.')
     expect(said(four, can).note).toBe('Go back puts a, b, c and 1 more back into their screens. Nothing else changes.')
+  })
+})
+
+describe('SRS-36 FR-4.7, FR-3.4: what somebody changed inside a copy or an original (B1)', () => {
+  const edited = (r) => ({ ...r, copies: (r.copies ?? [copyOf()]).map((c) => ({ ...c, edited: true })) })
+
+  it.each([
+    ['beside the original', edited(BESIDE), {}, ['extra', 'edited']],
+    ['beside the original, checked and taken back by Penpot', edited(BESIDE), { st: 'checked' }, ['extra', 'edited']],
+    ['left in the screen, the original already home', edited({}), {}, ['edited']],
+  ])('an edited copy %s counts as changed, and nothing puts it back', (_name, r, u, left) => {
+    expect(of(r, u)).toMatchObject({ state: 'changed', left, back: false })
+  })
+
+  it('a moved and checked component whose copy was edited later does not hold the others', () => {
+    const units = [unit(), unit({ id: 'x', st: 'checked' })]
+    const out = judge({ file: lock(units) }, { m: read(HOLE), x: read(edited({})) })
+    expect(out.verdicts.x.state).toBe('finished')
+    expect(answers(out.summary)).toEqual({ go: true, restore: false, back: true })
+  })
+
+  it.each([
+    ['an original was edited', {}, { inside: 'other' }],
+    ['the lock has nothing of the original', { e: null }, {}],
+    ['the original cannot be told', {}, { inside: null }],
+  ])('the version is not offered when %s', (_name, u, r) => {
+    const out = judge({ file: lock([unit(u)]) }, { m: read({ ...HOLE, ...r }) })
+    expect(answers(out.summary)).toMatchObject({ go: true, restore: false })
+  })
+
+  it('the question names the copy and says why only Ignore is left', () => {
+    const out = judge({ file: lock() }, { m: read(edited(BESIDE)) })
+    const can = answers(out.summary)
+    expect(can).toEqual({ go: false, restore: false, back: false })
+    const { text, note } = interruptedText(out.summary, can)
+    expect(text).toContain('The copy of Button in Login was edited since the move stopped, so the plugin does not remove it.')
+    expect(note).toBe('Continue and Go back would remove that copy. Ignore keeps everything as it is: delete the copy or the original yourself.')
+  })
+
+  it('FR-1.5: the state after three undos of a finished move, with the copy gone, asks (fault 37)', () => {
+    const units = [unit({ st: 'checked' }), unit({ id: 'b', st: 'moving', copy: null }), unit({ id: 'c', st: 'todo', copy: null })]
+    const design = { m: read(HOLE), b: read(HOLE), c: read(HOLE) }
+    expect(judge({ file: lock(units), ended: ['move-100'] }, design).action).toBe('ask')
   })
 })

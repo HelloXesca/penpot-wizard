@@ -486,6 +486,7 @@ async function judgeOnce() {
   if (!picked) {
     if (read.stale) await send(T.MOVE_END, { clear: true });
     dropQuestion();
+    if (read.old) noticed({ kind: 'kept', text: MOVE_TEXTS.olderMove });
     return false;
   }
   // the design is read for the units of the lock that counts
@@ -707,6 +708,8 @@ export async function restoreVersion() {
   await ended;
   const { version } = $dsMove.get();
   if (!version || stateIs('running')) return;
+  // SRS-36 FR-3.4: with an open lock, judged again at the click: what was edited since is not overwritten
+  if (await judgeLocks() && !(found?.summary && answers(found.summary).restore)) return;
   const res = await send(T.RESTORE_VERSION, { createdAt: version.createdAt, label: version.label, wait: true });
   if (res.success) {
     dispatch({ type: 'new-plan' });
@@ -734,7 +737,10 @@ async function backAll(open) {
     const res = await (open ? backOnPage(unit) : send(T.MOVE_BACK, { unitId: unit.unitId, copyId: unit.copyId, componentId: unit.componentId }));
     if (!res.success || !waiting.includes(unit)) continue;
     waiting = waiting.filter((w) => w !== unit);
-    if (res.payload?.copyLeft) noticed({ kind: 'kept', text: MOVE_TEXTS.copyKept(unit.name) });
+    if (res.payload?.copyLeft) {
+      const text = res.payload.edited ? MOVE_TEXTS.leftEdited : MOVE_TEXTS.copyKept;
+      noticed({ kind: 'kept', text: text(unit.name) });
+    }
   }
   if (waiting.length) {
     noticed({ kind: 'rollback', text: MOVE_TEXTS.rollbackPending(waiting[0].name) });

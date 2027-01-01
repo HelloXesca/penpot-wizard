@@ -8,7 +8,7 @@ import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { copiesOf, unitState } from './dsReads';
 import { isCopyIn, mark, off, outerOf, placesOf, readLock, writeRest } from './moveLockFile';
-import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
+import { dressCopy, layoutLost, layoutOf, writeLayout, sameInside } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
 // FR-5.6: what "still as the plan showed it" compares
@@ -254,6 +254,8 @@ function startBack(pp, target, made, outcome) {
   made.outcome = outcome;
   if (pp.currentPage.id !== made.page) return 'later';
   const copy = made.copyId && at(pp, made.copyId);
+  // after a wait for the page the user can have edited the copy: then nothing is taken back, and the lock asks
+  if (made.later && copy && !sameInside(copy, findShapeAnywhere(target.id)?.shape)) return 'unknown';
   // in a grid the copy goes first and the layout runs, else the arriving main gets a new column
   if (made.component && copy && parentOf(pp, made).grid) {
     copy.remove();
@@ -375,6 +377,8 @@ export const moveUnit = {
   settle(target, pp, args, expects, made, go, waited) {
     // the write threw before its first change
     if (!made.unit) return 'failed';
-    return withNaturalOrder(pp, () => PHASES[made.phase](pp, target, args, expects, made, go, waited));
+    const out = withNaturalOrder(pp, () => PHASES[made.phase](pp, target, args, expects, made, go, waited));
+    if (out === 'later') made.later = true;
+    return out;
   },
 };

@@ -125,6 +125,10 @@ export const MOVE_TEXTS = {
     const takes = copies ? ` and removes ${one ? 'its copy' : 'their copies'}` : '';
     return `Go back puts ${listed(names)} back into ${one ? screen : 'their screens'}${takes}. Nothing else changes.`;
   },
+  copyEdited: (name, screen) => `The copy of ${name} in ${screen} was edited since the move stopped, so the plugin does not remove it.`,
+  editedOnlyIgnore: 'Continue and Go back would remove that copy. Ignore keeps everything as it is: delete the copy or the original yourself.',
+  leftEdited: (name) => `The copy of ${name} was edited, so it was not removed. Delete it yourself if you do not want it.`,
+  olderMove: 'A move was interrupted by an older version of the plugin. Check your screens.',
   cantPutBack: "The plugin can't put it back safely. The version from before the move is in Penpot's history. Restoring it there also removes every change made since then.",
   cantGoBack: "Something was changed since the move stopped, so the plugin doesn't restore a version. The one from before the move is in Penpot's history. Restoring it there also removes every change made since then.",
   ignoreKeeps: (what) => `Ignore changes nothing: ${what}`,
@@ -160,6 +164,7 @@ const lines = (list, text) => [...list.slice(0, NAMED).map(text), list.length > 
 
 function line({ left, changed, x, name, screen }) {
   const T = MOVE_TEXTS;
+  if (left.includes('edited')) return [x === 1 && T.notFinished(name, screen), T.copyEdited(name, screen)].filter(Boolean).join(' ');
   if (x === 2) return T.unsure(name, screen);
   if (changed) {
     const said = (left[0] === 'missing' && T.changedMissing) || (left[0] === 'extra' && T.changedExtra) || T.changedThere;
@@ -183,6 +188,7 @@ export function interruptedText({ moved, total, faults }, can) {
   return {
     text: `${T.interrupted(moved, total)} ${said.length ? lines(said, line) : T.nothingMissing}`,
     stays: faults.length ? lines(faults, kept) : null,
-    note: (can.back && alone()) || (!can.restore && (faults.length ? T.cantPutBack : T.cantGoBack)) || null,
+    note: (can.back && alone()) || (faults.some((f) => f.left.includes('edited') && f.left.includes('extra')) && T.editedOnlyIgnore)
+      || (!can.restore && (faults.length ? T.cantPutBack : T.cantGoBack)) || null,
   };
 }

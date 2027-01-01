@@ -4,7 +4,7 @@ import { hashOf, parseLock } from '../utils/moveLock';
 import { findShapeAnywhere, pageById, pp as penpotNow } from './api10/common';
 import { withNaturalOrder } from './beautyTree';
 import { cellOf, unitState } from './dsReads';
-import { layoutOf } from './replaceKind';
+import { insideOf, layKey, layoutOf, sameInside } from './replaceKind';
 import { DS_MOVE_KEY, DS_MOVE_REST_KEY, SKILLS_NAMESPACE } from './skillHandlers';
 
 const get = (pp, key) => pp.currentFile.getSharedPluginData(SKILLS_NAMESPACE, key) || '';
@@ -20,18 +20,15 @@ export const off = (shape, parent = shape.parent) => {
 };
 // where a parent stands on the page, and its size, rotation and flip
 const frame = (p) => (p?.parent ? [...box(p), p.rotation ?? 0, +!!p.flipX, +!!p.flipY] : null);
-const LAYOUT = ('dir wrap alignItems alignContent justifyItems justifyContent rowGap columnGap topPadding rightPadding '
-  + 'bottomPadding leftPadding horizontalSizing verticalSizing').split(' ');
-const layKey = (p) => {
-  const layout = p?.flex || p?.grid;
-  if (!layout) return '';
-  const lines = p.grid ? [p.grid.rows, p.grid.columns].map((all) => Array.from(all, (t) => [t.type, t.value])) : [];
-  return JSON.stringify([...LAYOUT.map((k) => layout[k] ?? null), ...lines]);
-};
 /** The places of the children of a parent, as the lock keeps them. */
 export const placesOf = (parent) => ({
   g: tracks(parent), f: frame(parent), l: layKey(parent), kids: Array.from(parent.children, (c) => [c.id, ...off(c, parent)]),
 });
+// the content of a component, as a number: no name and no word is kept (NFR-2)
+const insideHash = (shape) => {
+  const text = insideOf(shape);
+  return text && hashOf({ name: text });
+};
 // a component in a board inside a screen: the screen's size, rotation and flip are kept too
 export const outerOf = (screenId, parentId) => (screenId && screenId !== parentId
   ? { o: frame(findShapeAnywhere(screenId)?.shape) } : {});
@@ -103,10 +100,10 @@ export function buildLock(pp, { run, ver, units }) {
         box: off(shape), cell: state.cell,
         l: parent.flex || parent.grid ? layoutOf(shape) : null,
         k: [shape.constraintsHorizontal, shape.constraintsVertical],
-        q: hashOf(state), copy: null, st: 'todo', bare: state.kind !== 'plain', ...groupOf(parent),
+        q: hashOf(state), e: insideHash(shape), copy: null, st: 'todo', bare: state.kind !== 'plain', ...groupOf(parent),
       }];
     });
-    return { v: 4, run, ver, by: pp.currentUser?.sessionId ?? null, at: Date.now(), units: list, rest };
+    return { v: 5, run, ver, by: pp.currentUser?.sessionId ?? null, at: Date.now(), units: list, rest };
   });
 }
 
@@ -125,12 +122,14 @@ function readUnit(u) {
   const children = Array.from(parent?.children ?? []);
   const copies = children.filter((c) => c.id !== u.id && isCopyIn(c, u.p, u.c)).map((c) => ({
     id: c.id, box: off(c, parent), cell: parent.grid && c.layoutCell?.row ? cellOf(c.layoutCell) : null, abs: !!c.layoutChild?.absolute,
+    edited: !(present && sameInside(c, main)),
   }));
   return {
     main: present ? { parent: main.parent.id, box: [...box(main), main.rotation ?? 0] } : null,
     home: home ? box(home) : null,
     homeName: home?.name ?? '',
     gone: !parent,
+    inside: present ? insideHash(main) : null,
     lay: !!(parent?.flex || parent?.grid),
     f: frame(parent),
     ...outerOf(u.s, u.p),
@@ -148,15 +147,27 @@ function readUnit(u) {
 /** FR-2.2: what the design holds now of each unit of the lock. */
 export const readDesign = (pp, lock) => withNaturalOrder(pp, () => Object.fromEntries(lock.units.map((u) => [u.id, readUnit(u)])));
 
+const olderLock = (text) => {
+  try {
+    const lock = JSON.parse(text);
+    return lock.v < 5 && lock.units.length > 0;
+  } catch {
+    return false;
+  }
+};
+
 /** READ_DS part `lock`: the lock of the file, and the design read for it or for the lock the panel gives. */
 export function lockPart({ lock: asked }) {
   const pp = penpotNow();
   const file = readLock(pp);
   const of = asked ?? file;
+  const text = file ? '' : get(pp, DS_MOVE_KEY);
   return {
     file,
+    // SRS-36: an open move of an older version is said before it is cleared
+    old: olderLock(text),
     // a text that is no lock, so that the panel has it cleared
-    stale: !file && !!get(pp, DS_MOVE_KEY),
+    stale: !!text,
     session: pp.currentUser?.sessionId ?? null,
     fileId: pp.currentFile.id,
     reads: of ? readDesign(pp, of) : null,

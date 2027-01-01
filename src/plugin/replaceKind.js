@@ -58,6 +58,85 @@ const gist = ({ trigger, action: a = {} }) => JSON.stringify([trigger, a.type, a
 const act = ({ trigger, delay, action: a = {} }) => JSON.stringify([trigger, delay, a.type, a.destination?.id, a.url, a.animation,
   a.preserveScrollPosition, a.position, a.manualPositionLocation, a.relativeTo?.id, a.closeWhenClickOutside, a.addBackgroundOverlay, a.board?.id]);
 
+/** The values of a layout of a board and of its tracks (also SRS-36: the places of a screen). */
+const LAYOUT = ('dir wrap alignItems alignContent justifyItems justifyContent rowGap columnGap topPadding rightPadding '
+  + 'bottomPadding leftPadding horizontalSizing verticalSizing').split(' ');
+export const layKey = (p) => {
+  const layout = p?.flex || p?.grid;
+  if (!layout) return '';
+  const lines = p.grid ? [p.grid.rows, p.grid.columns].map((all) => Array.from(all, (t) => [t.type, t.value])) : [];
+  return JSON.stringify([...LAYOUT.map((k) => layout[k] ?? null), ...lines]);
+};
+
+// SRS-36 FR-4.7: what of each layer of a component and of its copy is compared. A value that is an object is read by
+// its named fields: as JSON a stroke holds Penpot's own marks, which differ, and a shadow holds only its id, which is
+// the same after an edit.
+const INSIDE = ['type', 'name', 'characters', ...MORE, 'backgroundBlur', 'borderRadius', 'blocked', 'proportionLock'];
+const named = (spec) => {
+  const fields = spec.split(' ');
+  return (o, deep = {}) => (o && typeof o === 'object' ? fields.map((k) => (deep[k] ? deep[k](o[k]) : o[k] ?? null)) : o ?? null);
+};
+const each = (fn) => (list) => (Array.isArray(list) ? list.map((o) => fn(o)) : list ?? null);
+const stops = each(named('color opacity offset'));
+const gradient = (g) => named('type startX startY endX endY width stops')(g, { stops });
+const image = named('id name width height mtype keepAspectRatio');
+const colour = (c) => named('color opacity id fileId refId refFile gradient image')(c, { gradient, image });
+const fill = named('fillColor fillOpacity fillColorRefFile fillColorRefId fillColorGradient fillImage');
+const stroke = named('strokeColor strokeColorRefFile strokeColorRefId strokeOpacity strokeStyle strokeWidth strokeWidthTop '
+  + 'strokeWidthRight strokeWidthBottom strokeWidthLeft strokeAlignment strokeCapStart strokeCapEnd strokeColorGradient strokeImage');
+const shadow = named('style offsetX offsetY blur spread hidden color');
+const blur = named('type value hidden');
+const READ = {
+  fills: each((f) => fill(f, { fillColorGradient: gradient, fillImage: image })),
+  strokes: each((k) => stroke(k, { strokeColorGradient: gradient, strokeImage: image })),
+  shadows: each((w) => shadow(w, { color: colour })),
+  blur,
+  backgroundBlur: blur,
+  exports: each(named('type scale suffix skipChildren')),
+  tokens: (t) => Object.entries(t ?? {}).sort(),
+};
+const motion = named('type duration easing direction way offsetEffect');
+const interaction = ({ trigger, delay, action: a = {} }) => [trigger, delay, a.type, a.destination?.id, a.url, motion(a.animation),
+  a.preserveScrollPosition, a.position, named('x y')(a.manualPositionLocation), a.relativeTo?.id, a.closeWhenClickOutside,
+  a.addBackgroundOverlay, a.board?.id];
+// of the top layer these belong to where it stands, not to what is in it
+const TOP_FREE = ['name', 'rotation', 'constraintsHorizontal', 'constraintsVertical', 'child', 'cell'];
+const half = (n) => Math.round(n * 2) / 2;
+
+/** Everything inside a shape as one text, or null: a text with two styles, or a value that cannot be read. */
+export function insideOf(shape) {
+  try {
+    return withNaturalOrder(penpotNow(), () => {
+      const list = layers(shape);
+      // an aim inside is the same layer of the other tree
+      const nth = new Map(list.map((l, i) => [l.id, `#${i}`]));
+      const out = [];
+      for (const [i, l] of list.entries()) {
+        if (l.type === 'text' && ['fills', ...TEXT].some((k) => l[k] === 'mixed')) return null;
+        const all = Object.entries({
+          ...Object.fromEntries(INSIDE.map((k) => [k, READ[k] ? READ[k](l[k]) : l[k] ?? null])),
+          box: (i ? [l.x - shape.x, l.y - shape.y, l.width, l.height] : [l.width, l.height]).map(half),
+          kids: l.children?.length ?? 0,
+          child: childOf(l),
+          cell: l.layoutCell?.row ? [l.layoutCell.row, l.layoutCell.column, l.layoutCell.rowSpan, l.layoutCell.columnSpan] : null,
+          layout: layKey(l),
+          interactions: Array.from(l.interactions ?? [], (n) => interaction(n).map((v) => nth.get(v) ?? v)),
+        });
+        out.push(all.filter(([k]) => i || !TOP_FREE.includes(k)));
+      }
+      return JSON.stringify(out);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** True only when the copy is proven to hold what its original holds. Not sure is false. */
+export function sameInside(copy, main) {
+  const text = insideOf(copy);
+  return text !== null && text === insideOf(main);
+}
+
 /** What the click compares: everything but the boxes, and the boxes. A layout moves boxes by itself. */
 function print(shape) {
   // in one order always: Penpot gives the children of a flex board top-most first, unless it is told otherwise

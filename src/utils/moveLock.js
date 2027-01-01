@@ -17,7 +17,7 @@ export function hashOf({ name, path, variants }) {
 export function parseLock(text) {
   try {
     const lock = JSON.parse(text);
-    return lock?.v === 4 && Array.isArray(lock.units) ? lock : null;
+    return lock?.v === 5 && Array.isArray(lock.units) ? lock : null;
   } catch {
     return null;
   }
@@ -97,7 +97,7 @@ const sameCell = (a, b) => !!a && ['row', 'column', 'rowSpan', 'columnSpan'].eve
  */
 function canGoBack(u, read, kept, around, copies) {
   const [copy, more] = copies;
-  if (u.x || u.bare || !kept || more || (copy && copy.id !== u.copy) || read.stray) return false;
+  if (u.x || u.bare || !kept || more || copy?.edited || (copy && copy.id !== u.copy) || read.stray) return false;
   if (!sameBox(read.main.box.slice(2), u.box.slice(2)) || !sameFrame(read.f, kept.f, 2) || !sameOuter(read, kept) || read.l !== kept.l) return false;
   if (copy && u.cell && !sameCell(copy.cell, u.cell)) return false;
   const all = pairs(read, kept, around);
@@ -134,6 +134,8 @@ export function unitVerdict(u, read, { rest: kept = null, around = { standIns: n
   const back = () => canGoBack(u, read, kept, around, copies);
   const changed = (...left) => ({ state: 'changed', left: outside ? [...left, 'outside'] : left, back: back() });
   const untouched = (left) => ({ state: 'untouched', left: [left], back: back() });
+  // what the user changed in the copy is theirs: nothing is repaired around it; a moved and checked one does not hold
+  if (own?.edited && !laid && (inParent || u.st !== 'checked')) return changed(...(inParent ? ['extra', 'edited'] : ['edited']));
   // FR-3.2: a repair that did not pass its check is not tried again
   if (u.x) return changed((inParent && own && 'extra') || (inHome && !u.bare && !own && 'missing') || 'unchecked');
   if (inParent && !own) return UNTOUCHED;
@@ -216,6 +218,8 @@ function changedElsewhere(lock, reads, verdicts) {
     // a component or its screen that was deleted, or one taken somewhere else, or a moved one that was resized
     if (!read?.main || read.gone || verdicts[u.id].state === 'gone') return true;
     if (u.st === 'checked' && !sameBox(read.main.box.slice(2), u.box.slice(2))) return true;
+    // restoring the version would overwrite what was edited inside a copy or an original
+    if (!u.e || read.inside !== u.e || (!u.bare && ownCopy(u, read.copies, kept)?.edited)) return true;
     return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!kept && !asKept(read, kept, around);
   });
 }

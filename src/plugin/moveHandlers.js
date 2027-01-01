@@ -14,6 +14,7 @@ import { fixRunning, setMoveProbe } from './fixHandlers';
 import { savedRaw, waitForLayout } from './layoutWait';
 import { errorKeys, growsBound, lies, moveUnit, placeCopy, reflowedIn, returnMain } from './moveKind';
 import { relayout } from './moveLayout';
+import { sameInside } from './replaceKind';
 import { buildLock, clearLock, isCopyIn, mark, off, origin, placesOf, readDesign, readLock, writeLock } from './moveLockFile';
 import { logged } from './moveLog';
 
@@ -213,8 +214,10 @@ async function putBack(penpot, lock, entry) {
   const before = placesOf(parent);
   const copy = Array.from(parent.children).find((c) => c.id === entry.copy);
   const copyId = copy?.id ?? null;
+  const main = findShapeAnywhere(entry.id)?.shape;
   // in a grid the copy goes first and the layout runs, else the arriving main gets a new column
   if (copy && parent.grid) {
+    if (!sameInside(copy, main)) return refuse('edited');
     copy.remove();
     await waitForLayout(2000);
     // the original is still home: the next question offers Go back again
@@ -222,6 +225,8 @@ async function putBack(penpot, lock, entry) {
   }
   const [dx, dy, width, height] = entry.box;
   const [ox, oy] = origin(parent);
+  // returnMain removes the copy that is still there
+  if (copy && !parent.grid && !sameInside(copy, main)) return refuse('edited');
   returnMain(penpot, { id: entry.id }, {
     unit: { parentId: entry.p, index: entry.i, cell: entry.cell }, box: { x: ox + dx, y: oy + dy, width, height },
     copyId, settings: entry.l, constraints: entry.k,
@@ -268,8 +273,11 @@ async function mend({ runId, id, only, back, seen }, ctx) {
     return refuse('stays');
   };
   if (main.parent.id === entry.p && !only) {
-    if (copy) penpot.currentPage.getShapeById(copy.id).remove();
-    else relayout(parent);
+    if (copy) {
+      const extra = penpot.currentPage.getShapeById(copy.id);
+      if (!sameInside(extra, main)) return refuse('edited');
+      extra.remove();
+    } else relayout(parent);
     const waited = await waitForLayout(2000);
     // the lock says `todo` only once all is in its place: else the locks would go while something is off
     if (!settled(penpot, id, entry.pg, waited)) return failed();
@@ -324,6 +332,8 @@ async function back({ unitId, copyId, componentId: named }, ctx) {
   if (half) {
     // Penpot ignores a write to a page that is not open
     if (copy.page.id !== pp().currentPage.id) return refuse('page');
+    // a rollback can wait for a page or a turn: the user can have edited the copy meanwhile
+    if (!sameInside(copy.shape, main)) return ok('Move', { removed: false, copyLeft: true, edited: true });
     copy.shape.remove();
     if (findShapeAnywhere(copyId)) return refuse('stays');
     await waitForLayout(2000);

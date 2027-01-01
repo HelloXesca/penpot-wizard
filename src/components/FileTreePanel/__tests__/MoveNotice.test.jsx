@@ -39,6 +39,42 @@ describe('MoveNotice', () => {
     for (const name of ['Continue', 'Ignore', GO_BACK]) expect(button(name), name).toBeTruthy()
   })
 
+  const paint = (s, id) => { s.f.record(s.kids(id)[0]).fills = [{ fillColor: '#ff0000' }] }
+
+  it('SRS-36 FR-4.7: a copy that was edited is named, and only Ignore is offered', async () => {
+    const s = file()
+    paint(s, halfDone(s))
+    await render()
+    await check()
+    expect(document.body.textContent).toContain('The copy of Button / A in Checkout was edited since the move stopped, so the plugin does not remove it.')
+    expect(['Continue', GO_BACK, 'Go back', 'Ignore'].filter((name) => button(name))).toEqual(['Ignore'])
+  })
+
+  it('SRS-36 FR-3.4: an edit made between the question and the last click: the version is not restored', async () => {
+    const s = file()
+    const copy = halfDone(s)
+    await render()
+    await check()
+    await click(button(GO_BACK))
+    await click(button(GO_BACK))
+    paint(s, copy)
+    await click(button(GO_BACK))
+    await flush()
+    expect(view.calls.map((c) => c.type)).not.toContain(T.RESTORE_VERSION)
+    expect(s.kids(s.screenId)).toContain(copy)
+  })
+
+  it('SRS-36: an open move of an older version is said once, and its lock goes', async () => {
+    const s = file()
+    halfDone(s)
+    const lock = s.f.penpot.currentFile
+    lock.setSharedPluginData('penpot-ai-wizard', 'ds.move', lock.getSharedPluginData('penpot-ai-wizard', 'ds.move').replace('"v":5', '"v":4'))
+    await render()
+    await check()
+    expect($dsMove.get().notice).toEqual({ kind: 'kept', text: 'A move was interrupted by an older version of the plugin. Check your screens.' })
+    expect(lock.getSharedPluginData('penpot-ai-wizard', 'ds.move')).toBe('')
+  })
+
   it('SRS-36 FR-3.1: the same message stands above the message box, and the plugin looks for a lock when it opens', async () => {
     const s = file()
     halfDone(s)
