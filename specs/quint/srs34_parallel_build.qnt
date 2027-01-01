@@ -12,6 +12,8 @@
 //
 // Abstractions: time, the content of screens and scripts, and the model provider are not modelled. A worker may fail at
 // any moment for any reason. A worker has at most one script waiting or running. Frames are intervals on one row.
+// A worker that ends well may leave a board that cannot be counted (st "unread", the row still says Drawing): what
+// the removal of the empty boards says then decides.
 module srs34_parallel_build {
   val G_LAYOUT  = true  // FR-8.2: a frame starts after the end of the one before, plus the gap -> inv_apart
   val G_FRAMES  = true  // FR-8.2: every frame exists before the first worker starts -> inv_framed
@@ -27,6 +29,7 @@ module srs34_parallel_build {
   val G_CLEAN   = true  // FR-8.8: at the end empty frames go -> inv_clean
   val G_KEEP    = true  // FR-8.8: and frames with something drawn stay -> inv_keep
   val G_DRAWN   = true  // FR-8.7, FR-8.8: a screen that ended with nothing drawn is not done -> inv_done_drawn
+  val G_SETTLE  = true  // FR-8.7, FR-8.8: an unread screen whose board stays is done -> inv_drawn_done
 
   pure val N = 4
   pure val IDS = 0.to(N - 1)
@@ -42,7 +45,7 @@ module srs34_parallel_build {
 
   var phase: str                // "idle", "building", "returned"
   var frames: int -> Frame      // the frames that are on the page
-  var st: int -> str            // "waiting", "thinking", "queued", "running", "done", "failed", "stopped"
+  var st: int -> str            // "waiting", "thinking", "queued", "running", "unread", "done", "failed", "stopped"
   var queue: List[int]
   var slot: Set[int]            // the workers whose script runs (at most one in the design)
   var scripts: int -> int       // scripts finished per screen
@@ -54,6 +57,8 @@ module srs34_parallel_build {
   var jumped: bool              // ghost: a script ran before one that arrived earlier
   var victims: Set[int]         // ghost: screens ended by the failure of another
   var emptied: Set[int]         // ghost: screens that ended with nothing drawn and were turned into failed
+  var wellEnded: Set[int]       // ghost: screens whose worker ended well
+  var wasUnread: Set[int]       // ghost: screens whose board could not be counted
 
   pure def drawn(sc: int -> int): Set[int] = IDS.filter(i => sc.get(i) > 0)
   pure def without(q: List[int], i: int): List[int] = q.select(j => j != i)
@@ -64,6 +69,7 @@ module srs34_parallel_build {
       phase' = "idle", frames' = Map(), st' = IDS.mapBy(_ => "waiting"), queue' = [], slot' = Set(),
       scripts' = IDS.mapBy(_ => 0), used' = u, stopped' = false, results' = Set(),
       lateStart' = false, busy' = false, jumped' = false, victims' = Set(), emptied' = Set(),
+      wellEnded' = Set(), wasUnread' = Set(),
     }
   }
 
@@ -78,7 +84,7 @@ module srs34_parallel_build {
       phase' = "building",
       frames' = (if (G_FRAMES) IDS else IDS.exclude(Set(N - 1))).mapBy(i => { x: xOf(i), w: ws.get(i) }),
       st' = st, queue' = queue, slot' = slot, scripts' = scripts, used' = used, stopped' = stopped, results' = results,
-      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -96,7 +102,7 @@ module srs34_parallel_build {
       used' = if (allowed) used + 1 else used,
       lateStart' = (lateStart or stopped),
       phase' = phase, frames' = frames, queue' = queue, slot' = slot, scripts' = scripts, stopped' = stopped,
-      results' = results, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+      results' = results, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -106,7 +112,7 @@ module srs34_parallel_build {
       st.get(i) == "thinking", scripts.get(i) < MAX_SCRIPTS, not(stopped),
       st' = st.set(i, "queued"), queue' = queue.append(i),
       phase' = phase, frames' = frames, slot' = slot, scripts' = scripts, used' = used, stopped' = stopped,
-      results' = results, lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+      results' = results, lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -121,7 +127,7 @@ module srs34_parallel_build {
       st' = st.set(i, "running"), queue' = without(queue, i), slot' = slot.union(Set(i)),
       jumped' = (jumped or k > 0), lateStart' = (lateStart or stopped),
       phase' = phase, frames' = frames, scripts' = scripts, used' = used, stopped' = stopped, results' = results,
-      busy' = busy, victims' = victims, emptied' = emptied,
+      busy' = busy, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -131,7 +137,7 @@ module srs34_parallel_build {
       slot.contains(i), st.get(i) == "running",
       st' = st.set(i, "thinking"), slot' = slot.exclude(Set(i)), scripts' = scripts.set(i, scripts.get(i) + 1),
       phase' = phase, frames' = frames, queue' = queue, used' = used, stopped' = stopped, results' = results,
-      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -142,15 +148,19 @@ module srs34_parallel_build {
       not(G_NOBUSY), st.get(i) == "queued", slot != Set(),
       st' = st.set(i, "thinking"), queue' = without(queue, i), busy' = true,
       phase' = phase, frames' = frames, slot' = slot, scripts' = scripts, used' = used, stopped' = stopped,
-      results' = results, lateStart' = lateStart, jumped' = jumped, victims' = victims, emptied' = emptied,
+      results' = results, lateStart' = lateStart, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
+  // The board is counted as soon as its worker ends. The count may fail; after Stop nothing is called done.
   action workerDone = {
     nondet i = IDS.oneOf()
+    nondet unreadable = Set(true, false).oneOf()
     all {
       st.get(i) == "thinking",
-      st' = st.set(i, "done"),
+      st' = st.set(i, if (not(unreadable)) "done" else if (stopped) "stopped" else "unread"),
+      wellEnded' = wellEnded.union(Set(i)),
+      wasUnread' = if (unreadable and not(stopped)) wasUnread.union(Set(i)) else wasUnread,
       phase' = phase, frames' = frames, queue' = queue, slot' = slot, scripts' = scripts, used' = used,
       stopped' = stopped, results' = results, lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
     }
@@ -166,7 +176,7 @@ module srs34_parallel_build {
       st' = IDS.mapBy(j => if (out.contains(j)) "failed" else st.get(j)),
       queue' = if (G_RELEASE) queue.select(j => not(out.contains(j))) else queue,
       slot' = if (G_RELEASE) slot.exclude(out) else slot,
-      victims' = victims.union(others), emptied' = emptied,
+      victims' = victims.union(others), emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
       phase' = phase, frames' = frames, scripts' = scripts, used' = used, stopped' = stopped, results' = results,
       lateStart' = lateStart, busy' = busy, jumped' = jumped,
     }
@@ -175,8 +185,9 @@ module srs34_parallel_build {
   action pressStop = all {
     phase == "building", not(stopped),
     stopped' = true,
-    phase' = phase, frames' = frames, st' = st, queue' = queue, slot' = slot, scripts' = scripts, used' = used,
-    results' = results, lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+    st' = IDS.mapBy(i => if (st.get(i) == "unread") "stopped" else st.get(i)),
+    phase' = phase, frames' = frames, queue' = queue, slot' = slot, scripts' = scripts, used' = used,
+    results' = results, lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
   }
 
   // After Stop each screen ends in its own time. A running script may already have drawn something.
@@ -189,13 +200,17 @@ module srs34_parallel_build {
       queue' = without(queue, i), slot' = slot.exclude(Set(i)),
       scripts' = if (st.get(i) == "running" and partial) scripts.set(i, scripts.get(i) + 1) else scripts,
       phase' = phase, frames' = frames, used' = used, stopped' = stopped, results' = results,
-      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied,
+      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = emptied, wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
   action returnResult = {
-    val ended = IDS.filter(i => ENDED.contains(st.get(i)))
+    val unread = IDS.filter(i => st.get(i) == "unread")
+    val ended = IDS.filter(i => ENDED.contains(st.get(i))).union(unread)
     val empty = IDS.exclude(drawn(scripts))
+    // the removal keeps a board with something in it and takes the others
+    val settled = if (G_SETTLE) unread.exclude(empty) else Set()
+    val unsettled = unread.exclude(settled)
     val bad = IDS.filter(i => st.get(i) != "done")
     val gone = if (not(G_CLEAN)) Set() else if (G_KEEP) empty else bad
     val hollow = if (G_DRAWN) empty.filter(i => st.get(i) == "done") else Set()
@@ -205,9 +220,10 @@ module srs34_parallel_build {
       phase' = "returned",
       results' = ended,
       frames' = frames.keys().exclude(gone).mapBy(i => frames.get(i)),
-      st' = IDS.mapBy(i => if (hollow.contains(i)) "failed" else st.get(i)),
+      st' = IDS.mapBy(i =>
+        if (settled.contains(i)) "done" else if (hollow.union(unsettled).contains(i)) "failed" else st.get(i)),
       queue' = queue, slot' = slot, scripts' = scripts, used' = used, stopped' = stopped,
-      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = hollow,
+      lateStart' = lateStart, busy' = busy, jumped' = jumped, victims' = victims, emptied' = hollow.union(unsettled.intersect(empty)), wellEnded' = wellEnded, wasUnread' = wasUnread,
     }
   }
 
@@ -238,9 +254,13 @@ module srs34_parallel_build {
   val inv_keep = phase == "returned" implies drawn(scripts).intersect(IDS).subseteq(frames.keys())
   val inv_done_drawn = phase == "returned" implies IDS.forall(i => st.get(i) == "done" implies scripts.get(i) > 0)
 
+  // not after Stop: then done is only said for a screen that was counted in time
+  val inv_drawn_done = phase == "returned" and not(stopped) implies
+    wellEnded.forall(i => scripts.get(i) > 0 implies st.get(i) == "done")
+
   val all_inv = and {
     inv_apart, inv_framed, inv_limit, inv_budget, inv_one_script, inv_never_busy, inv_fifo, inv_no_ghost, inv_alone,
-    inv_stop, inv_all, inv_clean, inv_keep, inv_done_drawn,
+    inv_stop, inv_all, inv_clean, inv_keep, inv_done_drawn, inv_drawn_done,
   }
 
   // Witnesses: each must be violated (w_all_done with --step=stepNoTrouble).
@@ -251,6 +271,8 @@ module srs34_parallel_build {
   val w_stopped_partial = not(phase == "returned" and stopped and frames.keys().size() > 0 and frames.keys().size() < N)
   val w_no_budget = not(used == LIMIT and phase == "returned")
   val w_done_empty = emptied == Set()
+  val w_unread_done = not(phase == "returned" and wasUnread.exists(i => st.get(i) == "done"))
+  val w_unread_empty = not(phase == "returned" and wasUnread.exists(i => st.get(i) == "failed"))
 
   run nothingStartsWithoutFramesTest = init.then(startWorker).fail()
 }

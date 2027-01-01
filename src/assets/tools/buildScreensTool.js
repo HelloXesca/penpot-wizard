@@ -145,11 +145,11 @@ async function confirmDrawn(ask, pageId, boardId, result) {
  * failed, `read` is the count made instead.
  */
 function settle({ unchecked, ...result }, id, i, cleared, read) {
-  let layers = read?.counts[i]
-  if (!read && cleared.payload?.kept?.includes(id)) layers = 1
-  if (!read && cleared.payload?.removed?.includes(id)) layers = 0
-  if (layers > 0) return result
-  return { ...result, status: 'failed', reason: layers === 0 ? EMPTY_REASON : `Could not be checked: ${read?.why ?? UNREAD_WHY}` }
+  let holds = read?.counts[i]
+  if (!read && cleared.payload?.kept?.includes(id)) holds = 1
+  if (!read && cleared.payload?.removed?.includes(id)) holds = 0
+  if (holds > 0) return result
+  return { ...result, status: 'failed', reason: holds === 0 ? EMPTY_REASON : `Could not be checked: ${read?.why ?? UNREAD_WHY}` }
 }
 
 /**

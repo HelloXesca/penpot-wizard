@@ -1,7 +1,8 @@
 // The model of specs/quint/srs34_parallel_build.qnt walked on the real code: seeded walks of up to 40 steps,
 // with the model's bounds (4 screens, 3 places, 2 scripts per screen, 0 to 6 calls of the budget left). Real:
 // buildScreens, createLimiter, createMutex, runScript, the turn budget, checkDelegation and the board handler on
-// a fake page. Driven by the test: the Drawers and the script engine. The invariants are those of the model.
+// a fake page. Driven by the test: the Drawers, the script engine and whether a board can be counted. The invariants
+// are those of the model.
 // @covers SRS-34 FR-8.2 FR-8.3 FR-8.4 FR-8.5 FR-8.6 FR-8.7 FR-8.8
 import { installStorage } from '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
@@ -14,7 +15,7 @@ import { buildScreens } from '../buildScreensTool'
 import { createLimiter } from '@/utils/screenBuild'
 import { runScript, createMutex } from '@/codeMode/runScript'
 import { resetTurnBudget, takeTurnBudget, getTurnBudgetUse, TURN_LIMITS } from '@/stores/turnBudget'
-import { startStreaming, addToolCall, finalizeStreaming, resetUserStop } from '@/stores/streamingMessageStore'
+import { startStreaming, addToolCall, finalizeStreaming, resetUserStop, getToolCallById } from '@/stores/streamingMessageStore'
 import { ClientQueryType } from '@/types/types'
 
 const N = 4
@@ -25,7 +26,7 @@ const WALKS = 300
 
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const flush = async () => { for (let i = 0; i < 3; i += 1) await vi.advanceTimersByTimeAsync(0) }
-const seen = { threeAtOnce: false, twoWaiting: false, allDone: false, mixed: false, stoppedKeeps: false, noBudget: false }
+const seen = { threeAtOnce: false, twoWaiting: false, allDone: false, mixed: false, stoppedKeeps: false, noBudget: false, unreadDone: false, unreadEmpty: false }
 
 beforeAll(() => {
   installStorage()
@@ -66,6 +67,7 @@ async function walk(seed) {
   const running = [] // engine runs in flight
   const asks = [] // scripts in the order they were asked
   const broken = [] // invariants seen broken inside the engine
+  let unreadable = false // the count asked for next finds no board
   const boards = () => Array.from(penpot.currentPage.root.children).filter((s) => !before.includes(s.id))
   const ended = (i) => workers.get(i)?.ended
   const active = () => [...workers.values()].filter((w) => !w.ended)
@@ -107,7 +109,8 @@ async function walk(seed) {
     if (!boards().some((b) => b.id === args.query.board.id)) broken.push('inv_framed')
     workers.set(i, {
       i, board: args.query.board.id, signal: args.abortSignal, ended: false, drawn: 0, asked: 0, pending: 0, outcome: null,
-      finish(outcome) {
+      finish(outcome, cannotCount = false) {
+        unreadable = cannotCount
         this.ended = true
         this.outcome = stop.signal.aborted ? 'stopped' : outcome
         if (outcome === 'fail') reject(new Error('the provider failed'))
@@ -123,7 +126,9 @@ async function walk(seed) {
   }, { toolCallId: 'c', abortSignal: stop.signal }, {
     send: async (type, payload) => {
       if (type === ClientQueryType.SCREEN_BOARDS) return handleScreenBoards(payload)
-      if (type === ClientQueryType.GET_FILE_TREE) return dispatchClientQuery(type, payload)
+      if (type === ClientQueryType.GET_FILE_TREE) {
+        return unreadable ? { success: true, payload: { pages: [] } } : dispatchClientQuery(type, payload)
+      }
       return { success: true, payload: { counts: { errors: 0, warnings: 0 } } }
     },
     queue: async (fn, signal) => {
@@ -151,7 +156,9 @@ async function walk(seed) {
         }
         list.push(ask, ask, ask)
       }
-      if (w.pending === 0 && (drain || random() < 0.4) && (!calm || w.drawn)) list.push(() => w.finish('done'))
+      if (w.pending === 0 && (drain || random() < 0.4) && (!calm || w.drawn)) {
+        list.push(() => w.finish('done'), () => w.finish('done'), () => w.finish('done', true))
+      }
       if (!calm && (random() < 0.12 || drain)) list.push(() => w.finish('fail'))
     }
     for (const run of running) list.push(run.end)
@@ -174,6 +181,16 @@ async function walk(seed) {
       expect(row.some((b) => b.id === w.board), 'inv_framed').toBe(true)
     }
     for (const run of running) expect(ended(run.screen), 'inv_no_ghost').toBe(false)
+    for (const w of workers.values()) {
+      if (w.outcome !== 'done') continue
+      const { state } = getToolCallById(`c:${w.i}`)
+      w.unread ||= !result && state === 'started'
+      // a drawn screen is never shown as failed, also while it waits for the removal
+      if (w.drawn && !stop.signal.aborted) {
+        expect(state, 'inv_drawn_done').not.toBe('error')
+        if (result) expect(result.payload.screens[w.i].status, 'inv_drawn_done').toBe('done')
+      }
+    }
     seen.threeAtOnce ||= active().length === 3
     seen.twoWaiting ||= mutex.pending() >= 2
   }
@@ -210,7 +227,10 @@ async function walk(seed) {
     expect(screen.boardId === null, 'inv_clean').toBe(drawn === 0)
     if (screen.boardId) expect(left.has(screen.boardId), 'inv_keep').toBe(true)
     // what happened to this Drawer alone decides its result
-    if (w?.outcome === 'done') expect(screen.status, 'inv_alone').toBe(drawn ? 'done' : 'failed')
+    // an unchecked screen is stopped by a Stop that comes before the removal answered
+    if (w?.outcome === 'done') {
+      expect(screen.status, 'inv_alone').toBe(w.unread && stop.signal.aborted ? 'stopped' : drawn ? 'done' : 'failed')
+    }
     if (w?.outcome === 'fail') expect(screen.status, 'inv_alone').toBe('failed')
     if (w?.outcome === 'stopped') expect(screen.status, 'inv_stop').toBe('stopped')
     // never started: no budget left (failed, also if Stop came later), or Stop
@@ -223,6 +243,10 @@ async function walk(seed) {
   seen.mixed ||= screens.some((s) => s.status === 'done') && screens.some((s) => s.status === 'failed')
   seen.stoppedKeeps ||= stop.signal.aborted && left.size > 0 && left.size < N
   seen.noBudget ||= budget < N && workers.size === budget
+  for (const w of workers.values()) {
+    seen.unreadDone ||= !!w.unread && screens[w.i].status === 'done'
+    seen.unreadEmpty ||= !!w.unread && screens[w.i].status === 'failed' && !w.drawn
+  }
   finalizeStreaming()
 }
 
@@ -236,6 +260,6 @@ describe('SRS-34 FR-8: the model on the real code', () => {
         throw error
       }
     }
-    expect(seen).toEqual({ threeAtOnce: true, twoWaiting: true, allDone: true, mixed: true, stoppedKeeps: true, noBudget: true })
+    expect(seen).toEqual({ threeAtOnce: true, twoWaiting: true, allDone: true, mixed: true, stoppedKeeps: true, noBudget: true, unreadDone: true, unreadEmpty: true })
   }, 120_000)
 })
