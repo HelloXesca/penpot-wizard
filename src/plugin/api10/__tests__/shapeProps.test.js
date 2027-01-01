@@ -64,7 +64,7 @@ describe('typographies and font variants on texts (FR-3.6, FR-6.3)', () => {
     typo.fontSize = '24'
     const t = fake.penpot.createText('Hello')
     setParamsToShape(t, { typographyId: typo.id, fontSize: 30 })
-    expect(fake.record(t.id)).toMatchObject({ typographyRefId: typo.id, fontFamily: 'Inter', fontSize: 30 })
+    expect(fake.record(t.id)).toMatchObject({ fontFamily: 'Inter', fontSize: 30 })
     expect(fake.record(t.id).typographyId).toBeUndefined()
   })
 

@@ -145,7 +145,7 @@ describe('promote-to-library (FR-4.3)', () => {
     const libId = r.payload.colors[0].id
     for (const s of [a, b]) expect(fake.record(s.id).fills[0].fillColorRefId).toBe(libId)
     expect(fake.record(other.id).fills[0].fillColorRefId).toBeUndefined()
-    expect(fake.record(t.id).typographyRefId).toBe(r.payload.typographies[0].id)
+    expect(fake.record(t.id)).toMatchObject({ fontFamily: 'Inter', fontSize: '32', fontWeight: '700' })
     expect(fake.history).toMatchObject({ begun: 1, finished: 1 })
 
     const again = await call(Q.PROMOTE_TO_LIBRARY, { colors: [{ name: 'Primary', path: 'Brand', color: '#1E66F5' }], link: false })

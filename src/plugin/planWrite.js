@@ -1,7 +1,8 @@
 // SRS-34 FR-9.5, FR-9.6: the write of a plan (PLAN_WRITE) and its end (PLAN_SETTLE), in one undo block held open in
 // between. Only codes and ids go back. There is no timer or other macrotask between a compare and its write.
 import { ClientQueryType } from '../types/types';
-import { ok, pp } from './api10/common';
+import { STYLE_KEYS, differing } from '../utils/textStyle';
+import { connectedLibraries, ok, pp } from './api10/common';
 import { waitForLayout } from './layoutWait';
 
 let deps; // { begin, end, busy, open }: the undo session, injected by plugin.js
@@ -51,9 +52,14 @@ const CORNERS = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'];
 // resize() turns a fill or fit-content size into a fixed one
 const sizesItself = (s) => s && /fill|auto/.test(s.horizontalSizing + s.verticalSizing);
 
-const isLocked = (w, shape = at(w)) => shape && (some(shape, (s) => s.blocked || s.hidden) ||
+// FR-9.3: Penpot does not name the text style of a text, so a text with the values of one is left alone
+const textValues = (s) => ({ ...Object.fromEntries(STYLE_KEYS.map((k) => [k, s[k]])), textTransform: s.textTransform || 'none' });
+const textStyles = () => [pp().library.local, ...connectedLibraries()].flatMap((l) => Array.from(l.typographies ?? [], textValues));
+const styled = (shape, styles) => styles.some((s) => !differing(textValues(shape), s).length);
+
+const isLocked = (w, styles, shape = at(w)) => shape && (some(shape, (s) => s.blocked || s.hidden) ||
   shape.isComponentInstance() || Object.keys(shape.tokens || 0)[0] ||
-  ((w.fontSize || w.fontWeight) && shape.typographyRefId) || (w.fill && shape.fills?.[0].fillColorRefId) ||
+  ((w.fontSize || w.fontWeight) && styled(shape, styles())) || (w.fill && shape.fills?.[0].fillColorRefId) ||
   (w.borderRadius !== undefined && new Set(CORNERS.map((c) => shape[`borderRadius${c}`])).size > 1) ||
   (w.width && (sizesItself(shape.layoutChild) || sizesItself(shape.flex || shape.grid))));
 
@@ -93,7 +99,9 @@ async function planWrite({ runId, writes, expects }) {
   if (deps.busy()) return reply('busy');
   // from this compare to the end of the writes nothing else can run
   const changed = changedOf(expects);
-  const locked = writes.filter((w) => isLocked(w)).map(idOf);
+  let read; // once for the message, and only when a text size or weight is written
+  const styles = () => (read ??= textStyles());
+  const locked = writes.filter((w) => isLocked(w, styles)).map(idOf);
   if (changed.length || locked.length) return reply('refused', { changed, locked });
   if (!deps.begin({ runId, watchdogMs: 8000 }).undoGrouped) return reply('failed');
   // the user may open another page during the wait
