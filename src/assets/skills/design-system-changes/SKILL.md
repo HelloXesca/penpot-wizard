@@ -38,14 +38,14 @@ Before a change, read `get-library` and say what it touches. Change only what wa
 
 ## Merge two into one
 
-1. Agree which one stays.
+1. Ask the user which one stays, and wait for the answer, before you change anything.
 2. Move the uses to it: colours with `replace-color` (Modifier), component copies with `place-component` (Modifier, Component Builder), tokens with `apply-tokens` (Designer, Component Builder). `replace-color` works on the open page unless you give another scope.
 3. Check that nothing you can read still uses the old one.
 4. Retire it.
 
 ## Retire before delete
 
-1. Move it to a folder `Deprecated` and, for a component, write a note that names the replacement.
+1. If the user named no replacement, ask for it, and wait for the answer, before you change anything. Move it to a folder `Deprecated` and, for a component, write a note that names the replacement.
 2. Move the uses.
 3. Delete only when the user says so, and remind them that other files may use it. No agent can delete a colour or a text style: the user does that in Assets. No tool removes one token from a file that other files use without breaking them, so say so first.
 

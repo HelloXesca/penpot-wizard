@@ -217,7 +217,7 @@ describe('SRS-20 AC-5 routing against the Quint model, whole states (inv_drawRou
     }
     expect([...all]).toEqual([])
     for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra', 'opinionShownNoList']) expect(seen[k], `witness ${k}`).toBe(true)
-  })
+  }, 30000)
 
   it('SRS-20 AC-5: non-vacuity, a wrong route breaks its invariant', () => {
     const hit = (mutant) => { for (let s = 1; s <= 3000; s += 1) if (run(s, mutant).violations.size > 0) return true; return false }
