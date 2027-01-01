@@ -231,6 +231,7 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
     },
   };
   if (o.createdComponentIds?.length) out.createdComponentIds = o.createdComponentIds;
+  if (o.openedPage) out.openedPage = o.openedPage;
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;
   if (Number.isFinite(o.loadMs)) out.stats.loadMs = o.loadMs;
   if (Array.isArray(o.undo?.rollbackFailures)) out.undo.rollbackFailures = o.undo.rollbackFailures.slice(0, MAX_CREATED_IDS).map(String);

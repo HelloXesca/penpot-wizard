@@ -67,6 +67,28 @@ describe('pages (FR-2)', () => {
     expect(fake.versionsRaw).toHaveLength(1)
   })
 
+  it('SRS-37 FR-7.1: a delete that fails after the neighbour was opened says which page', async () => {
+    const file = fake.penpot.currentFile
+    const locked = (p) => Object.assign(p, { remove: () => { throw new Error('the page is locked') } })
+    Object.defineProperty(fake.penpot, 'currentFile', {
+      configurable: true,
+      get: () => new Proxy(file, { get: (t, k) => (k === 'pages' ? t.pages.map(locked) : t[k]) }),
+    })
+    const [p1, p2] = fake.pages()
+    const r = await q(T.DELETE_PAGE, { pageId: p1.id })
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/the page is locked/)
+    expect(r.payload.openedPage).toEqual({ id: p2.id, name: 'Page 2' })
+  })
+
+  it('SRS-37 FR-7.1: a new page that was opened and could not be named says so', async () => {
+    const create = fake.penpot.createPage
+    fake.penpot.createPage = () => Object.defineProperty(create(), 'name', { get: () => 'Page 3', set() {}, configurable: true })
+    const r = await q(T.CREATE_PAGE, { name: 'Checkout', open: true })
+    expect(r.success).toBe(false)
+    expect(r.payload.openedPage).toMatchObject({ id: fake.activePageId() })
+  })
+
   it('open-page moves the user', async () => {
     const p2 = fake.pages()[1].id
     const r = await q(T.OPEN_PAGE, { pageId: p2 })

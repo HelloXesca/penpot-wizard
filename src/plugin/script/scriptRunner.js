@@ -805,6 +805,7 @@ export function createScriptRunner(deps = {}) {
         if (made.length) outcome.createdComponentIds = made.slice(0, MAX_CHECKED_COMPONENTS);
       }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
+      if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
       else {

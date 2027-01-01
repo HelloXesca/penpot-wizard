@@ -255,7 +255,7 @@ export function homeText(home) {
   return `${lost || ''}Home: ${placesWords(home.places)} (${REASONS[home.reason]})`;
 }
 
-/** The list of Change home: the default place first, then each page and under it its boards. A main is no board to choose. */
+/** The list of Change home: the default place first, then each page and under it its boards. A main or a copy is no board to choose. */
 export function homeChoices(pages, units = []) {
   const unitIds = new Set(units.map((u) => u.id));
   return [
@@ -263,7 +263,7 @@ export function homeChoices(pages, units = []) {
     ...pages.flatMap((page) => [
       { choice: { pageId: page.id, boardId: null }, label: `Page ${page.name}` },
       ...page.boards
-        .filter((b) => !unitIds.has(b.id))
+        .filter((b) => !b.copy && !unitIds.has(b.id))
         .map((b) => ({ choice: { pageId: page.id, boardId: b.id }, label: `Board ${b.name} on page ${page.name}` })),
     ]),
   ];

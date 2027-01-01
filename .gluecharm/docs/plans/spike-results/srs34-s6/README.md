@@ -18,7 +18,11 @@ The last column is a range because code now leaves to the agent an "all alike" t
 
 `npm run srs34:s6:score` prints these numbers again. It uses no network.
 
-SRS-34 §6.2.1 also reports 26 of 26 for Jev on the address the plugin uses. Those answers cannot be scored again: the later run on the `v1` address was saved under the same file name and replaced them.
+SRS-34 §6.2.1 also reports 26 of 26 for Jev on the address the plugin uses. Those answers cannot be scored again: the later run on the `v1` address was saved under the same file name and replaced them. A new run on the plugin's address on 31 December 2026 is kept in `answers-jev-openrouter.json`: 24 taken, 24 understood as the label says.
+
+## Spike 6.20 (1 January 2027)
+
+`node .gluecharm/docs/plans/spike-results/srs34-s6/spike620.mjs` counts again what SRS-34 §10 says about bigger texts, the rule for "clearly", Jev's answers and the 150 ms limit. It uses no network and takes about 3 s.
 
 With 28 of 28 understood, the true share is above about 90% with 95% confidence; it does not prove 95%.
 
@@ -32,7 +36,7 @@ Not measured by S-6: the built plugin in Penpot, and a colour list made from the
 
 ## What is asked of the product owner, in this order
 
-1. In `labels.md`, read the 50 rows of the check set and mark each label: yes or no, and the right label when it is no.
+1. Quick way: read `sentences.md`, where the 10 doubtful sentences come first, and say which ones you see differently. Full way: in `labels.md`, read the 50 rows of the check set and mark each label: yes or no, and the right label when it is no.
 2. Say whether the messages are like what users write, or give 20 of your own.
 3. D-11: may the names and texts of shapes go to the provider of the decision model? SRS-16 NFR-6 rules this out today.
 4. Questions the approved text leaves open:
@@ -51,6 +55,9 @@ To count your marks, set the `owner` field of an edit in `edits.json` to `"yes"`
 | File | Holds |
 |---|---|
 | `labels.md` | The edits with their labels and what Luna decided, to mark by hand; the 10 screens |
+| `sentences.md` | The 50 check edits in plain words, the 10 doubtful ones first |
 | `edits.json` | The same screens, messages and labels as data |
-| `answers-*.json` | The stored answers for the check set: values and confidences only |
+| `answers-*.json` | The stored answers for the check set: values and confidences only, and the time in `answers-jev-openrouter.json` |
+| `spike620.mjs` | Repeats the counts of spike 6.20 |
+| `spike620-screens.json` | Two screens drawn by the plugin, as its page reading gave them, with names, texts and ids replaced |
 | `score.mjs` | Scores what was understood (`decisionOf` and the limits of `src/assets/editQuestions.js`) and counts what the later rules may still refuse |

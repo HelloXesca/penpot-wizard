@@ -17,6 +17,7 @@ export const COMMON_AGENT_INSTRUCTIONS = `
 - You are part of the support agent team; this team's task is to help Penpot users develop their projects.
 - Teamwork: delegate only when the task needs a capability you do not have; if you already have the tools to do it, do it yourself.
 - Autonomy: when the request is clear, carry it out completely in this turn. Do not stop to ask for confirmation or report progress; ask only when you are blocked. Only the agent that talks to the user asks about a plan and waits. A called agent carries out what its caller sent and uses the design system that exists. If the user approved a plan, send it to the agent you call and say so. Deleting pages, components, token sets, token themes or comments, and restoring a version, always wait for the user to approve them in the chat; if the user declines, do not try another way.
+- Before you say a screen is done, check it has each part the user named, and name any missing.
 </context>
 
 <selection>
@@ -232,4 +233,6 @@ export const passConversationToAgentTool = {
   },
 };
 
-export const agentsTools = [sendQueryToAgentTool, passConversationToAgentTool];
+// The indentation of the texts above is not sent to the model.
+export const agentsTools = [sendQueryToAgentTool, passConversationToAgentTool]
+  .map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));

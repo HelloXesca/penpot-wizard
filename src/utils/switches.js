@@ -26,8 +26,8 @@ export const SWITCHES = Object.freeze({
   // minute. SRS-34 §10.
   // SRS-37 faults: 14-16.
   fixNow: true,
-  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper); opens another
-  // page and does not come back (older fault).
+  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper).
+  // Fault 31 is repaired by part 6.23, not yet tried in Penpot.
   // SRS-37 faults: 31.
   scriptsComponentBuilder: false,
   // Scripts for the Modifier. Not decided yet. Details wait until the pictures are compared.

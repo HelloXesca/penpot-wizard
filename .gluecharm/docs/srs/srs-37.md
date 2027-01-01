@@ -72,9 +72,9 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 29 | 5 of 12 real edits went to the agent; 2 of them were meant to | SRS-34 FR-11.4, AC-26 | 6.20 |
 | 30 | "All alike" misses a repeated shape that differs a little | SRS-34 FR-10.1, §5 | No part yet (known limit) |
 | | **Older** | | |
-| 31 | The Component Builder joins variants whose components are on another page, and the user is not taken back | SRS-25 FR-1.6 | No part yet; fits with U-6 |
+| 31 | The Component Builder joins variants whose components are on another page, and the user is not taken back | SRS-25 FR-1.6 | Repaired on the branch of 6.23 with U-6, with a test; not tried in Penpot |
 | 32 | `create-design-system` cannot add tokens that hold a whole text style | SRS-10 FR-4.1, FR-5.1 | No part yet |
-| 33 | Four tools that agents name are not in the tool list, so no agent can use them: `delete-page`, `delete-component`, `remove-tokens-set`, `delete-token-theme`. Found while writing this SRS | SRS-10 FR-14.1, AC-14 | 6.21 |
+| 33 | Four tools that agents name were not in the tool list, so no agent could use them: `delete-page`, `delete-component`, `remove-tokens-set`, `delete-token-theme`. Found while writing this SRS | SRS-10 FR-14.1, AC-14 | Repaired on the branch of 6.21: they are chat tools that ask for approval, and the card shows the real name read from the file (SRS-38 FR-3.3; `approvalTools.test.js`, `approvalCard.test.js`; not tried in Penpot) |
 | 34 | An edit by hand up to 0.1 s before **Replace** shares its undo step; one undo takes back both | SRS-26 FR-3.8 | No part yet (known limit) |
 | 35 | Parts with the same layers in other places, such as an icon aligned left and one aligned right, are called copies and get **Replace**. The code does what the rule says; the rule is too wide | SRS-26 FR-1.5 | No part yet; a change of the rule is proposed (D-5) |
 
@@ -101,13 +101,13 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 | **U-1** | One undo removes far more than the last step | Seen once (30 December 2026), after U-2: one undo removed the whole test page, and Penpot stopped saving. The steps are not known. Later that day 4 of 4 undos were right | Loses work | Reopen the file: then Penpot saved again. Whether the page came back is not recorded | Not known |
 | **U-2** | Penpot ignores its keyboard shortcuts | Close the plugin and open it again. 2 of 5 closings, not seen again. Seen with test tools; whether a person sees it is not known | Undo by keyboard does not work | Not known. The undo in Penpot's menu was not tried | Not known |
 | **U-3** | Undo does nothing for a while after the plugin is closed | Close or reload the plugin while it writes. Closed by a program 12 ms after a click: no undo for up to 91 s. In another trial the block was still open after 12 s and closed at 27 s. With real clicks 0.16 to 0.57 s later, undo was right 16 of 16 times. Between 13 and 161 ms: not tried | The user cannot undo; nothing is lost | Wait about a minute without input, or reload the tab | The plugin stops while it holds an undo block open, and its own 8 s timer (SRS-34 D-5.5-5) did not close it either. Named in the trials, not yet proven by a repair |
-| **U-4** | An agent's answer is saved in the wrong conversation | Stop an answer, open another conversation, and let the answer arrive more than 5 s later | The answer is missing where it belongs and stands in another chat. It can also end a newer answer | None | Seen in the code and in an automated test: a late answer goes to the conversation that is open. Not seen in Penpot |
+| **U-4** | An agent's answer is saved in the wrong conversation | Stop an answer, open another conversation, and let the answer arrive more than 5 s later | The answer is missing where it belongs and stands in another chat. It can also end a newer answer | None | Seen in the code and in an automated test: a late answer goes to the conversation that is open. Not seen in Penpot. Repaired on the branch of 6.23, with tests on the turn code; not tried in Penpot |
 | **U-5** | A segment of a donut chart ends up out of place | Ask an agent to change the accent colour of a screen with such a chart. 8 of 12 runs, in every version | The chart is wrong, and nobody says so | Undo | Not known |
-| **U-6** | The user stays on another page | A drawing agent opens a page during its turn | The user must find the way back | Open the page by hand | Read in the code: the step back exists only for the Component Builder (SRS-25 FR-1.6) |
-| **U-7** | The page check finds nothing although something asked for is missing | Ask for a screen with charts, icons or buttons. If one is not drawn, the check reports 0 errors | The user may think the screen is complete | Look at the screen | Assumed: the check looks at what is there and does not know the request |
-| **U-8** | Shapes are hidden behind the others | An agent's script calls a function without `await` and then draws raw shapes | Parts of the design cannot be seen | Move them forward in the layer list | Not known. Only the link with the missing `await` was seen |
-| **U-9** | **Change home** offers copies of components as a place for the design system | Open the Design system view and click **Change home** in a file with a copy, for example of a button | The originals could be collected inside a copy. What happens then was not tried | Choose another place | Not known in detail. SRS-25 FR-1.3 speaks of pages and boards and does not name copies |
-| **U-10** | An agent stops without a word when it reaches its limit of steps | Give one agent a large task. 3 of 18 runs in one trial | The work is half done and nobody says so | Ask it to go on | Read in the code: an agent that called it is told since part 5.1, but a user who talks to the agent directly is not |
+| **U-6** | The user stays on another page | A drawing agent opens a page during its turn | The user must find the way back | Open the page by hand | Read in the code: the step back exists only for the Component Builder (SRS-25 FR-1.6). Repaired on the branch of 6.23, with tests; not tried in Penpot |
+| **U-7** | The page check finds nothing although something asked for is missing | Ask for a screen with charts, icons or buttons. If one is not drawn, the check reports 0 errors | The user may think the screen is complete | Look at the screen | Proven: the check gets no request. Repaired on the branch trial/srs37-older-faults (D-4, provisional), with tests; tried in Penpot: not yet |
+| **U-8** | Shapes are hidden behind the others | An agent's script calls a function without `await` and then draws raw shapes | Parts of the design cannot be seen | Move them forward in the layer list | Proven in the stand-in: an `api.*` call that is still running changes the layer order of raw calls. Repaired on the branch trial/srs37-older-faults, with a test; tried in Penpot: not yet |
+| **U-9** | **Change home** offers copies of components as a place for the design system | Open the Design system view and click **Change home** in a file with a copy, for example of a button | The originals could be collected inside a copy. What happens then was not tried | Choose another place | Proven: copies were offered. Repaired on the branch trial/srs37-older-faults, with a test; tried in Penpot: not yet |
+| **U-10** | An agent stops without a word when it reaches its limit of steps | Give one agent a large task. 3 of 18 runs in one trial | The work is half done and nobody says so | Ask it to go on | Read in the code: an agent that called it is told since part 5.1, but a user who talks to the agent directly is not. Repaired on the branch of 6.23, with tests; not tried in Penpot |
 | **U-11** | Drawn work is not saved for a while | One plugin run that draws without a pause: 10,000 layers were sent 20 s later, in one request, when the drawing had stopped. Later builds of 8 screens did not show it; the longest time without a save was 1.5 s, or 8.5 s with scripts of 8 s | A reload in that time loses the work | Wait until Penpot says that it has saved | Assumed: Penpot sends nothing while a plugin keeps it busy |
 | **U-12** | `get-current-page` gives an agent the whole page, however large it is | Ask for four screens without building them at once. Near the end the agent reads the page again. 2 of 2 such runs (part 6.4) | Cost, no harm to the design. The two reads had 374,000 and 474,000 characters (109,000 and 135,000 tokens) and cost about $0.016 and $0.022, of $0.043 and $0.037 for the whole runs: about 37% and 60%. On a larger page the model's own limit could be reached; not tried | None | Read in the code: `getCurrentPage` in `src/plugin/mainHandlers.js` cuts only the list of colours. Layers, and the layers of every component, have no limit |
 
@@ -162,8 +162,8 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 
 ### FR-7: Back on the user's page (U-6)
 
-- **FR-7.1** When an agent's turn ends, also by Stop or with an error, the user is back on the page where the turn began. This holds for every built-in agent; for the Component Builder SRS-25 FR-1.6 asks for it already. If the plugin is closed during the turn, the user stays where they are.
-- **FR-7.2** Not if the user opened another page during the turn, or asked to be taken to one. Then they stay there.
+- **FR-7.1** When an agent's turn ends, also by Stop or with an error, the user is back on the page where the turn began. This holds for every built-in agent; for the Component Builder SRS-25 FR-1.6 asks for it already. If the plugin is closed during the turn, the user stays where they are. A turn that ends while a call or a build still runs is remembered: the user goes back when the last of them ends. A script cannot open a page with `api.createPage` (SRS-10 FR-13.2); a page that a script opens by another function, such as `api.createVariantSet`, is told in its result, and the user goes back from it too.
+- **FR-7.2** Not if the user opened another page during the turn, or asked to be taken to one (`open-page` and `create-page` say so with `forUser`). Then they stay there.
 
 ### FR-8: A change of colour changes only colour (U-5)
 
@@ -172,7 +172,7 @@ The lines of the two for scripts and of `drawingHelpers` are read by no code unt
 
 ### FR-9: What the page check does not see (U-7)
 
-- **FR-9.1** A page check without findings never says or suggests that everything asked for is there (D-4).
+- **FR-9.1** A page check without findings never says or suggests that everything asked for is there (D-4). Where it says that nothing was found, to an agent or to the user, it also says that missing parts are not checked.
 - **FR-9.2** Before an agent says that a screen is done, it compares the screen with the parts that the user named, and names what is missing.
 
 ### FR-10: Scripts without `await` (U-8)
@@ -234,7 +234,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 | FR-4.1, FR-4.3 | `main_needs_yes` | Nothing is on in `main` without its own yes | `G_GATE` |
 | FR-4.2 | `yes_is_fresh` | The yes was for this code and this list | `G_FRESH` |
 
-**`specs/quint/srs37_turn_end.qnt`:** two conversations, three turns, two pages, Stop, a late answer, a deleted conversation, and a plugin that is closed at any moment.
+**`specs/quint/srs37_turn_end.qnt`:** two conversations, three turns, two pages, Stop, a late answer, a deleted conversation, a call or build that ends after its turn, and a plugin that is closed at any moment.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
@@ -243,7 +243,8 @@ Three Quint models, because the rules are about the order of events. They cover 
 | FR-6.1 | `answer_is_kept` | An answer is stored, also a late one, while its conversation exists | `G_KEEP` |
 | FR-6.2 | `newer_turn_goes_on` | A late answer does not end a newer turn or change its page | `G_NEWER` |
 | FR-6.3 | `no_ghost_answer` | No answer is stored for a deleted conversation | `G_GONE` |
-| FR-7.1 | `back_on_page` | With no turn running and the plugin open, the user is on their own page | `G_BACK` |
+| FR-7.1 | `back_on_page` | With no turn, call or build running and the plugin open, the user is on their own page | `G_BACK` |
+| FR-7.1 | `back_after_last_call` | After the last call of an ended turn the user is on their own page, or on one they chose | `G_LAST` |
 | FR-7.2 | `own_move_counts` | A page that the user opened is respected | `G_MOVED` |
 
 **`specs/quint/srs37_page_read.qnt`:** a page of five entries of any size from 1 to 8, read in parts of at most 6.
@@ -258,9 +259,11 @@ Three Quint models, because the rules are about the order of events. They cover 
 **Commands**
 
 - `npm run test:formal:srs37` (part of `npm run test:all`): typecheck and `all_inv` of the three models, 20,000 random traces of 30 steps each.
-- `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 7 and 4 mutants), and the witnesses must be reached (7, 5 and 3).
+- `npm run test:formal:srs37:mutants`: each guard off must break its invariant (15, 8 and 4 mutants), and the witnesses must be reached (7, 6 and 3).
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0xb60718bced710161`, `0x39234d519fea31a1` and `0x1f0d094ae570e0f8`). Mutants: 0 problems; 26 of 26 broke their invariant and 15 of 15 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
+**Result, 1 January 2027, Quint 0.33.0**, on `trial/srs37-older-faults`, with the turn-end model that has `G_LAST` and `back_after_last_call`: no violation found in 20,000 traces of 30 steps in any of the three models (seeds `0x8f7a524a67a1877f`, `0xdc950f04d2696568` and `0xb60d3f4b3feec5a9`). Mutants: 0 problems; 27 of 27 broke their invariant and 16 of 16 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or the people follow them. The model needs 2 tries where FR-3.2 asks for 5 or 3, so that the runs get there.
+
+The same day `npm run test:formal:srs10`, for the four deletion tools that this branch gives to the agents: no violation in 20,000 traces of 30 steps, and none in 2,000 traces of 10 steps of `srs10_modify` (seeds `0x2635474b45fa30d2` and `0x8763a6d3cff5ac07`). It does not cover the requirements of this SRS.
 
 **Not covered by the models**
 
@@ -272,6 +275,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 - FR-5.1, FR-5.2: what Penpot does with undo, saving and shortcuts. AC-6, in Penpot. In FR-5.3 the model only says that no block is left. That the next undo takes back what was written is not in it, and the spike of FR-5.4 must show whether Penpot allows it at all.
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
+- FR-7.1: the model has one call or build at a time, and each opens one page. Several calls at once and a script that opens more than one page are covered by unit tests only.
 - FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 
@@ -287,7 +291,7 @@ Three Quint models, because the rules are about the order of events. They cover 
 - **AC-8** Unit tests: a turn that opens a page ends well, by Stop and with an error; the user opens a page meanwhile; the user asked for a page. In Penpot 3 of 3 with a drawing agent. Covers FR-7.
 - **AC-9** The spike of FR-8.2 is written here. Then, in Penpot with a model, a change of the accent colour on a screen with a donut chart: no layer changes its box or outline, 3 of 3. Covers FR-8.
 - **AC-10** The text of a page check without findings is tested. In Penpot with a model, a screen with one asked part removed before the last answer: the answer names it, 3 of 3. Covers FR-9.
-- **AC-11** The spike of FR-10.2 is written here. Then tests in both script engines: a call without `await`, then raw shapes. Their order is right, or the result names the call. Covers FR-10.
+- **AC-11** The spike of FR-10.2 is written here. Then a test in the script engine that runs in the plugin: a call without `await`, then raw shapes. Their order is right, or the result names the call. It does not apply to QuickJS: a script has no raw `penpot` there. Covers FR-10.
 - **AC-12** A test of the list of **Change home** with a component, a copy, a board inside a copy, a plain board and a page: only the last two are offered. Covers FR-11.
 - **AC-13** Unit tests on the real turn code: an agent in the chat ends at its limit of steps, and one ends without text; the chat says so. The same for a called agent. Covers FR-12.
 - **AC-14 (in Penpot)** One plugin run that draws 10,000 layers: the longest time between drawing and saving is measured, 3 times, and the tab is reloaded while it draws. Nothing that was drawn more than 10 s before the reload is lost, 3 of 3; or the user was told not to reload. Covers FR-5.5.
@@ -304,3 +308,32 @@ The parts get their numbers from the orchestrator, in the execution plan. Propos
 5. **A small spike on scripts** (U-8), then its repair.
 6. **Page check and Change home** (U-7, U-9), after D-4.
 7. **Reading a page in parts** (U-12; FR-13), after D-9. No spike: the cause was read in the code. It should make work on large pages cheaper (not measured), so it can go earlier.
+
+## Results of part 6.24: spikes on U-5, U-7, U-8 and U-9
+
+Done in Node and from the records of the runs, with no browser and no model. The stand-in for Penpot shows what our code writes, never what Penpot does.
+
+| Fault | Result | Shown by | Repair |
+|---|---|---|---|
+| U-9 | **Proven.** The list offered every board at the top of a page, so also a copy of a component. The originals themselves were already left out | `src/plugin/__tests__/dsReads.test.js`, "SRS-37 AC-12" | Built: a copy is marked and not offered |
+| U-7 | **Proven.** The page check gets the layers and never the request. A screen with an asked part missing gets "No layout issues found" | `src/plugin/__tests__/reviewHandlers.test.js`, "SRS-37 FR-9" | Built on D-4 as provisional: the results of `check-layout` and `beauty-check` say that missing parts are not checked, and every agent compares a screen with the asked parts before it calls it done. The Page check row with no findings says it too: "Missing parts are not checked." |
+| U-8 | **Proven in the stand-in.** An `api.*` call sets `penpot.flags.naturalChildOrdering` to false until it ends. Without `await`, the raw `appendChild` calls that run meanwhile put their shapes behind the others. Calls that overlap, also awaited together with `Promise.all`, left the flag false for the rest of the script, or set it back while a call still ran | `src/plugin/script/__tests__/awaitOrder.test.js` | Built: raw calls, reads and writes set the flag to true while they run, and the `api.*` facade counts the open calls: the flag goes back after the last one |
+| U-5 | **Not proven** | See below | None: no repair on a guess |
+
+**U-7, the texts that an agent or the user gets with no findings** (for FR-9.1): the result of `check-layout` ("No layout issues found in ..."), of `beauty-check` ("No findings.", "No beauty findings on the current page."), of `build-screens` (`layout: { errors: 0 }`, status `done`), the Page check row ("Page check: no findings on ..."), and step 4a of the Drawer ("until it reports no errors"). None of them said "complete"; the two tool results and the Page check row now also say what is not checked. The brief of `build-screens` already asks the Drawer to say what is missing. No such end step was found for the Designer (FR-9.2).
+
+**U-5, what the records show.** The pictures of the 12 runs give the same count: a segment is out of place in 8 of them. It is always the segment that got the new colour. The four starting screens that were looked at have the chart in place, which suggests that the colour change moves it, not the drawing.
+
+- In 3 of the bad runs the colour was changed by scripts only (no `replace-color` call succeeded and `modify-path` was not used).
+- In 2 of the bad runs `replace-color` and `modify-path` were both used.
+- In 1 good run `modify-path` was used and `replace-color` was not.
+- The other 3 bad runs are in the second and third of the first pairs, and their records cannot be told. Of the four records of those two pairs, one has `replace-color` and `modify-path`, two have a script, and one has neither: its changes were made with `modify-board` and `modify-ellipse`.
+- The records keep the names of the tools and not their arguments or the code of the scripts. Which run belongs to which picture is not certain for the first three pairs of runs.
+- In Node, `replace-color` to a hex colour and to a library colour changes the colour of the stroke and no other key, and no geometry (`src/plugin/api10/__tests__/donutColour.test.js`). For hex to hex the stand-in only imitates Penpot's `replaceColor`.
+
+**To try in Penpot, with no model.**
+
+1. **U-5.** Make three donut charts with `import-svg`: dashed circles with a rotation, filled wedges, stroked arcs with round ends. On each, change the colour of one segment in each of these ways, 3 times: `replace-color` hex to hex, `replace-color` to a library colour, `modify-path`, and a script with `shape.strokes = shape.strokes.map(...)`. Before, after and after a reload, write down the box, the rotation, the path and the strokes of every segment. Proven when one way moves a segment 3 of 3 and the others 0 of 3.
+2. **U-8.** In a script, on a new board: one raw ellipse; `api.createRectangle` without `await`; two raw ellipses; `await`; one raw ellipse. Read the order of the layers. Without the repair the two ellipses are behind the others; with it the order is that of the code. 5 runs each. Try the same on a board with a flex layout. Also 5 runs each: `await Promise.all` of three calls, then two raw ellipses; and `board.children = board.children.reverse()` while a call is not awaited, which reverses the layers once. Time a script with 1,000 reads of raw shapes before and after the repair.
+3. **U-9.** In a file with a copy of a component at the top of a page, click **Change home**: the copy is not in the list. In a throwaway file without the repair, choose the copy and write down what happens.
+4. **U-7** (optional, with a model). A screen with a chart asked for, the chart removed before the last answer, 3 runs: does the answer call the screen done? This is the base number for AC-10.
