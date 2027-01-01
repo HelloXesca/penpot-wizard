@@ -190,7 +190,7 @@ async function load(){try{
  const by=Object.fromEntries(d.stages.flatMap(s=>s.parts).map(p=>[p.id,p]))
  const next=document.createDocumentFragment();next.append(...d.stages.map(s=>{const D=el('details',null,s.state);D.setAttribute('data-k',s.id);D.open=open[s.id]??s.state==='running'
   const S=el('summary'),a=el('div'),act=s.parts.filter(p=>p.status!=='waiting'&&!fin.includes(p.status))
-  D.style.setProperty('--c',`var(--c${s.id},var(--c0))`);const sm=el('small',s.state==='finished'?'Finished':s.state==='waiting'?'Waiting':act.length?act.length+(act.length>1?' parts':' part')+' in progress':'Between parts');if(s.not_working)sm.append(el('span',`, ${s.not_working} not working`,'s-bad'));
+  D.style.setProperty('--c',`var(--c${s.id},var(--c0))`);const sm=el('small',s.state==='finished'?'Finished':s.state==='waiting'?'Waiting':act.length?act.length+(act.length>1?' parts':' part')+' in progress':'Between parts');if(s.not_working)sm.append(el('span',`, ${s.not_working} not working`,'s-bad'));if(s.with_faults)sm.append(el('span',`, ${s.with_faults} on with known faults`));
   const box=el('span',null,'ic');box.append(ic(I[s.id]?s.id:'0'));const tx=el('div');a.className='t';a.append(box,tx);tx.append(el('b',`${s.id}. ${s.name}`),sm)
   const e=el('div',null,'n');e.append(el('small',s.state==='finished'?'Finished':'Estimated finish'),s.eta);const t=el('div',null,'n');t.append(el('small','Running'),s.running==='-'?'–':s.running);const c=el('div',null,'n');c.append(el('small','Parts'),`${s.finished} of ${s.total}`)
   S.append(a,c,t,e,ic('chev','chev'));const w=el('div',null,'wrap');const T=el('table'),h=el('tr');['ID','Part','Status','Result','Plan to fix','Repair rounds','Running','Comments'].forEach((x,i)=>h.append(el('th',x,i?'':'id')));T.append(h)

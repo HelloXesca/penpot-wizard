@@ -90,7 +90,7 @@ If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`
 
 ## On in develop, known faults
 
-`update.py PART on-with-faults --pr N --note "..."` is for a part that is switched on in develop although its faults are known. The page shows it as "On in develop, known faults". It counts neither as successful nor as not working, and it is not in "Off or left out". It needs no spike; a spike it has stays linked. No card on `/done` and no changelog post is asked for until the release decision. Its text in `off.json` stays on `/off`, under the same heading, with a link in its row; `--text` still changes it.
+`update.py PART on-with-faults --pr N --note "..."` is for a part that is switched on in develop although its faults are known. The page shows it as "On in develop, known faults". It counts neither as successful nor as not working, and it is not in "Off or left out". It needs no spike; a spike it has stays linked. No card on `/done` and no changelog post is asked for until the release decision. Its faults are its text in `off.json`, shown on `/off` with a link in its row: write or change it with `--text` (`happened` holds the faults). `update.py` and `status.py` name such a part while it has no text. Its note is not shown as a fault.
 
 ## Every part that is off gets a spike
 

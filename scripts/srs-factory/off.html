@@ -21,7 +21,7 @@ const pic=(src,alt,label,marks)=>{const f=el('figure'),a=el('a'),i=el('img');i.s
 function part(p){const A=el('article');A.id='p'+p.id
  A.append(el('h2',p.id+' '+(p.title||p.name)),el('p',[p.result.ok?p.result.label:p.repair?'Repair in part '+p.repair:p.status==='left-out'?'Left out':'Switched off',p.name,p.pr&&'PR #'+p.pr,p.spike&&'Spike in part '+p.spike].filter(Boolean).join(' · '),'tag'))
  const D=el('dl'),row=(k,v)=>{if(!v||!v.length)return;const d=el('dd',Array.isArray(v)?null:v);if(Array.isArray(v)){const u=el('ul');v.forEach(x=>u.append(el('li',x)));d.append(u)}D.append(el('dt',k),d)}
- row('What it should do',p.goal);row(p.result.faults?'Known faults':'What went wrong',p.happened||p.note||'No explanation has been written yet.');row('Why',p.why);row('What is missing',p.missing);row('Size of the work',p.size);A.append(D)
+ row('What it should do',p.goal);row(p.result.faults?'Known faults':'What went wrong',p.happened||!p.result.faults&&p.note||'No explanation has been written yet.');row('Why',p.why);row('What is missing',p.missing);row('Size of the work',p.size);A.append(D)
  if(p.how){const h=el('p',p.how+' ','key');h.append(el('b','Good'),' marks what is right, ',el('b','Bad','no'),' marks what is wrong.');A.append(h)}
  for(const x of p.pictures||[]){const s=el('section');s.append(el('h3',x.title));if(x.text)s.append(el('p',x.text));if(x.points){const u=el('ul',null,'pts');for(const q of x.points){const l=el('li');l.append(el('b',q.n),el('span',q.text));u.append(l)}s.append(u)}
   if(x.before&&x.after){const g=el('div',null,'pair');g.append(pic(x.before,x.title+', before','Before',x.marksBefore),pic(x.after,x.title+', after','After',x.marksAfter));s.append(g)}else if(x.image){const f=pic(x.image,x.title);f.className='one';s.append(f)}

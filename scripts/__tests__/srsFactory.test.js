@@ -666,7 +666,8 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     py('update.py', '0.1', 'switched-off')
     const spike = status().stages[0].parts.find((p) => p.id === '0.1').spike
     const out = py('update.py', '0.1', 'on-with-faults', '--pr', '12', '--note', 'Small fault')
-    expect(out).not.toMatch(/Off without a spike|Not described yet: .*0\.1|changelog post yet/)
+    expect(out).not.toMatch(/Off without a spike|changelog post yet/)
+    expect(out).toContain('Not described yet: 0.1')
     py('update.py', '1.1', 'on-with-faults')
     py('update.py', '1.2', 'merged')
     const now = status()
@@ -678,11 +679,16 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(text).toContain('1 successful, 2 on in develop with known faults.')
     expect(text).toContain('Finished but without a changelog post: 1.2\n')
     expect(text).toContain('Off or left out, but with a post: none')
+    expect(text).toContain('not described on /done or /off: 0.1, 1.1, 1.2')
+    expect(text).toContain('| 1 of 2 (1 on with known faults) |')
+    expect(now.stages[0]).toMatchObject({ with_faults: 1 })
   })
 
   it('keeps the faults of a part that is on readable on /off, under their own heading', async () => {
     writeFileSync(join(state, 'off.json'), JSON.stringify({ '0.1': { title: 'Moves', why: 'Slow', happened: 'A copy moved' } }))
     py('update.py', '0.1', 'on-with-faults')
+    // A part without a text: its note is not a fault.
+    py('update.py', '1.1', 'on-with-faults', '--note', 'Switched on today')
     const data = JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))
     const dom = new JSDOM(readFileSync(join(DIR, 'off.html'), 'utf8'), {
       url: 'http://localhost/off',
@@ -696,6 +702,8 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(doc.querySelector('#on').textContent).toBe('On in develop, known faults')
     expect([...doc.querySelectorAll('#p0\\.1 dt')].map((d) => d.textContent)).toContain('Known faults')
     expect(doc.querySelector('#list').textContent).toContain('A copy moved')
+    expect(doc.querySelector('#p1\\.1').textContent).toContain('No explanation has been written yet.')
+    expect(doc.querySelector('#p1\\.1').textContent).not.toContain('Switched on today')
     expect(doc.querySelector('#list').textContent).toContain('No part is off or left out.')
     dom.window.close()
   })
@@ -750,6 +758,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(row('0.1').children[2].querySelector('a').getAttribute('href')).toBe('/off#p0.1')
       expect(row('0.1').children[3].textContent).toBe('On in develop, known faults')
       expect($('#res').textContent).toBe('0 successful, 1 on with known faults')
+      expect(stage('0').querySelector('summary').textContent).toContain(', 1 on with known faults')
       expect(items('develop').map((l) => l.textContent)).toEqual(['0 parts finished', '1 with known faults'])
       expect(items('Off or left out').map((l) => l.textContent)).toEqual(['0 parts not working'])
       expect(block('develop').querySelector('a').getAttribute('href')).toBe('/off#on')

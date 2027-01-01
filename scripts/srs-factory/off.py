@@ -107,8 +107,8 @@ def result(p, by):
 
 
 def missing():
-    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off."""
-    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys(OFF, read('off.json'))}
+    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off or on with known faults."""
+    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys((*OFF, ON), read('off.json'))}
     with open(PROGRESS, encoding='utf-8') as f:
         found = json.load(f)['parts']
     return [p['id'] for p in found if p['status'] in texts and not texts[p['status']].get(p['id'], {}).get('title')]

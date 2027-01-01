@@ -11,8 +11,8 @@ checks or penpot-test back to coding.
 --kind says whether that repair is small or big: give it with the move back to coding, or later for a repair counted
 without one. --small and --big set the numbers by hand. All three need --by: the reviewer or tester who found the
 problem decides, never the coder.
-on-with-faults: switched on in develop with known faults. It needs no spike, card or changelog post; its text on /off
-stays.
+on-with-faults: switched on in develop with known faults. It needs no spike, card on /done or changelog post; its faults
+need a text for /off (--text).
 --post records the changelog post of a part that is merged or done."""
 import json,sys,math,fcntl,datetime,argparse,os,re
 import off
