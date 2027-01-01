@@ -480,6 +480,22 @@ describe('SRS-34 phase 2: agent-run fills the lists for one run only', () => {
     expect(t.agents.map((a) => a.instance)).toEqual(['orig', 'orig-m'])
   })
 
+  it('SRS-34 AC-10: a run with empty lists builds again the agents that were listed, so it is a real before', async () => {
+    const t = setup({ turnsMessages: [[asst('a')]] })
+    t.deps.setAgents(two())
+    const seen = []
+    t.deps.buildAgentRuntime = vi.fn((a) => { seen.push([a.id, [...CODE_MODE_AGENTS]]); return { tools: {}, instructions: 'i' } })
+    CODE_MODE_AGENTS.splice(0, CODE_MODE_AGENTS.length, 'modifier')
+    try {
+      await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'designer', phase2: {} })
+      expect(seen).toEqual([['modifier', []]])
+      expect(CODE_MODE_AGENTS).toEqual(['modifier'])
+      expect(t.agents.map((a) => a.instance)).toEqual(['orig', 'orig-m'])
+    } finally {
+      CODE_MODE_AGENTS.splice(0, CODE_MODE_AGENTS.length, ...shipped)
+    }
+  })
+
   it('SRS-34 AC-10: the lists are empty again after a run that throws', async () => {
     const t = setup({ failSend: true })
     t.deps.setAgents(two())
