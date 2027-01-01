@@ -56,8 +56,8 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
         });
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
         const type = tool.id.toUpperCase().replace(/-/g, '_');
-        ledger.inside?.(madeBy(type, data, payload));
-        for (const id of wrappersOf(type, data, payload)) ledger.wrappers?.add(id);
+        ledger.inside?.(madeBy(type, data, answered));
+        for (const id of wrappersOf(type, data, answered)) ledger.wrappers?.add(id);
         ok = true;
         return payload;
       } finally {
@@ -66,7 +66,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
           if (openCalls === 0) flags.naturalChildOrdering = orderBefore;
         }
         // SRS-38 FR-1.4: also what a failed call left behind; nothing once the run is over
-        if (!guard.state?.().ended) addOwn(answered?.madeIds, mine);
+        addOwn(answered?.madeIds, mine);
         done(ok);
         if (ok) guard.checkNow();
       }

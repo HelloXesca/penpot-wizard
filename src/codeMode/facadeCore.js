@@ -80,6 +80,13 @@ export const notePage = (ledger) => (payload) => {
   if (page) ledger.noteOpened?.(page);
 };
 
+/** SRS-38 FR-1.4: a payload without the ids that only the plugin's record of a run needs. */
+export function withoutMade(payload) {
+  if (!payload?.madeIds && !payload?.madeInside) return payload;
+  const { madeIds: _made, madeInside: _inside, ...rest } = payload;
+  return rest;
+}
+
 export async function invokeTool(tool, fn, data, onPayload) {
   let response;
   try {
@@ -93,11 +100,11 @@ export async function invokeTool(tool, fn, data, onPayload) {
     throw apiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
       fn,
       toolId: tool.id,
-      payload: jsonClone(response && response.payload),
+      payload: jsonClone(withoutMade(response && response.payload)),
     });
   }
 
-  return jsonClone(response.payload);
+  return jsonClone(withoutMade(response.payload));
 }
 
 export function collectCreatedIds(tool, payload) {

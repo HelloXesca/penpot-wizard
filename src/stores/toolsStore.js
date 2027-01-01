@@ -8,6 +8,7 @@ import { withCreateCheck } from '@/projectSearch/createGuard';
 import { withHomeNote, withPageReturn } from './dsToolHooks';
 import { BUILD_SCREENS_ID } from '@/utils/screenBuild';
 import { onRelocationSwitch, relocationBuilt } from '@/utils/relocationSwitch';
+import { withoutMade } from '@/codeMode/facadeCore';
 
 let toolsInitialized = false;
 
@@ -48,6 +49,13 @@ export const getToolsByIds = (toolIds) => {
   return toolsData.filter(tool => toolIds.includes(tool.id) && offered(tool))
 };
 
+// SRS-38 FR-1.4: a tool used from the chat while a script runs gets those ids too; the agent does not.
+const quiet = (fn) => (...args) => {
+  const out = fn(...args);
+  const clean = (r) => (r?.payload ? { ...r, payload: withoutMade(r.payload) } : r);
+  return typeof out?.then === 'function' ? out.then(clean) : out;
+};
+
 // Initialize tools uniformly - all tools have a function property
 const initializeTool = async (toolDef) => {
   const toolInstance = tool({
@@ -59,7 +67,7 @@ const initializeTool = async (toolDef) => {
     // SRS-23 FR-2.12: creating tools ask first after a search that was partial for indexing.
     // SRS-25 FR-1.6: the note about a component outside the home, and the page of the user.
     execute: withApproval(toolDef.id, withCreateCheck(toolDef.id,
-      withPageReturn(toolDef.id, withHomeNote(toolDef.id, toolDef.function)))),
+      withPageReturn(toolDef.id, withHomeNote(toolDef.id, quiet(toolDef.function))))),
     // Optional: what the model sees (e.g. render-preview sends an image, the chat keeps the JSON).
     ...(toolDef.toModelOutput ? { toModelOutput: toolDef.toModelOutput } : {}),
     // OpenAI Responses API: an unset `strict` means strict-mode schemas, which return empty/500 responses with large tool sets.

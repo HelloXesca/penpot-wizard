@@ -479,7 +479,7 @@ export function createQuickjsEngine(deps = {}) {
             if (answered?.madeIds) await tell({ madeIds: answered.madeIds }); // SRS-38: what it left behind
             throw err;
           }
-          await tell(payload);
+          await tell(answered);
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);

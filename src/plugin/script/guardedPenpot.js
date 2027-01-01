@@ -374,9 +374,13 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
   // SRS-38 FR-1: refused before anything changes
   function protect(o) {
     const kind = kindOf(o);
-    if (kind === true || isOwn(o.id)) return;
+    if (kind === true) return;
     let why = '';
-    if (kind === 'layer') {
+    if (isOwn(o.id)) {
+      // an own set may hold a token that someone else added to it
+      if (kind !== 'token set' || Array.from(o.tokens ?? []).every((t) => isOwn(t.id))) return;
+      why = ', as it holds a token that the script did not make';
+    } else if (kind === 'layer') {
       const found = originalsIn(o);
       if (!found.over && found.list.every((c) => isOwn(c.id))) return;
       why = holds(found);

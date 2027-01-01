@@ -23,6 +23,8 @@ const { resetDsHomeStoreForTests } = await import('@/stores/dsHomeStore')
 const { resetDsToolHooksForTests, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
 const { buildFile } = await import('@/utils/__tests__/dsHomeFixtures')
 
+const { enterOuterUndo, leaveOuterUndo } = await import('@/plugin/api10/undoDepth')
+
 const builder = { toolCallId: 't', experimental_context: { delegationChain: ['penpot-wizard', 'component-builder'] } }
 const execute = (id, input) => getToolById(id).instance.execute(input, builder)
 let b
@@ -41,6 +43,15 @@ describe('the wiring of the hooks', () => {
     const card = b.f.childOf(b.ids['Page 1/Screen'], 'board', { name: 'Card' })
     const out = await execute('create-component', { shapeIds: [card], name: 'Card' })
     expect(out.message).toContain(OUTSIDE_HOME)
+  })
+
+  it('SRS-38 FR-1.4: a chat tool used while a script runs does not give the agent the ids noted for it', async () => {
+    const card = b.f.childOf(b.ids['Page 1/Screen'], 'board', { name: 'Card' })
+    enterOuterUndo()
+    const out = await execute('create-component', { shapeIds: [card], name: 'Card' })
+    leaveOuterUndo()
+    expect(out.payload.componentId).toBeTruthy()
+    expect(out.payload).not.toHaveProperty('madeIds')
   })
 
   it('AC-4 (FR-1.6): a run of the Component Builder that opened a page ends on the user\'s page', async () => {

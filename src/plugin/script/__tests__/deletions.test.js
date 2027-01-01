@@ -355,7 +355,7 @@ const loose = { safeParse: (data) => ({ success: true, data }) }
 const custom = (id, fn, more = {}) => ({ id, inputSchema: loose, function: fn, ...more })
 const chat = (id, type) => custom(id, (input) => dispatchClientQuery(type, input))
 
-async function runIn(engine, code, tools, onError = 'keep') {
+async function runIn(engine, code, tools, onError = 'keep', timeoutMs = 5000) {
   const engines = {
     plugin: () => {
       const runner = createScriptRunner({ tools })
@@ -373,7 +373,7 @@ async function runIn(engine, code, tools, onError = 'keep') {
   }
   const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
   registry.register(engines[engine]())
-  return runScript({ code, onError, agentCodeMode: { engine, onError, limits: { timeoutMs: 5000, maxSyncSliceMs: 500 } }, deps: { registry, mutex: createMutex(), debug() {} } })
+  return runScript({ code, onError, agentCodeMode: { engine, onError, limits: { timeoutMs, maxSyncSliceMs: 500 } }, deps: { registry, mutex: createMutex(), debug() {} } })
 }
 
 describe.each(['plugin', 'quickjs'])('SRS-38 FR-1.4: the own list lives as long as its run (%s)', (engine) => {
@@ -426,7 +426,49 @@ describe.each(['plugin', 'quickjs'])('SRS-38 FR-1.4: the own list lives as long 
   }, 30000)
 })
 
+describe.each(['plugin', 'quickjs'])('SRS-38 FR-1.4: a call that answers while a failed run still waits for it (%s)', (engine) => {
+  it.each([
+    ['an error', "api.slowMake({ id }); throw new Error('boom')", 5000, 600],
+    ['a timeout', 'await api.slowMake({ id })', 1000, 1600],
+  ])('after %s the rollback deletes the board of the script', async (_, rest, timeoutMs, delay) => {
+    let board
+    const newBoard = custom('new-board', async () => {
+      const b = fake.penpot.createBoard()
+      board = b.id
+      return { success: true, payload: { shape: { id: b.id } } }
+    }, { createsShapes: ['shape'] })
+    const slow = custom('slow-make', async ({ id }) => {
+      await new Promise((r) => { setTimeout(r, delay) })
+      return dispatchClientQuery(T.CREATE_COMPONENT, { shapeIds: [id] })
+    })
+    const r = await runIn(engine, `const id = (await api.newBoard({})).shape.id; ${rest}`, [newBoard, slow], 'rollback', timeoutMs)
+    expect(r.error, JSON.stringify(r)).toBeTruthy()
+    expect(fake.penpot.library.local.components.length).toBeGreaterThan(1)
+    expect(fake.penpot.currentPage.getShapeById(board)).toBeFalsy()
+  }, 30000)
+})
+
+describe.each(['plugin', 'quickjs'])('SRS-38 FR-1.4: the noted ids do not go back to the script (%s)', (engine) => {
+  it('neither in a result nor in the payload of an error', async () => {
+    const ok = custom('ok-make', async () => ({ success: true, payload: { a: 1, madeIds: ['x'], madeInside: ['y'] } }))
+    const bad = custom('bad-make', async () => ({ success: false, message: 'no', payload: { b: 2, madeIds: ['x'] } }))
+    const r = await runIn(engine, 'const a = await api.okMake({}); try { await api.badMake({}) } catch (e) { return [a, e.payload] }', [ok, bad])
+    expect(r.result, JSON.stringify(r.error)).toEqual([{ a: 1 }, { b: 2 }])
+  }, 30000)
+})
+
 describe('SRS-38: repairs after the third review', () => {
+  it('an own token set that holds a token someone else added is not removed', async () => {
+    const other = custom('others-token', async () => {
+      fake.penpot.library.local.tokens.sets[1].addToken({ type: 'color', name: 'theirs', value: '#111111' })
+      return { success: true, payload: {} }
+    })
+    const r = await runIn('plugin', `const s = ${lib}.tokens.addSet({ name: 'tmp' }); s.addToken({ type: 'color', name: 'q', value: '#111111' });
+      await api.othersToken({}); s.remove()`, [other])
+    expect(r.error.message).toContain('holds a token that the script did not make')
+    expect(fake.penpot.library.local.tokens.sets).toHaveLength(2)
+  }, 30000)
+
   it('a group the script made around an original of the user is ungrouped by the rollback', async () => {
     const out = await run(`const g = penpot.group([${shape(ids.original)}]); console.log('group', g.id); throw new Error('boom')`, 'rollback')
     const group = out.logs.join(' ').match(/group (\S+)/)[1]
