@@ -807,6 +807,8 @@ No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2). 
 
 Run after the removal, `quint run` with the bounds of §9.3: `npm run test:formal:srs34` passed, and `srs3_code_mode` (3,000 runs of up to 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 runs of up to 25 steps each) with `--invariant=all_inv` found no violation. Evidence, not proof.
 
+Run on 2027-01-01 with the three switches on (part 6.16 PR-4; the models did not change and cover none of FR-5 and FR-6): `npm run test:formal:srs34` passed with the bounds of `package.json`, and `srs3_code_mode` (3,000 samples, 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 samples, 25 steps) typechecked with no violation. Bounded checks, not proof.
+
 ## 10. Results
 
 **After phase 1:** measured on 2026-12-31, see "Phase 1, in Penpot" below.
