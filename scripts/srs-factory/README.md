@@ -30,6 +30,7 @@ python3 scripts/srs-factory/status.py          # the same data as a table
 | `trial`, `planning`, `coding`, `review`, `checks`, `penpot-test` | In progress |
 | `merged`, `done` | Finished |
 | `switched-off`, `left-out` | Finished, but not working |
+| `on-with-faults` | Finished: switched on in develop although faults are known |
 
 The column "ID" is the part id that `update.py` takes, and every part has its own.
 
@@ -86,6 +87,10 @@ To mark places in a pair, add `points` (`n`, `text`) and `marksBefore` and `mark
 A text for `/done` needs `title`, `group` and `result`, and one for `/off` needs `title` and `why`. The other fields are optional. Pictures are PNG files in `shots/` in the state folder. Only pictures named in `off.json` or `done.json` are served.
 
 If a part gets a repair task, name it with `update.py PART --repair REPAIR_PART`. The block "Off or left out" then counts it as having a repair part, and `/off` lists it under "To be repaired". In the column "Result" the first part stays "Not working" until a repair works. Then `/off` lists it under "Repaired".
+
+## On in develop, known faults
+
+`update.py PART on-with-faults --pr N --note "..."` is for a part that is switched on in develop although its faults are known. The page shows it as "On in develop, known faults". It counts neither as successful nor as not working, and it is not in "Off or left out". It needs no spike; a spike it has stays linked. No card on `/done` and no changelog post is asked for until the release decision. Its faults are its text in `off.json`, shown on `/off` with a link in its row: write or change it with `--text` (`happened` holds the faults). `update.py` and `status.py` name such a part while it has no text. Its note is not shown as a fault.
 
 ## Every part that is off gets a spike
 

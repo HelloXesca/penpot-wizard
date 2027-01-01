@@ -5,6 +5,8 @@ from paths import POSTS, PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
+# Switched on in develop although faults are known: finished, neither successful nor off, until the release decision.
+ON = 'on-with-faults'
 # Small repairs have no limit.
 BIG_LIMIT = 3
 
@@ -71,7 +73,7 @@ def parts(texts, *statuses):
 
 def collect():
     by = {p['id']: p for p in every()}
-    return [{**p, 'result': result(by[p['id']], by)} for p in parts(read('off.json'), *OFF)]
+    return [{**p, 'result': result(by[p['id']], by)} for p in parts(read('off.json'), *OFF, ON)]
 
 
 def finished():
@@ -84,6 +86,8 @@ def result(p, by):
     counts as successful once its repair part is, through any chain of repairs. `by` is every part by id."""
     if p['status'] in DONE:
         return {'ok': True, 'label': 'Successful', 'note': ''}
+    if p['status'] == ON:
+        return {'ok': True, 'label': 'On in develop, known faults', 'note': '', 'faults': True}
     if p['status'] not in OFF:
         return None
     seen, repair = {p['id']}, p.get('repair')
@@ -93,7 +97,9 @@ def result(p, by):
         r = by.get(r.get('repair'))
     if r and r['status'] in DONE:
         return {'ok': True, 'label': f"Repaired in {r['id']}", 'note': ''}
-    if r and r['status'] not in OFF:
+    if r and r['status'] == ON:
+        note = f"Repair {r['id']} is on with known faults"
+    elif r and r['status'] not in OFF:
         note = f"Repair in {r['id']}"
     else:
         note = f'Repair {repair} is not working either' if repair in by else ''
@@ -101,8 +107,8 @@ def result(p, by):
 
 
 def missing():
-    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off."""
-    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys(OFF, read('off.json'))}
+    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off or on with known faults."""
+    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys((*OFF, ON), read('off.json'))}
     with open(PROGRESS, encoding='utf-8') as f:
         found = json.load(f)['parts']
     return [p['id'] for p in found if p['status'] in texts and not texts[p['status']].get(p['id'], {}).get('title')]
@@ -111,7 +117,7 @@ def missing():
 def describe(part, status, text):
     """Saves the text of a finished part for its page. Raises ValueError if something is missing or wrong."""
     done = status in DONE
-    if not done and status not in OFF:
+    if not done and status not in (*OFF, ON):
         raise ValueError(f'part {part} is not finished')
     if not isinstance(text, dict):
         raise ValueError('the text must be a JSON object')
