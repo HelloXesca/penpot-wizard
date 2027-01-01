@@ -18,7 +18,8 @@ function FixPreview({ action, preview, onApply, onClose, disabled }) {
   const radioName = useId()
   const { choice, parts, refusal } = preview
   const choices = action.asset?.choices?.length ? [action.asset, ...action.asset.choices] : []
-  const label = action.total ? action.label : textsOf(action).one(choice)
+  // a fix of the asset itself has no second asset to name
+  const label = action.total || !choice ? action.label : textsOf(action).one(choice)
 
   const lint = useStore($beautyLint)
   const streaming = useStore($isStreaming)

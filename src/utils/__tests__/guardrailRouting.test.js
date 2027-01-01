@@ -204,6 +204,7 @@ describe('SRS-25 AC-15 the health rules and the routing', () => {
 
   it('AC-15: H-1 and H-3 are not sent with their Send switch on', () => {
     for (const id of ['H-1', 'H-3']) expect(healthSends(sw(D, id, 'warning', 'send', true), id, 'warning'), id).toBe(false);
+    for (const id of ['H-2', 'H-5', 'H-7', 'H-9']) expect(healthSends(sw(D, id, 'hint', 'send', true), id, 'hint'), id).toBe(false);
     expect(healthSends(D, 'H-4', 'warning')).toBe(true);
     expect(healthSends(D, 'H-4', 'hint')).toBe(false);
     expect(healthSends(sw(D, 'H-6', 'warning', 'send', false), 'H-6', 'warning')).toBe(false);

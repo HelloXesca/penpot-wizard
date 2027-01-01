@@ -3,6 +3,7 @@ import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
 import { STYLE_FIELDS, differing } from './textStyle';
 import { TOKEN_LABELS } from './tokenProps';
+import { safeName } from './selectionContext';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = true;
@@ -12,6 +13,12 @@ export const TOKEN_FIX = { borderRadius: true, spacing: true, fontSizes: true, b
 
 /** SRS-26 P-4: the button of a text style. On since the trial in Penpot (TR-2). */
 export const TEXT_STYLE_FIX = { on: true };
+
+/** SRS-25 FR-6.3: the buttons of a library asset, per field and type. On since the trials U-9 and T-4a. */
+export const ASSET_FIX = {
+  name: { component: true, colour: true, typography: true, variantSet: true },
+  path: { component: true, colour: true, typography: true, variantSet: true },
+};
 
 /** D-4.2-1, D-4.2-5: why there is no button. */
 export const UNAVAILABLE = Object.freeze({
@@ -25,6 +32,7 @@ export const UNAVAILABLE = Object.freeze({
   grid: 'This part sits in a grid layout, where a replacement would move the other layers.',
   pointedAt: 'An interaction elsewhere on the page points at this part.',
   gone: 'The component was not found. Check again.',
+  asset: 'Renaming this from the plugin is not tested yet.',
 });
 
 export const unavailableFor = (assetType, property, strokeFix = STROKE_FIX) => {
@@ -37,7 +45,9 @@ export const tokenUnavailable = (type) => (TOKEN_FIX[type] ? null : UNAVAILABLE.
 export const textStyleUnavailable = () => (TEXT_STYLE_FIX.on ? null : UNAVAILABLE.textStyle);
 
 /** FR-3.11: the most targets of one click. */
-export const LIMITS = { 'link-colour': 100, 'use-token': 100, 'use-text-style': 100, 'replace-with-component': 20 };
+export const LIMITS = {
+  'link-colour': 100, 'use-token': 100, 'use-text-style': 100, 'replace-with-component': 20, 'rename-asset': 20, 'move-asset-folder': 20,
+};
 
 /** SRS-26 FR-1.6: the Reuse findings one check lists. A count of a check that reached it is "300+" at most, never "all". */
 export const REUSE_MAX = 300;
@@ -54,7 +64,51 @@ const listed = (items) => `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 
 const UNDO = 'To undo, click the canvas and press Ctrl+Z (Cmd+Z on Mac).';
 
+// expects hold the names as Penpot has them: they are cleaned here, where they are shown
+const pathName = (path, name) => safeName(path ? `${path} / ${name}` : name);
+const renamed = (e) => (e.field === 'name' ? pathName(e.path, e.to) : pathName(e.to, e.name));
+
+/** SRS-25 FR-6.3: the words both asset kinds share; `change` is the line of the preview for one asset. */
+const assetTexts = (verb, progress, done, one, change) => ({
+  verb,
+  to: 'to',
+  progress,
+  legend: '',
+  done,
+  noun: ['asset', 'assets'],
+  one: (_asset, e) => one(e),
+  all: (n) => `${verb} all ${n}`,
+  first: (m, n) => `${verb} the first ${m} of ${n}`,
+  args: () => ({}),
+  // one name says which asset; more say how many
+  accessible: ({ label, targets, total, expects }) => (targets.length === 1 && !total
+    ? `${label}: ${pathName(expects[0][0].path, expects[0][0].name)}` : `${label} assets`),
+  preview: (action, _asset, _read, _seen, check) => {
+    const list = action.expects.map(([e]) => e);
+    const after = list.map((e) => `${e.assetType}:${renamed(e)}`);
+    const twice = list.filter((e, i) => e.taken || after.indexOf(after[i]) !== after.lastIndexOf(after[i]));
+    return {
+      changes: [
+        ...list.map((e) => change(e, list.length > 1)),
+        ...new Set(twice.map((e) => `Another asset is also named ${renamed(e)}.`)),
+      ],
+      stays: [
+        'Ids, values and the layers that use them stay.',
+        list.some((e) => e.assetType === 'component') && 'A main and its copies that still have its name get the new layer name. Copies renamed by hand keep theirs.',
+        list.some((e) => e.variantSet) && 'The whole variant set changes.',
+      ].filter(Boolean),
+      lost: 'Nothing is lost',
+      effects: 'Every file that uses this library gets the change.',
+      ...(check && !check.fixed?.length ? { blocked: 'It changed since the check. Check again.' } : {}),
+    };
+  },
+});
+
 export const KIND_TEXTS = {
+  'rename-asset': assetTexts('Rename', 'Renaming…', 'Renamed', (e) => `Rename to ${renamed(e)}`,
+    (e) => `Name: ${pathName(e.path, e.name)} to ${renamed(e)}`),
+  'move-asset-folder': assetTexts('Move', 'Moving…', 'Moved', (e) => `Move to ${safeName(e.to)}`,
+    (e, many) => `${many ? `${safeName(e.name)}: folder` : 'Folder:'} ${safeName(e.path) || 'none'} to ${safeName(e.to)}`),
   'link-colour': {
     verb: 'Link',
     to: 'to',
@@ -171,7 +225,7 @@ export function actionFor(kind, { targets, pageId = null, asset = null, lossless
     kind,
     label: count > 1
       ? (cut || count > targets.length ? texts.first(targets.length, cut ? cutNumber(count) : count) : texts.all(count))
-      : texts.one(asset),
+      : texts.one(asset, expects[0]?.[0]),
     targets,
     pageId,
     asset,
@@ -235,7 +289,8 @@ export function bulkAction(findings) {
     wording,
     lossless: taken.every((x) => x.lossless),
     main: taken.some((x) => x.main),
-    ...(all.length > 1 ? { total: all.length } : {}),
+    // a finding that offers only its first ones still counts them all
+    ...(all.length > 1 ? { total: usable.reduce((n, f) => n + Math.max(0, (f.action.total ?? 0) - f.action.targets.length), all.length) } : {}),
     cut: all.length > 1 && with_.some((f) => f.capped),
   });
 }
@@ -254,7 +309,8 @@ export const needsPreview = (action) => !action.lossless || (action.asset?.choic
 
 /** FR-3.13: the name includes the layer, asset or count. The words are the kind's; a kind may have no asset. */
 export function accessibleName(action, { layerName } = {}) {
-  const { verb, to } = textsOf(action);
+  const { verb, to, accessible } = textsOf(action);
+  if (accessible) return accessible(action);
   let what = layerName || countOf(action.kind, action.targets.length);
   if (action.cut) {
     what = `the first ${action.targets.length} of ${cutNumber(action.total)} ${KIND_TEXTS[action.kind].noun[1]}`;
@@ -271,7 +327,7 @@ const REFUSALS = {
   busy: () => 'Another fix is running',
   move: () => 'Wait for the move to finish',
   page: ({ pageName }) => `Open page ${pageName} to fix this`,
-  foreign: ({ libraryName }) => `This belongs to ${libraryName}. Open that file to change it.`,
+  foreign: ({ libraryName }) => `This belongs to ${libraryName ?? 'another file'}. Open that file to change it.`,
 };
 
 /** FR-3.7: why a fix cannot run. */
@@ -308,7 +364,7 @@ export function resultText(action, reply, names = {}) {
 /** FR-3.4: the preview of a fresh CHECK_FIX reply, in the order it is shown. `choice` is the asset picked. */
 export function previewOf(action, check, choice = action.asset) {
   // `check.preview`, `check.seen`: what the kind read now; what it says of count or effects wins
-  const read = KIND_TEXTS[action.kind].preview(action, choice, check.preview, check.seen);
+  const read = KIND_TEXTS[action.kind].preview(action, choice, check.preview, check.seen, check);
   return {
     ...read,
     usable: check.fixed?.length ?? 0,

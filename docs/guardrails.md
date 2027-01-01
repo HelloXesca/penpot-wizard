@@ -50,7 +50,7 @@ The table groups the rules into eight topics. Some examples:
 - **Reuse**: Text close to a library style. A text has the font, weight and style of a library text style and nearly its size (2 px or less), but does not equal any style. It is a Hint, on **Show me** by default and not sent to the agent. **Use** the style opens a preview of the values that change. Texts with mixed styles or with a token on one of those values are not reported.
 - **Reuse**: Value has a token. A corner radius, gap, padding, font size or stroke width equals an active token of that type, no token is applied to it, and the page already uses tokens of that type. It is a Hint, on **Show me** by default and not sent to the agent. **Use token** applies it. If a theme can change the token, or several tokens fit, a preview opens first.
 
-- **Design system**: six Lint rules about the health of the file's design system, not about the page. See [Design system](#design-system).
+- **Design system**: ten Lint rules about the health of the file's design system, not about the page. See [Design system](#design-system).
 
 A **Near-duplicate values** finding about two colours, one of them from this file's library, also has a button that links the layers with the other colour to it. It changes their colour, so a preview opens first. All these buttons work in Page check and in the Diagnosis panel, and one undo takes a click back. A click links or changes at most 100 layers; **Replace with** replaces at most 20 parts.
 
@@ -58,18 +58,31 @@ Use the filter above the table to show all rules, only Lint or only Opinion.
 
 ## Design system
 
-These rules check the components, colours, text styles and tokens of the file. They do not look at the page, and they never run while you edit by hand. **Check design system** in the Diagnosis panel runs all six and shows every finding, whatever **Show me** says. With Lint off they do not run after an agent turn, but a check still works.
+These rules check the components, colours, text styles and tokens of the file. They do not look at the page, and they never run while you edit by hand. **Check design system** in the Diagnosis panel runs all ten and shows every finding, whatever **Show me** says. With Lint off they do not run after an agent turn, but a check still works.
 
 | Rule | Reports | Level | Default |
 |---|---|---|---|
 | Component out of place | A component that is not in the home of the design system | Warning | Show me. Never sent to the agent |
+| Wrong folder or set | A colour or text style outside the folder that at least 80% of its kind share (from 5 of them), or a token in a set of the other kind | Hint | Off in Page check. Never sent to the agent |
 | Unclear name | A default name, an invalid variant name (Warnings), an empty part, one family written in two ways (Hints) | Warning, Hint | Show me for Warnings. Never sent to the agent for now |
 | Duplicate in the system | Two assets with the same folder and name (Warning), equal colours in one folder or equal text styles (Hint) | Warning, Hint | Show me and Send to agent for Warnings |
+| Missing variants or states | An interactive family without a focus or disabled state, or a variant set with a few combinations missing | Hint | Off in Page check. Never sent to the agent |
 | Broken token | A reference to a missing token, a circle, or no value in a theme | Warning | Show me and Send to agent |
+| Not used in this file | A component, colour or token that no layer of this file uses. Other files may use it. Text styles are left out: a plugin cannot read which one a text uses | Hint | Off in Page check. Never sent to the agent |
 | Low contrast between roles | A text colour token on a surface colour token below 3:1 (Warning) or below 4.5:1 (Hint), in each theme | Warning, Hint | Show me and Send to agent for Warnings |
+| Not documented | No documentation board in a system of 5 or more units, or an interactive component without a note | Hint | Off in Page check. Never sent to the agent |
 | Broken in Penpot | A component without a main, or an error of Penpot about a component or variant | Warning | Show me and Send to agent |
 
 With fewer than 5 components only Broken token and Broken in Penpot report.
+
+Some findings have a button that changes the asset:
+
+- **Rename to** a name, for an Unclear name that differs only in capital letters.
+- **Move to** a folder, for a Wrong folder or set finding about a colour or text style.
+
+Both open a preview first. Ids and values stay, every file that uses the library gets the change, and one undo takes a click back. A component's layers that have its name are renamed too, and the whole variant set changes. One click changes at most 20 assets. Tokens are never renamed or moved.
+
+**Check the rest** reads only what a stopped or failed check did not. In a file with no design system of its own, **Check** with a connected library's name reads that library. Its report is read only: open that file to change it.
 
 ## The first request of the decision model
 

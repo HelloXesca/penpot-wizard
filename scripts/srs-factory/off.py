@@ -5,6 +5,8 @@ from paths import POSTS, PROGRESS, STATE
 
 SHOTS = os.path.join(STATE, 'shots')
 DONE, OFF = ('merged', 'done'), ('switched-off', 'left-out')
+# Switched on in develop although faults are known: finished, neither successful nor off, until the release decision.
+ON = 'on-with-faults'
 # Small repairs have no limit.
 BIG_LIMIT = 3
 
@@ -29,16 +31,49 @@ def repairs(p):
     return small, big, None if rounds is None else max(0, rounds - small - big)
 
 
+def spikes(found):
+    """The ids of the spike parts: marked as one, or named by another part."""
+    return {p['id'] for p in found if p.get('is_spike')} | {p['spike'] for p in found if p.get('spike')}
+
+
+def problem(p, found):
+    """The ids of the parts of one problem: all that repair links connect to this one, in either direction."""
+    links = {x['id']: set() for x in found}
+    for x in found:
+        if x.get('repair') in links:
+            links[x['id']].add(x['repair'])
+            links[x['repair']].add(x['id'])
+    seen, todo = {p['id']}, [p['id']]
+    while todo:
+        new = links.get(todo.pop(), set()) - seen
+        seen |= new
+        todo += new
+    return seen
+
+
+def had_spike(p, found):
+    """Whether the problem of this part has its spike already: one problem gets only one."""
+    ids, known = problem(p, found), {x['id'] for x in found}
+    return p['id'] in spikes(found) or any(x['id'] in ids and x.get('spike') in known for x in found)
+
+
+def no_spike(found):
+    """The parts that are not working and have no spike. A spike that is off needs none."""
+    by, spike = {p['id']: p for p in found}, spikes(found)
+    return [p['id'] for p in found
+            if result(p, by) is not None and not result(p, by)['ok'] and by.get(p.get('spike')) is None and p['id'] not in spike]
+
+
 def parts(texts, *statuses):
     """Every part with one of these statuses, also when nobody has written a text for it yet."""
     found = every()
-    keys = ('id', 'name', 'status', 'note', 'pr', 'repair')
+    keys = ('id', 'name', 'status', 'note', 'pr', 'repair', 'spike')
     return [{**texts.get(p['id'], {}), **{k: p.get(k) for k in keys}} for p in found if p['status'] in statuses]
 
 
 def collect():
     by = {p['id']: p for p in every()}
-    return [{**p, 'result': result(by[p['id']], by)} for p in parts(read('off.json'), *OFF)]
+    return [{**p, 'result': result(by[p['id']], by)} for p in parts(read('off.json'), *OFF, ON)]
 
 
 def finished():
@@ -51,6 +86,8 @@ def result(p, by):
     counts as successful once its repair part is, through any chain of repairs. `by` is every part by id."""
     if p['status'] in DONE:
         return {'ok': True, 'label': 'Successful', 'note': ''}
+    if p['status'] == ON:
+        return {'ok': True, 'label': 'On in develop, known faults', 'note': '', 'faults': True}
     if p['status'] not in OFF:
         return None
     seen, repair = {p['id']}, p.get('repair')
@@ -60,7 +97,9 @@ def result(p, by):
         r = by.get(r.get('repair'))
     if r and r['status'] in DONE:
         return {'ok': True, 'label': f"Repaired in {r['id']}", 'note': ''}
-    if r and r['status'] not in OFF:
+    if r and r['status'] == ON:
+        note = f"Repair {r['id']} is on with known faults"
+    elif r and r['status'] not in OFF:
         note = f"Repair in {r['id']}"
     else:
         note = f'Repair {repair} is not working either' if repair in by else ''
@@ -68,8 +107,8 @@ def result(p, by):
 
 
 def missing():
-    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off."""
-    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys(OFF, read('off.json'))}
+    """The finished parts that nobody has described yet: no title in done.json, or in off.json for a part that is off or on with known faults."""
+    texts = {**dict.fromkeys(DONE, read('done.json').get('parts', {})), **dict.fromkeys((*OFF, ON), read('off.json'))}
     with open(PROGRESS, encoding='utf-8') as f:
         found = json.load(f)['parts']
     return [p['id'] for p in found if p['status'] in texts and not texts[p['status']].get(p['id'], {}).get('title')]
@@ -78,7 +117,7 @@ def missing():
 def describe(part, status, text):
     """Saves the text of a finished part for its page. Raises ValueError if something is missing or wrong."""
     done = status in DONE
-    if not done and status not in OFF:
+    if not done and status not in (*OFF, ON):
         raise ValueError(f'part {part} is not finished')
     if not isinstance(text, dict):
         raise ValueError('the text must be a JSON object')

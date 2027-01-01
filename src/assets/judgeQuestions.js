@@ -441,7 +441,7 @@ const FOLLOW_UP_CONTENT = {
     instructions: 'How noticeable is this to someone looking at the design for the first time: <problem>?',
     criteria: ['Not visible', 'Visible only when you look for it', 'Noticeable at a normal look', 'One of the first things you see'],
     thresholds: { high: 2.5, medium: 1.5 },
-    never: ['B-4', 'Q-9', 'B-10T', 'R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'H-1', 'H-3', 'H-4', 'H-6', 'H-8', 'H-10'],
+    never: ['B-4', 'Q-9', 'B-10T', 'R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'H-1', 'H-2', 'H-3', 'H-4', 'H-5', 'H-6', 'H-7', 'H-8', 'H-9', 'H-10'],
     problems: {
       'B-1': 'content that sits off the centre of its box',
       'B-2': 'edges that almost line up but are slightly off',

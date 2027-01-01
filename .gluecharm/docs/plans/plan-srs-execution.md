@@ -15,6 +15,7 @@
 | SRS-25, design system care | All parts, including the "later" items |
 | SRS-35, changelog on the website | Page, posts and the step for every finished part. Added on 31 December 2026 at the request of the product owner |
 | SRS-36, a move that survives an interruption | Spike on timing (6.10), then the double lock, the question and the repair of SRS-25 parts 3 and 4 (6.11). Added on 31 December 2026 at the request of the product owner |
+| SRS-37, known faults and switches | One document for what is not under control yet: known faults, the switches of part 6.16, when a switch stops, what counts as evidence, and the gate before a release. Added on 1 January 2027 at the request of the product owner |
 
 **Out of scope:** SRS-27 (stays a draft), releasing to `main`, the tasks of SRS-30, which need the product owner's accounts, and the website except for the changelog (SRS-35) and the pages of the new rules of SRS-26 and SRS-25 (part 6.7).
 
@@ -126,6 +127,23 @@ An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated chec
 
 **At the limit, a spike instead of a guess.** Added on 31 December 2026 at the request of the product owner. When a part reaches its limit, the orchestrator adds a spike and a repair part to this plan and to the factory page, without asking (`CLAUDE.md`, "Repair limit"). This happens once per problem; after that the product owner decides. The first case is SRS-36 (parts 6.10 and 6.11). The spike comes before anything new is built.
 
+**Outside the scope or inside it.** Added on 1 January 2027 at the request of the product owner. These are two different things:
+
+- **No SRS says what must happen:** the case gets a new SRS, and then a part here and on the factory page, with a spike first if the cause is not known. The full rule is in `CLAUDE.md`, "A case that no SRS covers gets a new SRS". The cases known on 1 January 2027 go into SRS-37; later ones get their own number.
+- **An SRS covers it and the code breaks it:** no new SRS. It is repaired under its own SRS and part.
+
+**Every part that is off or left out starts a spike.** Added on 1 January 2027 at the request of the product owner, for the parts that are off today and for every later one, whatever the reason. The spike finds out why. Parts with the same cause share one. If it proves a solution, one repair part follows.
+
+| Off or left out | Its spike |
+|---|---|
+| 5.5 and 6.3, fixes by code | 6.12 |
+| 4.6 and 6.4, several screens at once | 6.17 |
+| 4.5, drawing helpers and scripts for the Modifier | 6.19 |
+| 5.6, fast edits | 6.20, then the repair in 6.29 |
+| 5.3, 5.4, 6.11 and 6.14, moving components | First step of 6.15: the two known faults are confirmed in Penpot with their cause. A part of its own only if the cause is another one |
+
+A part that is switched on in `develop` with known faults (6.16) keeps its spike until the faults are explained.
+
 ### Describe each finished part
 
 Added on 31 December 2026 at the request of the product owner. A part is finished only when it has a card on the "Finished" page of the SRS Factory (`/done`).
@@ -200,6 +218,62 @@ Part 6.14 did not pass its review: the repair after a change by hand always left
 - **Switched on only if** every acceptance criterion of SRS-36 passes on the final build, those in Penpot 5 of 5, changes by hand in real Penpot included, and the review and `npm run test:all` pass. Then 5.3 and 5.4 are on together. If it fails, it stays off and the product owner decides.
 - **When:** before stage 7.
 
+### Everything on in develop (part 6.16)
+
+Added on 1 January 2027. The product owner wants to try everything that is built by hand in `develop`, also what missed a check. For `develop` only, this replaces "merged switched off if a check failed" and the decision to leave several screens at once off.
+
+- **On by default in `develop`:** moving components with its ways for other pages (5.3, 5.4), several screens at once (6.4), fast edits (5.6), fixes by code with the smallest possible button (6.3), and the scripts and drawing helpers of part 6.8. Each is merged as soon as it is ready.
+- **Moving components waits (added the same day):** two new faults that lose work without saying so (SRS-37 §3, 36 and 37) switch it off until the product owner decides. Several screens at once and fast edits are on.
+- **One list of switches** in the code. Each switch has its known faults next to it and goes off with one line.
+- **The protections stay:** locks, the approval before a move, undo, the sandbox and the limits. On does not mean that checks are taken out.
+- **Fast edits** use only the company and the key that the user has set up, with the model that did best in our tests.
+- **Size:** if not everything fits in the user's plugin file (400 KB, not raised), the order is moving components, fixes by code, fast edits, several screens. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.
+- **When a switch stops:** only for a fault that loses or silently damages a design outside the known, listed cases.
+- **Gate before `main`:** nothing of this list goes to `main` by itself. Before a release the product owner decides about each switch again. The test guide lists them with their known faults.
+- **The check:** `npm run check:release` (`scripts/checkRelease.js`) fails while a switch of `src/utils/switches.js` has no decision "on" or "off" in `release-decisions.json`, or the code differs. It is part of `test:all` on `main`, `release/*` or with `RELEASE=1`. There is no CI workflow, so it runs by hand.
+
+### Spike on several screens at once (part 6.17)
+
+Added on 1 January 2027 at the request of the product owner, right after 6.16. Why do several screens side by side cost more (47% in part 6.4), and why is it not reliably faster?
+
+- **Per screen, for both ways:** when it starts, when its first content shows, and when it is finished and usable. Then the time to the first finished screen, the average wait per screen, and the total. Earlier screens are a gain for the user even if the total stays the same.
+- **The puzzle:** one agent draws four screens in 97 to 127 s, about 24 to 32 s each, while side by side the slowest screen alone takes 87 to 111 s. The spike looks for waiting behind each other (Penpot's write queue, limits of the company), repeated look-ups, longer thinking and start-up time, and gives each cause its share.
+- **Then it tries** the most promising ways in Penpot, smallest first, with at least three runs per side. The mark is set before the runs and includes the time to the first finished screen and the average wait, not only the total.
+- **Limit:** $1.50, inside the budget of the run.
+- **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
+
+### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
+
+Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
+
+- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
+- **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
+
+### Cases that no SRS covered, and older faults (parts 6.21 to 6.29)
+
+Added on 1 January 2027 by the two rules in section 4. The undo and saving spike comes first, because its faults can lose work. The others run beside what else is open.
+
+| Part | What | SRS |
+|---|---|---|
+| 6.21 | Four tools that delete (page, component, token set, token theme) reach the agents. Each asks first and shows the real name | SRS-10 FR-14.1, SRS-37 row 33 |
+| 6.22 | Spike on undo and saving: one undo that removes too much, undo that does nothing after closing the plugin, work that is saved late; then the shortcuts after reopening | SRS-37 U-1, U-3, U-11, U-2 |
+| 6.23 | The end of an agent's turn: late answers, the user's page, a silent stop at the step limit | SRS-37 U-4, U-6, U-10, row 31 |
+| 6.24 | Small spike: donut chart, page check that misses what was asked, hidden shapes, **Change home** | SRS-37 U-5, U-7, U-8, U-9 |
+| 6.25 | An agent reads at most 24,000 characters of a page at a time | SRS-37 U-12 |
+| 6.26 | A script of an agent deletes nothing without asking. After 6.21 | SRS-38 |
+| 6.27 | Spike: find texts that lost the link to their library style | SRS-39 |
+| 6.28 | A text that is made bigger keeps its words inside the box. Starts with a short trial in Penpot | SRS-40 |
+| 6.29 | Repair of fast edits: large boards, the reason when the agent gets the request, texts of drawn screens. After 6.20 | SRS-34 FR-11 |
+
+What a spike proves gets one repair part.
+
+- **6.28, in one part, no spike:** the trial (SRS-40 AC-5) says what Penpot does with a growing box after `resize`, and how long the measuring takes. Then `modify-text`, the result that names a text that does not fit, the line in the chat and the guide for scripts. Provisional until the product owner decides (SRS-40 D-1): after a script the plugin only reports such a text and does not repair it.
+- **6.29, a fault inside SRS-34, so no new SRS:**
+  1. The limit of 150 ms for reading a board is too short above about 400 shapes. It becomes 350 ms, and a reading is used again where that is possible. There are two readings before the request (the selected shapes, to find their board; then the whole board), with 400 ms together (`READ_MS`), and the engine reads again when it carries out the edit. The repair names which reading is used again, and keeps or changes the 400 ms with a measured reason. The limit of 800 ms for the answer (FR-11.6) stays. The 350 ms and the 400 shapes come from spike 6.20, which is written into SRS-34 when it is closed.
+  2. When a request goes to the agent, the reason is stored, so that the share of each reason can be counted.
+  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). The cause is not proven; the fixed text box is not it. It is found first. If it is not found, nothing is changed on a guess.
+  - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model.
+
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
 Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.
@@ -216,10 +290,10 @@ Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had th
 Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken out because it was not faster. On 31 December 2026 the product owner asked to repair all three, in stage 6, before the full retest.
 
 - **Phase 5, fixes by code (part 6.3):** correct the side margin rule, so that it leaves the content of a card alone. Find the cause of the two smaller faults (a label 4 px off centre, a bottom bar that ends too early). Undo a repair that pushes something to the edge of its card or off centre. Compare new pictures of the three old screens and a few new ones. Build the button and the agent tools only if no screen looks worse. **Result, 1 January 2027:** merged switched off; the spike and the next repair are parts 6.12 and 6.13.
-- **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off. On the same day the product owner decided to leave it off for this release, without more tries.
+- **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off. On the same day the product owner first decided to leave it off, and later to switch it on in `develop` (part 6.16) and to have a spike (part 6.17).
 - **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
   - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
-  - *Modifier:* find why it leaves places unchanged and stops at its step limit, repair that, and measure again. Every checklist must pass.
+  - *Modifier:* find why scripts for the Modifier are not good enough yet (details wait until the pictures are compared), repair that, and measure again. Every checklist must pass.
   - *Drawing helpers:* find why scripts became longer and slower (known: each text waits about 70 ms), try a smaller set, and measure again.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
@@ -300,6 +374,7 @@ If the Penpot sign-in or a key stops working, everything that does not need it c
 ## 11. Finished when
 
 - Every part in scope is merged into `develop`, or is recorded as switched off or left out, with the reason.
+- Every switch of part 6.16 has its known faults listed, and waits for the product owner's decision before a release to `main`.
 - `npm run test:all` and all formal checks pass on the final `develop`.
 - The final retest in Penpot has a result for every main flow.
 - Every SRS has an up-to-date status.

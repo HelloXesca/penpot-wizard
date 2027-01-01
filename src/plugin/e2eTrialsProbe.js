@@ -298,7 +298,7 @@ async function textStyle({ shapeIds, typographyId, libraryId, waitMs = 1000 }, p
   const stop = watchTab(now, pause);
   const t0 = now();
   await inHeldBlock(pp, true, () => {
-    for (const s of shapes) s.applyTypography(typography);
+    for (const s of shapes) typography.applyToText(s);
     out.applyMs = now() - t0;
     out.atOnce = snapshot();
   });

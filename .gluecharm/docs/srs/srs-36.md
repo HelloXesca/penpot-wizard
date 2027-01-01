@@ -3,7 +3,7 @@
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
 **Version:** 0.5
-**Status:** Built with the smaller promise of part 6.15 and **switched off**. A screen that is not as the plugin left it after an interruption is no longer repaired (FR-4.7). Formal model checked (§7), unit tests and the seeded walk pass. Not yet reviewed, not tried in Penpot, and not switched on (§10)
+**Status:** Built with the smaller promise of part 6.15 and **off in develop: waits for the product owner's decision** (SRS-37 §3, number 36: Continue and Go back delete a copy whose content the user edited, B1, §10). A screen that is not as the plugin left it after an interruption is not repaired (FR-4.7). Formal model checked (§7), unit tests and the seeded walk pass. Reviewed once and not passed; not tried in Penpot (§10)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
@@ -271,6 +271,8 @@ The model does not show that the code does the same: AC-1 asks for a test that f
 
 **Open:** review; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
 
+
+**In develop (1 January 2027).** Moving components is off in develop: waits for the product owner's decision, because of two new faults (SRS-37 §3, numbers 36 and 37): after an interruption, Continue deletes a copy whose text or colour the user edited, without saying so (FR-4.7; not repaired), and undo pressed three times or more after Continue can leave a component missing without a question (FR-1.5; repaired on the branch of part 6.15). Faults D-G and D-H below are not repaired: after an interrupted move and a change by hand on a screen without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized; Ignore ends it). Part 6.15 narrows it.
 
 ### Part 6.14 (1 January 2027): repair of D-E and D-F (lock version 3, replaced by part 6.15)
 

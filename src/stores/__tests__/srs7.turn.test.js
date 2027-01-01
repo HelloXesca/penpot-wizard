@@ -68,6 +68,9 @@ vi.mock('openai', () => ({
 
 const { sendUserMessage } = await import('@/stores/conversationActionsStore')
 const settings = await import('@/stores/settingsStore')
+const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
+// about the agent's turn, without the fast edit before it (srs34.fastEdit.turn.test.js has that)
+setFastEditsBuilt(false)
 
 const TEXT = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.3-sol', 'gpt-6.3-astra', 'gpt-5.5']
   .map((id) => ({ id, name: id, provider: 'openai' }))

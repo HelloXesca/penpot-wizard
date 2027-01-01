@@ -3,6 +3,7 @@
 // block formatters. The pinned version fails on any change of the registry, a threshold, a question or a block
 // format: update it on purpose, then copy the export to the website.
 import { describe, it, expect } from 'vitest';
+import { setRelocationBuilt } from '../relocationSwitch';
 import {
   buildGuardrailExport, buildGuardrailContent, exportVersion, sampleLine, lintSample, confirmedSample, opinionSample,
 } from '../guardrailExport';
@@ -13,7 +14,9 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1h8xclh';
+// the version of main, where moving components is off, whatever the switch of develop says
+const PINNED_VERSION = '1.8zkyyu';
+setRelocationBuilt(false);
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -32,8 +35,8 @@ describe('SRS-20 AC-15 FR-13.3 version', () => {
 });
 
 describe('SRS-20 AC-15 FR-13.3 rules', () => {
-  it('SRS-20 AC-15 FR-13.3 has the 55 rules in registry order, with slug and name', () => {
-    expect(exp.rules).toHaveLength(55);
+  it('SRS-20 AC-15 FR-13.3 has the 59 rules in registry order, with slug and name', () => {
+    expect(exp.rules).toHaveLength(59);
     expect(exp.rules.map((r) => r.id)).toEqual(GUARDRAIL_RULES.map((r) => r.id));
     for (const [i, r] of exp.rules.entries()) {
       expect(r.slug).toBe(ruleSlug(r.id));
@@ -41,10 +44,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 86 samples, 48 lint, 38 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 90 samples, 52 lint, 38 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(86);
-    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(48);
+    expect(samples).toHaveLength(90);
+    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(52);
     expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(38);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);

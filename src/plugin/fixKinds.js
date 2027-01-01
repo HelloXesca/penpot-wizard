@@ -1,5 +1,6 @@
 // SRS-26 FR-3, FR-5.1: what each fix kind reads, compares and writes. A kind is one checkedWrite kind plus
 // `target` ('layer' or 'asset') and `check(pp, payload)` -> { args } or { reason }.
+import { moveAssetFolder, renameAsset } from './assetKind';
 import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
 import { replaceWithComponent } from './replaceKind';
@@ -87,7 +88,10 @@ const linkColour = {
   hold: false,
 };
 
-export const FIX_KINDS = { 'link-colour': linkColour, 'use-token': useToken, 'use-text-style': useTextStyle, 'replace-with-component': replaceWithComponent };
+export const FIX_KINDS = {
+  'link-colour': linkColour, 'use-token': useToken, 'use-text-style': useTextStyle, 'replace-with-component': replaceWithComponent,
+  'rename-asset': renameAsset, 'move-asset-folder': moveAssetFolder,
+};
 
 /** For tests and SRS-25. */
 export const registerFixKind = (name, kind) => {

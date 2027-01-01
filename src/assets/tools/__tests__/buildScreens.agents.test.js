@@ -7,6 +7,7 @@ import { $userSelectableTools } from '@/stores/toolsStore'
 import { buildAgentRuntime } from '@/stores/agentsStore'
 import { agents } from '@/assets/agents/agents'
 import { BUILD_SCREENS_AGENT_IDS, BUILD_SCREENS_ID, BUILD_SCREENS_INSTRUCTIONS } from '@/utils/screenBuild'
+import { SWITCHES } from '@/utils/switches'
 
 beforeAll(() => { installStorage() })
 
@@ -15,9 +16,12 @@ const holders = () => agents.filter((a) => BUILD_SCREENS_ID in buildAgentRuntime
 const TURNS_ON = ['web-projects-director', 'penpot-wizard']
 const runtimes = () => agents.map((a) => buildAgentRuntime(a, { engineAvailable: true }))
 
-describe('SRS-34 FR-8.1: build-screens as shipped, switched off', () => {
+describe('SRS-34 FR-8.1: build-screens switched off', () => {
+  let shipped
+  beforeAll(() => { shipped = BUILD_SCREENS_AGENT_IDS.splice(0) })
+  afterAll(() => { BUILD_SCREENS_AGENT_IDS.push(...shipped) })
+
   it('no agent has the tool or the instructions', () => {
-    expect(BUILD_SCREENS_AGENT_IDS).toEqual([])
     expect(holders()).toEqual([])
     for (const { instructions } of runtimes()) expect(instructions).not.toMatch(/build.screens|board\.id/i)
   })
@@ -40,6 +44,10 @@ describe('SRS-34 FR-8.1: build-screens switched on', () => {
   let shipped
   beforeAll(() => { shipped = BUILD_SCREENS_AGENT_IDS.splice(0, Infinity, ...TURNS_ON) })
   afterAll(() => { BUILD_SCREENS_AGENT_IDS.splice(0, Infinity, ...shipped) })
+
+  it('as shipped, the list follows its switch', () => {
+    expect(shipped).toEqual(SWITCHES.buildScreens ? TURNS_ON : [])
+  })
 
   it('the two directors have it, and the block is the last part of their instructions', () => {
     expect(holders().map((a) => a.id).sort()).toEqual(['penpot-wizard', 'web-projects-director'])
