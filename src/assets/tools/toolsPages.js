@@ -57,7 +57,7 @@ export const toolsPages = [
     type: T.OPEN_PAGE,
     description: `Moves the user to a page. Use it only when the user asks to see a page, or when a task needs
       to draw or edit on a page that is not open (Penpot writes only to the open page).`,
-    inputSchema: z.object({ pageId }),
+    inputSchema: z.object({ pageId, forUser: z.boolean().optional().describe('true when the user asked to see this page.') }),
   }),
   pluginTool({
     id: 'set-ruler-guides',

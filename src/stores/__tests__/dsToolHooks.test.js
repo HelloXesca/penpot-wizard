@@ -233,14 +233,6 @@ describe('the way back to the user\'s page', () => {
     expect(opened()).toEqual([])
   })
 
-  it('AC-4: open-page by another agent returns nobody', async () => {
-    await build(other)
-    await returnToUserPage()
-    await builderRun('penpot-wizard')()
-    expect(opened()).toEqual([])
-    expect(sent).toEqual([])
-  })
-
   it('AC-4: a build on the open page opens nothing', async () => {
     await openPage({ pageId: b.pageIds[0] }, builder)
     await returnToUserPage()
@@ -278,5 +270,73 @@ describe('the way back to the user\'s page', () => {
     b.f.penpot.currentFile.pages[0].remove()
     await returnToUserPage()
     expect(opened()).toEqual([])
+  })
+})
+
+// SRS-37 FR-7: the same for every agent, and for every tool call that opens a page.
+describe('SRS-37 AC-8: back on the page where the turn began', () => {
+  const drawer = { experimental_context: { delegationChain: ['drawer'] } }
+  const moves = (index, result) => async () => {
+    b.f.setActivePage(b.pageIds[index])
+    changePage(b.pageIds[index])
+    await settle()
+    return { success: true, payload: {}, ...result() }
+  }
+  const page = (index) => () => ({ payload: { pageId: b.pageIds[index] } })
+  const openedPage = (index) => () => ({ payload: { openedPage: { id: b.pageIds[index] } } })
+  const call = (toolId, index, result, input = {}, options = drawer) => withPageReturn(toolId, moves(index, result))(input, options)
+
+  it('AC-8: a drawing agent that opened a page', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a variant set made on another page (row 31)', async () => {
+    await call('create-variant-set', 1, openedPage(1), {}, builder)
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a variant set on the open page moves nobody', async () => {
+    await call('create-variant-set', 0, () => ({}))
+    await returnToUserPage()
+    expect(opened()).toEqual([])
+  })
+
+  it('AC-8: a deleted page that was open: back from its neighbour', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('delete-page', 2, openedPage(2), { pageId: b.pageIds[1] })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a user who asked to see a page stays there', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1], forUser: true })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[1])
+  })
+
+  it('AC-8: and also after the agent had opened another page', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('open-page', 2, page(2), { pageId: b.pageIds[2], forUser: true })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-8: shapes shown on another page: the user stays with them', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('focus-shapes', 2, openedPage(2))
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-8: the end of a build does not move the user while the turn that called it has its own page open', async () => {
+    const end = builderRun('component-builder')
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await end()
+    expect(b.f.activePageId()).toBe(b.pageIds[1])
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
   })
 })

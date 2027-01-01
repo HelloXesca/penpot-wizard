@@ -2,12 +2,12 @@
   "requests": {
     "penpot-wizard": {
       "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment delete-page describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
-      "size": 48882,
+      "size": 48970,
       "text": "2532d9a8"
     },
     "web-projects-director": {
       "tools": "add-comment audit-design-system beauty-check beauty-judge comment-issues create-page delete-comment delete-page describe-api design-styles-rag dismiss-suggestion export-shapes focus-shapes generate-code get-active-users get-current-page get-design-system-home get-device-size-presets get-library get-pages get-selected-shapes glob grep list-comments list-versions modify-page open-page pass-conversation-to-agent penpot-user-guide-rag pin-version read reply-comment resolve-comment restore-version run-script save-version send-query-to-agent set-viewport validate-file",
-      "size": 48281,
+      "size": 48369,
       "text": "24cdec61"
     },
     "designer": {
@@ -27,7 +27,7 @@
     },
     "component-builder": {
       "tools": "align-shapes apply-tokens apply-typography audit-design-system beauty-check beauty-judge bring-to-front-shape check-layout convert-to-component create-board create-component create-ellipse create-page create-path create-rectangle create-text create-variant-set delete-component delete-shape describe-api dismiss-suggestion distribute-shapes duplicate-component get-current-page get-design-system-home get-fonts get-library get-pages get-tokens-sets glob grep group-shapes look-at manage-instance modify-board modify-component modify-ellipse modify-path modify-rectangle modify-text modify-text-range modify-variant-set open-page place-component read render-preview restore-component run-script send-to-back-shape switch-variant",
-      "size": 209987,
+      "size": 210075,
       "text": "7c4c63ff"
     },
     "planner": {

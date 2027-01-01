@@ -21,8 +21,7 @@ export const SWITCHES = Object.freeze({
   // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
   // minute. SRS-34 §10.
   fixNow: false,
-  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper); opens another
-  // page and does not come back (older fault).
+  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper).
   scriptsComponentBuilder: false,
   // Scripts for the Modifier. Not decided yet. Details wait until the pictures are compared.
   scriptsModifier: false,

@@ -39,7 +39,7 @@ vi.mock('@/stores/activeConversationStore', async () => {
     $activeConversationId: atom('conv'), $activeConversationFull: atom({ id: 'conv' }),
     $activeConversationMessages: atom([]), setReviewClaimer: () => {}, patchMessageReviews: () => {}, // SRS-24 FR-10
     loadActiveConversation: vi.fn(), clearActiveConversation: vi.fn(),
-    addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, getActiveMessages: () => [],
+    addMessageToActive: (m) => { added.push(m); return `id${added.length}` }, addMessageTo: () => true, getActiveMessages: () => [],
   }
 })
 vi.mock('@/utils/messagesStorageUtils', () => ({ deleteConversationData: vi.fn(), saveMessagesToStorage: vi.fn(), loadMessagesFromStorage: () => [] }))

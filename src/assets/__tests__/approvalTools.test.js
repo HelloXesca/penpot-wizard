@@ -67,6 +67,7 @@ describe('SRS-10 FR-14.1, AC-14: the tools of the built-in agents', () => {
     expect((await run(false)).payload).toEqual({ declined: true })
     expect(sendMessageToPlugin).not.toHaveBeenCalled()
     expect((await run(true)).success).toBe(true)
-    expect(sendMessageToPlugin).toHaveBeenCalledTimes(1)
+    // delete-page also reads the open page (SRS-37 FR-7)
+    expect(sendMessageToPlugin.mock.calls.filter(([type]) => type !== 'READ_DS')).toHaveLength(1)
   })
 })
