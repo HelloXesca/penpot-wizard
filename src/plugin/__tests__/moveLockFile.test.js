@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { clearLock, mark, placesOf, readDesign, readLock, writeLock } from '../moveLockFile.js'
 import { moveFile } from './moveFixtures.js'
+import { verdictsOf } from '../../utils/moveLock.js'
 
 afterEach(() => { delete globalThis.penpot })
 
@@ -81,7 +82,24 @@ describe('SRS-36 FR-4.7 what the lock and the design keep of a screen', () => {
     expect([now.f, now.kids[1][5]]).toEqual([[70, 30, 600, 600, 15, 0, 1], 15])
   })
 
-  it('measures the page root from the corner of the page, and gives it no shape', () => {
+  it('of a component in a board inside a screen, the screen is kept too: resized, it counts as changed', () => {
+    const s = moveFile()
+    const screenId = s.screen('plain')
+    const inner = s.inside(screenId, 'board', { name: 'card', width: 300, height: 200 })
+    const unit = s.main(inner, 'Button')
+    const lock = s.lockFor([unit])
+    expect(lock.rest[inner].o).toEqual([0, 0, 600, 600, 0, 0, 0])
+    const verdict = () => verdictsOf(lock, readDesign(s.f.penpot, lock), true)[unit]
+    expect(verdict()).toMatchObject({ state: 'untouched' })
+    const u = { ...lock.units[0], st: 'moving' }
+    s.shape(unit).remove()
+    const gone = () => verdictsOf({ ...lock, units: [u] }, { [unit]: { ...readDesign(s.f.penpot, lock)[unit], main: { parent: s.home, box: [...u.box] } } }, true)[unit]
+    expect(gone()).toMatchObject({ state: 'untouched', left: ['missing'] })
+    s.f.record(screenId).width = 800
+    expect(gone()).toMatchObject({ state: 'changed', back: false })
+  })
+
+ from the corner of the page, and gives it no shape', () => {
     const s = moveFile()
     const unit = s.main(s.f.penpot.currentPage.root.id, 'Loose', { x: 30, y: 50 })
     const root = placesOf(s.f.penpot.currentPage.root)

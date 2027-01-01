@@ -7,7 +7,7 @@ import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { copiesOf, unitState } from './dsReads';
-import { isCopyIn, mark, off, placesOf, readLock, writeRest } from './moveLockFile';
+import { isCopyIn, mark, off, outerOf, placesOf, readLock, writeRest } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
@@ -184,7 +184,7 @@ function placesBefore(pp, parent, made) {
   if (!old) return null;
   made.unverified = lock.units.some((u) => u.p === parent.id && u.st === 'moving');
   if (made.unverified) return old;
-  const places = placesOf(parent);
+  const places = { ...placesOf(parent), ...outerOf(lock.units.find((u) => u.p === parent.id)?.s, parent.id) };
   writeRest(pp, lock.run, { ...lock.rest, [parent.id]: places });
   return places;
 }

@@ -77,9 +77,12 @@ function pairs(read, kept, { standIns, left, skip }) {
 
 const sameFrame = (a, b, from = 0) => (a && b ? sameBox(a.slice(from), b.slice(from)) : a === b);
 
+// the screen around a nested parent; where it stands is in the parent's place on the page
+const sameOuter = (read, kept) => !kept.o || sameFrame(read.o, kept.o, 2);
+
 /** True when the parent and everything in it are as kept. The place of the copy `free` is not compared, only its size. */
 function asKept(read, kept, around, free) {
-  const all = !!kept && sameFrame(read.f, kept.f) && read.l === kept.l && pairs(read, kept, around);
+  const all = !!kept && sameOuter(read, kept) && sameFrame(read.f, kept.f) && read.l === kept.l && pairs(read, kept, around);
   return !!all && all.every(([now, was]) => {
     const from = now[0] === free ? 3 : 1;
     return sameBox(now.slice(from), was.slice(from));
@@ -95,7 +98,7 @@ const sameCell = (a, b) => !!a && ['row', 'column', 'rowSpan', 'columnSpan'].eve
 function canGoBack(u, read, kept, around, copies) {
   const [copy, more] = copies;
   if (u.x || u.bare || !kept || more || (copy && copy.id !== u.copy) || read.stray) return false;
-  if (!sameBox(read.main.box.slice(2), u.box.slice(2)) || !sameFrame(read.f, kept.f, 2) || read.l !== kept.l) return false;
+  if (!sameBox(read.main.box.slice(2), u.box.slice(2)) || !sameFrame(read.f, kept.f, 2) || !sameOuter(read, kept) || read.l !== kept.l) return false;
   if (copy && u.cell && !sameCell(copy.cell, u.cell)) return false;
   const all = pairs(read, kept, around);
   return !!all && all.every(([now, was]) => {

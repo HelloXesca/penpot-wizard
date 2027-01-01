@@ -32,6 +32,9 @@ const layKey = (p) => {
 export const placesOf = (parent) => ({
   g: tracks(parent), f: frame(parent), l: layKey(parent), kids: Array.from(parent.children, (c) => [c.id, ...off(c, parent)]),
 });
+// a component in a board inside a screen: the screen's size, rotation and flip are kept too
+export const outerOf = (screenId, parentId) => (screenId && screenId !== parentId
+  ? { o: frame(findShapeAnywhere(screenId)?.shape) } : {});
 // the root of a page is not found by getShapeById everywhere
 const parentOn = (page, id) => (page.root.id === id ? page.root : page.getShapeById(id));
 
@@ -87,7 +90,7 @@ export function buildLock(pp, { run, ver, units }) {
       const { parent } = shape;
       // a unit loose on the page has no layers around it that a move could push
       if (state.top) {
-        rest[parent.id] ??= placesOf(parent);
+        rest[parent.id] ??= { ...placesOf(parent), ...outerOf(state.top, parent.id) };
       }
       return [{
         id, c: state.componentId, h: homeId ?? null, s: state.top, p: parent.id, pg: page.id, i: shape.parentIndex,
@@ -124,6 +127,7 @@ function readUnit(u) {
     gone: !parent,
     lay: !!(parent?.flex || parent?.grid),
     f: frame(parent),
+    ...outerOf(u.s, u.p),
     l: layKey(parent),
     copies,
     // the copy of the lock is somewhere else
