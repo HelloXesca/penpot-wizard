@@ -519,3 +519,33 @@ module srs10_design_system {
   val w_noDeletedPage = pages.contains(0) and pages.contains(1)
   val w_noReadBackFailure = not(readBackFailed)
 }
+
+// SRS-10 FR-1.10: a change writes only the fields it was given. A module of its own: it shares nothing with the
+// machine above. Abstraction: one text with three fields of values 0..2; 1 is what a schema default would put in.
+module srs10_modify {
+  val G_NO_DEFAULT = true   // false: the schema fills in a field that was not given (the fault of February 2026)
+  pure val FIELDS = Set("name", "fontSize", "lineHeight")
+  pure val DEFAULT = 1
+
+  var shape: str -> int
+  var lost: bool            // ghost: a field that was not given changed
+
+  action init = all { shape' = FIELDS.mapBy(_ => 2), lost' = false }
+
+  action modify = {
+    nondet given = FIELDS.powerset().oneOf()
+    nondet v = 0.to(2).oneOf()
+    val after = FIELDS.mapBy(f =>
+      if (given.contains(f)) v
+      else if (not(G_NO_DEFAULT) and f == "lineHeight") DEFAULT
+      else shape.get(f))
+    all {
+      shape' = after,
+      lost' = (lost or FIELDS.exclude(given).exists(f => after.get(f) != shape.get(f))),
+    }
+  }
+
+  action step = modify
+
+  val inv_keepsUngiven = not(lost)
+}

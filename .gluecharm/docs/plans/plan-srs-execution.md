@@ -239,7 +239,7 @@ Added on 1 January 2027 by the rule in section 4. Each starts with the data we h
 - **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
 
-### Cases that no SRS covered, and older faults (parts 6.21 to 6.29)
+### Cases that no SRS covered, and older faults (parts 6.21 to 6.30)
 
 Added on 1 January 2027 by the two rules in section 4. The undo and saving spike comes first, because its faults can lose work. The others run beside what else is open.
 
@@ -254,6 +254,7 @@ Added on 1 January 2027 by the two rules in section 4. The undo and saving spike
 | 6.27 | Spike: find texts that lost the link to their library style | SRS-39 |
 | 6.28 | A text that is made bigger keeps its words inside the box. Starts with a short trial in Penpot | SRS-40 |
 | 6.29 | Repair of fast edits: large boards, the reason when the agent gets the request, texts of drawn screens. After 6.20 | SRS-34 FR-11 |
+| 6.30 | Repair: changing a text no longer resets its line height to 1. Found on 1 January 2027, in the code since February 2026. Built first | SRS-10 FR-1.10 |
 
 What a spike proves gets one repair part.
 
