@@ -511,10 +511,21 @@ const OPS = {
   'panel-build': panelBuild,
   'panel-build-set': panelBuildSet,
   'panel-conversations': conversationTools,
+  'panel-export': panelExport,
   'ds-move': moveTrial,
   'ds-relocation': relocationTrial,
   'ds-move-diag': moveDiag,
   'ds-move-try': moveTry,
+}
+
+/** SRS-39 6.27 S9: the plugin's own export, as base64 for the tester to unpack and search. */
+async function panelExport() {
+  const res = await sendMessageToPlugin('E2E_TRIALS', { op: 'export-file' }, { timeoutMs: 60000 })
+  const bytes = res?.payload?.bytes
+  if (!bytes) return res
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { success: true, payload: { size: bytes.length, base64: btoa(text) } }
 }
 
 export const isPanelTrial = (op) => Object.hasOwn(OPS, String(op))

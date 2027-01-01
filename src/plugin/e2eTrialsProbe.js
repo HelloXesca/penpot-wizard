@@ -99,9 +99,14 @@ async function move({ componentId, unitId, homeId, copy = true, record = false, 
   return ok(out);
 }
 
-/** Makes `count` components on the open page: a board with a rectangle, an ellipse and a path. */
-async function build({ count = 100, start = 0, prefix = 'Gen', sliceMs = 200 }, pp, now, pause) {
+/**
+ * Makes `count` components on the open page: a board with a rectangle, an ellipse and a path. 6.22: every `everyMs`
+ * the pause is `pauseMs` instead of 20 ms; `hold` keeps one undo block open over the whole run.
+ */
+async function build({ count = 100, start = 0, prefix = 'Gen', sliceMs = 200, pauseMs, everyMs = 5000, hold = false }, pp, now, pause) {
   const t0 = now();
+  const held = hold ? pp.history.undoBlockBegin() : null;
+  let rested = t0;
   let made = 0;
   let longest = 0;
   while (made < count) {
@@ -131,8 +136,11 @@ async function build({ count = 100, start = 0, prefix = 'Gen', sliceMs = 200 }, 
       }
     });
     longest = Math.max(longest, now() - s0);
-    await pause(20);
+    const rest = pauseMs && now() - rested >= everyMs;
+    await pause(rest ? pauseMs : 20);
+    if (rest) rested = now();
   }
+  if (hold) pp.history.undoBlockFinish(held);
   return ok({ made, ms: now() - t0, longestSliceMs: longest, total: list(pp.library.local.components).length });
 }
 
@@ -307,6 +315,45 @@ async function textStyle({ shapeIds, typographyId, libraryId, waitMs = 1000 }, p
   out.longestBlockMs = await stop();
   out.after = snapshot();
   return ok(out);
+}
+
+/** SRS-39 6.27: puts a library style on texts in one of four ways, the wrong ones included, in one undo block. */
+async function styleLink({ shapeIds, typographyId, libraryId, how = 'style', start = 0, end }, pp) {
+  const shapes = trialShapes(pp, shapeIds);
+  const typography = list(libraryOf(pp, libraryId).typographies).find((t) => t.id === typographyId);
+  if (!typography) throw new Error('typography not found');
+  const ways = {
+    shape: (s) => s.applyTypography(typography),
+    style: (s) => typography.applyToText(s),
+    range: (s) => s.getRange(start, end).applyTypography(typography),
+    styleRange: (s) => typography.applyToTextRange(s.getRange(start, end)),
+  };
+  if (!Object.hasOwn(ways, how)) throw new Error('unknown how');
+  await inHeldBlock(pp, true, () => shapes.forEach(ways[how]));
+  return ok({ layers: shapes.length, hasApplyToText: typeof typography.applyToText === 'function' });
+}
+
+/**
+ * SRS-37 6.22: draws `draw` rectangles in an undo block that is closed after `holdMs` only with `finish`. With
+ * `listen`, Penpot's `finish` event closes it and leaves a mark, read with `record-read`.
+ */
+async function undoTrial({ draw = 3, finish = false, holdMs = 0, listen = false }, pp, now, pause) {
+  if (!String(pp.currentPage.name).startsWith('E2E')) throw new Error('open an E2E page');
+  const block = pp.history.undoBlockBegin();
+  if (listen) {
+    pp.on('finish', () => {
+      pp.currentFile.setPluginData(RECORD_KEY, `finish ${now()}`);
+      pp.history.undoBlockFinish(block);
+    });
+  }
+  for (let i = 0; i < draw; i += 1) {
+    const r = pp.createRectangle();
+    r.name = `E2E-U${i + 1}`;
+    r.x = i * 120;
+  }
+  await pause(holdMs);
+  if (finish) pp.history.undoBlockFinish(block);
+  return ok({ drawn: draw, closed: finish });
 }
 
 /** The reads a baseline of the health rules needs (SRS-25 FR-6.7), one after the other, `runs` times. */
@@ -954,6 +1001,10 @@ const OPS = {
   'apply-token': applyToken,
   'use-token': useToken,
   'text-style': textStyle,
+  'style-link': styleLink,
+  'undo-trial': undoTrial,
+  // SRS-39 6.27 S9; `panel-export` turns the bytes into base64
+  'export-file': async (p, pp) => ok({ bytes: await pp.currentFile.export('penpot') }),
   build,
   'image-fill': imageFill,
   comment,

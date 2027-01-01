@@ -236,3 +236,71 @@ describe('SRS-36 T-9: the screens, the reading, the kicks and the save of the lo
     expect(pp.currentFile.getSharedPluginData('penpot-ai-wizard', 'e2e.save')).toBeFalsy()
   })
 })
+
+describe('spikes 6.22 (SRS-37) and 6.27 (SRS-39)', () => {
+  const e2ePage = (pp) => {
+    const made = []
+    pp.currentPage.name = 'E2E page'
+    pp.createRectangle = () => { const r = {}; made.push(r); return r }
+    return made
+  }
+
+  it('SRS-37 AC-6: undo-trial leaves its block open unless `finish`', async () => {
+    const pp = fakePenpot()
+    const made = e2ePage(pp)
+    expect((await call({ op: 'undo-trial' }, pp)).payload).toEqual({ drawn: 3, closed: false })
+    expect(made.map((r) => r.name)).toEqual(['E2E-U1', 'E2E-U2', 'E2E-U3'])
+    expect(pp.calls).toEqual(['begin'])
+    await call({ op: 'undo-trial', draw: 1, finish: true, holdMs: 1 }, pp)
+    expect(pp.calls).toEqual(['begin', 'begin', 'finish'])
+  })
+
+  it('SRS-37 AC-6: with `listen`, the finish event marks the file and closes the block', async () => {
+    const pp = fakePenpot()
+    e2ePage(pp)
+    let closed
+    pp.on = (event, f) => { if (event === 'finish') closed = f }
+    await call({ op: 'undo-trial', listen: true }, pp)
+    closed()
+    expect(pp.calls).toEqual(['begin', 'finish'])
+    expect(pp.currentFile.getPluginData(RECORD_KEY)).toMatch(/^finish \d+/)
+  })
+
+  it('SRS-37 AC-14: build rests `pauseMs` every `everyMs`, inside one held block with `hold`', async () => {
+    const pp = fakePenpot()
+    const waits = []
+    let t = 0
+    const clock = () => (t += 10)
+    const noWait = { setTimeout: (f, ms) => { waits.push(ms); f() } }
+    expect((await handleTrialsProbe({ op: 'build', count: 0, hold: true }, pp, clock, noWait)).success).toBe(true)
+    expect(pp.calls).toEqual(['begin', 'finish'])
+    const layer = () => ({ resize() {}, appendChild() {} })
+    for (const k of ['createBoard', 'createRectangle', 'createEllipse', 'createPath']) pp[k] = layer
+    pp.library.local.createComponent = () => {}
+    await handleTrialsProbe({ op: 'build', count: 3, sliceMs: 1, pauseMs: 500, everyMs: 1 }, pp, clock, noWait)
+    expect(waits).toContain(500)
+  })
+
+  it('SRS-39 AC-2: style-link calls the way that is named, in one undo block', async () => {
+    const pp = fakePenpot()
+    const ways = []
+    const shape = { applyTypography: () => ways.push('shape'), getRange: (a, b) => ({ a, b, applyTypography: () => ways.push(`range ${a}-${b}`) }) }
+    const typography = { id: 't', applyToText: () => ways.push('style'), applyToTextRange: (r) => ways.push(`styleRange ${r.a}-${r.b}`) }
+    pp.currentPage = { name: 'E2E page', getShapeById: () => shape }
+    pp.library.connected = [{ id: 'lib', typographies: [typography] }]
+    const link = (how) => call({ op: 'style-link', shapeIds: ['x'], typographyId: 't', libraryId: 'lib', how, start: 0, end: 6 }, pp)
+    for (const how of ['shape', 'style', 'range', 'styleRange']) {
+      expect((await link(how)).payload).toEqual({ layers: 1, hasApplyToText: true })
+    }
+    expect(ways).toEqual(['shape', 'style', 'range 0-6', 'styleRange 0-6'])
+    expect(pp.calls.filter((c) => c === 'begin')).toHaveLength(4)
+    expect((await link('toString')).message).toBe('unknown how')
+  })
+
+  it('SRS-39 AC-2: export-file replies the bytes of the plugin export', async () => {
+    const pp = fakePenpot()
+    pp.currentFile.export = vi.fn(async () => new Uint8Array([80, 75]))
+    expect(Array.from((await call({ op: 'export-file' }, pp)).payload.bytes)).toEqual([80, 75])
+    expect(pp.currentFile.export).toHaveBeenCalledWith('penpot')
+  })
+})
