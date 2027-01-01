@@ -1,6 +1,7 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
+import { failingContrast } from '../plugin/beautyLint';
 import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
@@ -253,7 +254,20 @@ const depth = (a, b) => Math.min(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Ma
 const holds = (a, b) => b.x0 >= a.x0 - EPS && b.y0 >= a.y0 - EPS && b.x1 <= a.x1 + EPS && b.y1 <= a.y1 + EPS;
 
 /** The kinds `damageOf` returns. */
-export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
+export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'contrast'];
+
+/** The ids whose colour the writes set. */
+export const filled = (writes) => new Set(writes.filter((w) => w.fill !== undefined).map((w) => w.id));
+
+/**
+ * Texts that fail B-4 in `base` and are harder to read in `after`. `asked`: ids whose own colour was asked for; such a
+ * text does what was asked. `was`: failingContrast of `base`, when it is known.
+ */
+export function contrastHarm(base, after, { asked, pageBackground, was = failingContrast(base, pageBackground) } = {}) {
+  if (!was.size) return [];
+  const now = failingContrast(after, pageBackground);
+  return [...was].filter(([id, ratio]) => !asked?.has(id) && now.get(id) < ratio).map(([id]) => ({ kind: 'contrast', id, side: 'text' }));
+}
 
 // what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
 const asked = ({ kind, id, side, space }, { ids, axis, room, spaced }) => {
@@ -274,12 +288,14 @@ const asked = ({ kind, id, side, space }, { ids, axis, room, spaced }) => {
  */
 export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) => !asked(d, meant)) : damage);
 
+const recoloured = (was, now) => !!now && was.fills?.[0]?.color !== now.fills?.[0]?.color;
+
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
- * themselves. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
- * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it).
+ * themselves. `asked` and `pageBackground`: as for contrastHarm. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
+ * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it); `contrast`.
  */
-export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
+export function damageOf(base, after, { guard = guardOf(base), targets, asked, pageBackground } = {}) {
   const to = indexTree(after);
   const out = [];
   const found = (kind, id, side, space) => out.push({ kind, id, side, ...(space === undefined ? {} : { space }) });
@@ -288,6 +304,11 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
   for (const { node } of guard.regions.flat()) {
     const now = to.get(node.id)?.node;
     if (now && (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize)) changed.add(node.id);
+  }
+  // a move or a new fill changes what a text is read on; the texts of `base` are read once for a guard
+  if (changed.size || guard.regions.flat().some(({ node }) => recoloured(node, to.get(node.id)?.node))) {
+    guard.failing ??= failingContrast(base, pageBackground);
+    out.push(...contrastHarm(base, after, { asked, pageBackground, was: guard.failing }));
   }
   if (!changed.size) return out;
   for (const id of changed) if (guard.covered.has(id)) found('behind', id, 'covered');

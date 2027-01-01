@@ -5,7 +5,7 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { damageOf, guardOf, harmful, leastRoom, standingAt } from './fixGuard';
+import { damageOf, filled, guardOf, harmful, leastRoom, standingAt } from './fixGuard';
 
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
 
@@ -430,7 +430,7 @@ export function pickEdit(tree, request, options = {}) {
       }
       const one = { ...request, shapeIds: [id] };
       // what is changed already counts as changed by this request, as it does for the check after writing
-      const how = { ...options, values, budgetMs: left, regions, base: tree, made: done, spaced: picks.flatMap((p) => p.edit.meant?.spaced ?? []), exclude: new Set([...ids, ...done]) };
+      const how = { ...options, values, budgetMs: left, regions, base: tree, made: done, written: picks.flatMap((p) => p.writes), spaced: picks.flatMap((p) => p.edit.meant?.spaced ?? []), exclude: new Set([...ids, ...done]) };
       // equals that are all asked for take one value, judged as they will stand together
       const together = ids.filter((other) => other !== id && !done.has(other) && twins(idx, id, other));
       let got = together.length ? pickOne(copy, one, { ...how, together }) : null;
@@ -472,7 +472,7 @@ export function pickEdit(tree, request, options = {}) {
  */
 function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
-  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, together, made = [], spaced = [], base: start = tree,
+  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, together, made = [], written = [], spaced = [], base: start = tree,
 } = {}) {
   const started = now();
   const opts = { lintOptions, skipKeys, lint, layout };
@@ -501,7 +501,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]) }), spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit);
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground }), spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit);
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
       continue;

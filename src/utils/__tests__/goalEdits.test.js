@@ -412,6 +412,17 @@ describe('SRS-34 FR-9.4 a fault that is there already may not grow', () => {
     expect(changed(along, (get) => { get('a').width = 150 })).not.toContain('overlap')
   })
 
+  it('SRS-34 AC-21: a text that already fails contrast may not be made harder to read', () => {
+    const tree = screen(rect('card', 20, 20, 200, 100, { fills: [solid('#ffffff')] }), text('t', 40, 40, 100, 20, { fills: [solid('#888888')] }))
+    const recolour = (id, colour) => (get) => { get(id).fills[0].color = colour }
+    expect(changed(tree, recolour('card', '#dddddd'))).toContain('contrast')
+    expect(changed(tree, recolour('card', '#f0f0f0'))).toContain('contrast')
+    expect(changed(tree, recolour('t', '#555555'))).not.toContain('contrast')
+    const after = applyWrites(tree, [{ id: 't', fill: '#aaaaaa' }])
+    expect(damageOf(tree, after).map((d) => d.kind)).toContain('contrast')
+    expect(damageOf(tree, after, { asked: new Set(['t']) })).toEqual([])
+  })
+
   it('SRS-34 AC-21: what lies wholly on a shape may grow on it', () => {
     const tree = screen(rect('a', 20, 20, 300, 300), rect('b', 60, 60, 40, 40))
     expect(changed(tree, (get) => { get('b').height = 80 })).not.toContain('overlap')

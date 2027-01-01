@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_RULE_IDS } from '../../plugin/beautyLint'
 import { applyWrites, indexTree, scoreOf } from '../fixCopy'
-import { damageOf, harmful } from '../fixGuard'
+import { damageOf, filled, harmful } from '../fixGuard'
 import { designValues, pickEdit, wentRightWay } from '../goalEdits'
 import { screen as deskScreen } from './randomDesk'
 import { screen as drawScreen } from './randomScreens'
@@ -35,7 +35,7 @@ const linedUp = (tree) => [...indexTree(tree).values()]
 /** What the picked edit does that it may not: damage of any kind, or a new layout error or warning. */
 function harmOf(tree, lintOptions, got, before = scoreOf(tree, { lintOptions }).score) {
   const after = applyWrites(tree, got.writes)
-  const damage = harmful(damageOf(tree, after, { targets: new Set(got.writes.map((w) => w.id)) }), got.edit)
+  const damage = harmful(damageOf(tree, after, { targets: new Set(got.writes.map((w) => w.id)), asked: filled(got.writes), pageBackground: lintOptions.pageBackground }), got.edit)
   const score = scoreOf(after, { lintOptions }).score
   return [...damage.map((d) => d.kind), ...(score[0] > before[0] || score[1] > before[1] ? ['score'] : [])]
 }
@@ -181,7 +181,7 @@ describe('SRS-34 AC-21 AC-23 what edits by goal take', () => {
           const after = applyWrites(page.tree, got.writes)
           // not by `harmful`: the damage as it is, against the parents of the shapes themselves
           const spacedIn = new Set(got.writes.flatMap((w) => (w.gap ? [w.id] : w.x !== undefined || w.y !== undefined ? [idx.get(w.id).parent.id] : [])))
-          for (const d of damageOf(page.tree, after, { targets: new Set(got.writes.map((w) => w.id)) })) {
+          for (const d of damageOf(page.tree, after, { targets: new Set(got.writes.map((w) => w.id)), asked: filled(got.writes), pageBackground: page.pageBackground })) {
             const between = d.kind === 'apart' && d.side.startsWith('gap ') &&
               idx.get(d.id).parent === idx.get(d.side.slice(4)).parent && spacedIn.has(idx.get(d.id).parent.id)
             if (between) gaps += 1

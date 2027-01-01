@@ -5,7 +5,7 @@ import {
 } from '../assets/editQuestions';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { indexTree, scoreOf } from './fixCopy';
-import { standingAt } from './fixGuard';
+import { contrastHarm, standingAt } from './fixGuard';
 import { expectsOf, parentsFirst, protectedWhy } from './fixPlan';
 import { alikeOf, goalResultText } from './goalEdits';
 import { safeName } from './selectionContext';
@@ -255,7 +255,8 @@ export function colourPlan(page, { ids, alike = false, colour, locked = new Set(
       const now = indexTree(after.tree);
       return {
         score: real.score,
-        helped: real.score[0] <= before.score[0] && real.score[1] <= before.score[1]
+        helped: !contrastHarm(page.tree, after.tree, { asked: new Set(writes.map((w) => w.id)), pageBackground: lintOptions?.pageBackground }).length
+          && real.score[0] <= before.score[0] && real.score[1] <= before.score[1]
           && writes.every((w) => now.get(w.id)?.node.fills?.[0]?.color?.toLowerCase() === to),
         findings: real.regions.flatMap((r) => r.findings),
         issues: real.regions.flatMap((r) => r.issues),

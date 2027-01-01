@@ -5,6 +5,7 @@
 // `root` is the plain node tree of beautyTree.js (see the plan, section 1). Rules live in
 // beautyRules/; a rule is { id, name, levels, need, siblings, run(ctx), summarizer?, unitScores? }.
 import { DEFAULT_RULE_IDS, RULES } from './beautyRules';
+import { b4 } from './beautyRules/b4Contrast';
 import { mergeCopies } from './beautyRules/copies';
 import { cleanName, findingKey, mergeTolerances } from './beautyRules/shared';
 import { buildIndex, ownerOf, publicUnits, rollUp } from './designUnits';
@@ -20,6 +21,15 @@ export function neededFields(ruleIds) {
   const set = new Set();
   for (const r of RULES) if (!ruleIds || ruleIds.includes(r.id)) for (const f of r.need ?? []) set.add(f);
   return [...set];
+}
+
+/** The ratio of every text that fails B-4, by id: each one, with no copies merged and no cap. */
+export function failingContrast(root, pageBackground = null) {
+  const all = mergeTolerances();
+  const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity } };
+  const out = new Map();
+  b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
+  return out;
 }
 
 export function lintDesign(root, options = {}) {
