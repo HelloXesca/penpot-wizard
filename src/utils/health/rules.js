@@ -2,6 +2,7 @@
 // sources.toDs; runHealth makes the findings, in one order for one file whatever the order of the reads (FR-4.5).
 // A finding has no layers: `subject` names the asset (SRS-26 FR-2.4).
 import { findingKey } from '../../plugin/beautyRules/shared';
+import { ASSET_FIX, LIMITS, UNAVAILABLE, actionFor } from '../fixActions';
 import { blend, contrast } from '../../plugin/colourMath';
 import { MESSAGES, WHAT_TO_DO } from '../../assets/healthTexts';
 import { relocationBuilt } from '../relocationSwitch';
@@ -44,8 +45,23 @@ const mainOf = (ds, c) => {
 const component = (ds, c) => subjectOf(ds, 'component', c, mainOf(ds, c));
 
 /** One draft; `value` is what makes it a new finding when it changes (FR-6.7). */
-const draft = ({ level = 'warning', variant, value = variant, subject, ids = [subject.id], ratios, message, todo, measured = {}, ask }) =>
-  ({ level, variant, value, subject, ids, ratios, message, todo, measured, ask });
+const draft = ({ level = 'warning', variant, value = variant, subject, ids = [subject.id], ratios, message, todo, measured = {}, ask, action }) =>
+  ({ level, variant, value, subject, ids, ratios, message, todo, measured, ask, action });
+
+/** SRS-25 FR-6.3: the button that writes `to` into one field of each asset; `changes` is `[{ type, asset, field, to }]`. */
+function assetFix(ds, kind, changes) {
+  const taken = changes.slice(0, LIMITS[kind]);
+  const variantSet = ({ type, asset }) => type === 'component' && !!asset.set;
+  return actionFor(kind, {
+    targets: taken.map((c) => ({ type: 'asset', id: c.asset.id, libraryId: ds.file.id })),
+    expects: taken.map((c) => [{
+      assetType: c.type, name: c.asset.name, path: c.asset.path, field: c.field, to: c.to, ...(variantSet(c) ? { variantSet: true } : {}),
+    }]),
+    lossless: false,
+    unavailable: taken.every((c) => ASSET_FIX[c.field][variantSet(c) ? 'variantSet' : c.type]) ? null : UNAVAILABLE.asset,
+    ...(changes.length > taken.length ? { total: changes.length } : {}),
+  });
+}
 
 /** A plain component, or a variant set as one: its members by unit id (the set), in Penpot's order. */
 function unitGroups(ds) {
@@ -104,6 +120,7 @@ function outsideFolderOf(ds, type, assets) {
     return draft({
       level: 'hint', variant: 'W-3', value: `W-3:${a.path}`, subject: subjectOf(ds, type, a), measured: { to },
       message: MESSAGES.outsideFolder(shown(a), safeName(first(a)), safeName(folder)), todo: WHAT_TO_DO.move(safeName(to)),
+      action: assetFix(ds, 'move-asset-folder', [{ type, asset: a, field: 'path', to }]),
     });
   });
 }
@@ -223,6 +240,16 @@ function notDocumented(ds) {
   return out;
 }
 
+/** The units of the rarer spellings take the most used one; on a tie the first in sort order stays. */
+function sameSpelling(ds, names, spellings) {
+  const kept = names.reduce((best, n) => (spellings.get(n).length > spellings.get(best).length ? n : best));
+  const changes = names.filter((n) => n !== kept).flatMap((n) => spellings.get(n)).sort(byId).map((asset) => {
+    const rest = String(asset.path ?? '').split('/').slice(1).map((p) => p.trim());
+    return { type: 'component', asset, ...(asset.path ? { field: 'path', to: [kept, ...rest].join(' / ') } : { field: 'name', to: kept }) };
+  });
+  return assetFix(ds, 'rename-asset', changes);
+}
+
 function unclearNames(ds) {
   const out = [];
   const todo = WHAT_TO_DO['H-3'];
@@ -252,7 +279,10 @@ function unclearNames(ds) {
     if (spellings.size < 2) continue;
     const names = [...spellings.keys()].sort();
     const [first] = [...spellings.values()].flat().sort(byId);
-    out.push(draft({ level: 'hint', variant: 'case', value: `case:${names.join('|')}`, subject: component(ds, first), message: MESSAGES.family(names.map((n) => safeName(n))), todo }));
+    out.push(draft({
+      level: 'hint', variant: 'case', value: `case:${names.join('|')}`, subject: component(ds, first), message: MESSAGES.family(names.map((n) => safeName(n))), todo,
+      action: sameSpelling(ds, names, spellings),
+    }));
   }
   return out;
 }
@@ -477,9 +507,10 @@ export function runHealth(ds, { rules, anySize = false } = {}) {
   const seen = new Set();
   for (const rule of HEALTH_RULES) {
     if ((rules && !rules.includes(rule.id)) || (few && rule.needsSystem)) continue;
-    const own = rule.run(ds, resolved).map(({ level, variant, value, subject, ids, ratios, message, todo, measured, ask }) => ({
+    const own = rule.run(ds, resolved).map(({ level, variant, value, subject, ids, ratios, message, todo, measured, ask, action }) => ({
       rule: rule.id, level, variant, area: rule.area, shapes: [], subject, message, fix: { text: todo }, measured,
       ...(ask === false ? { ask } : {}),
+      ...(action ? { action } : {}),
       key: findingKey({ rule: rule.id, variant: value, shapeIds: ids, ...(ratios ? { ratios } : {}) }),
     }));
     own.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || compare(labelOf(a.subject), labelOf(b.subject)) || compare(a.key, b.key));

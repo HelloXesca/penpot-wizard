@@ -477,3 +477,33 @@ describe('SRS-25 FR-6.2 H-7 not used in this file', () => {
     expect(ids({ ...input, uses: uses({ components: every() }) })).toEqual(['Spare'])
   })
 })
+
+describe('SRS-25 FR-6.3 the buttons of H-2 and H-3', () => {
+  it('AC-15: a W-3 finding moves its asset to the folder of the system', () => {
+    const colours = [...Array.from({ length: 9 }, (_, i) => colour(`a${i}`, `Acme / C${i}`, `#00000${i}`)), colour('m', 'Misc / Red', '#ff0000')]
+    const [f] = of({ colours }, 'H-2')
+    expect(f.action).toMatchObject({
+      kind: 'move-asset-folder', label: 'Move to Acme / Misc', pageId: null, lossless: false, unavailable: null,
+      targets: [{ type: 'asset', id: 'm', libraryId: 'file' }],
+      expects: [[{ assetType: 'colour', name: 'Red', path: 'Misc', field: 'path', to: 'Acme / Misc' }]],
+    })
+  })
+
+  it('AC-15: the rarer spelling of a family takes the other one, in its folder or in its name', () => {
+    const input = { components: five(comp('a', 'Button / A'), comp('b', 'Button / B'), comp('c', 'button / Big / C'), comp('d', 'button')) }
+    const [f] = of(input, 'H-3')
+    expect(f.action).toMatchObject({ kind: 'rename-asset', label: 'Rename all 2' })
+    expect(f.action.expects.map(([e]) => [e.field, e.to])).toEqual([['path', 'Button / Big'], ['name', 'Button']])
+    const [tie] = of({ components: five(comp('a', 'Tag / A'), comp('b', 'tag / B', { set: 's' })) }, 'H-3')
+    expect(tie.action.label).toBe('Rename to Tag / B')
+    expect(tie.action.expects[0][0]).toMatchObject({ variantSet: true })
+  })
+
+  it('AC-15: more than 20 units say how many one click takes; no button for a default name', () => {
+    const many = Array.from({ length: 22 }, (_, i) => comp(`x${i}`, `button / X${i}`))
+    const main = Array.from({ length: 23 }, (_, i) => comp(`y${i}`, `Button / Y${i}`))
+    const [f] = of({ components: [...many, ...main] }, 'H-3')
+    expect(f.action.label).toBe('Rename the first 20 of 22')
+    expect(of({ components: five(comp('a', 'Rectangle')) }, 'H-3')[0].action).toBeUndefined()
+  })
+})

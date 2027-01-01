@@ -231,3 +231,26 @@ describe('SRS-26 FR-5.2 the preview of a case', () => {
     expect(previewOf(a, { fixed: ['a'] }).changes).toEqual(['Case: none to uppercase'])
   })
 })
+
+describe('SRS-25 FR-6.3 the texts of the asset kinds', () => {
+  const entry = (over) => [{ assetType: 'component', name: 'Primary', path: 'button', field: 'path', to: 'Button', ...over }]
+  const action = (kind, entries) => actionFor(kind, { targets: entries.map((_, i) => ({ type: 'asset', id: `a${i}`, libraryId: 'f' })), expects: entries, lossless: false })
+
+  it('one asset is named by the button, several are counted', () => {
+    const one = action('rename-asset', [entry()])
+    expect(one.label).toBe('Rename to Button / Primary')
+    expect(accessibleName(one)).toBe('Rename to Button / Primary: button / Primary')
+    const all = action('move-asset-folder', [entry({ assetType: 'colour', path: 'Misc', to: 'Acme / Misc' }), entry({ assetType: 'colour', name: 'Red', path: '', to: 'Acme' })])
+    expect([all.label, accessibleName(all)]).toEqual(['Move all 2', 'Move all 2 assets'])
+  })
+
+  it('FR-3.5: the preview says the change, the layers that are renamed and the other files', () => {
+    const rename = previewOf(action('rename-asset', [entry({ variantSet: true })]), { fixed: ['a0'] })
+    expect(rename).toMatchObject({ changes: ['Name: button / Primary to Button / Primary'], lost: 'Nothing is lost', effects: 'Every file that uses this library gets the change.', usable: 1, count: '1 asset' })
+    expect(rename.stays.join(' ')).toMatch(/layer name.*renamed by hand keep theirs.*whole variant set/)
+    const move = previewOf(action('move-asset-folder', [entry({ assetType: 'typography', path: '', to: 'Text' })]), { fixed: [] })
+    expect(move.changes).toEqual(['Folder: none to Text'])
+    expect(move.stays).toEqual(['Ids, values and the layers that use them stay.'])
+    expect(move.blocked).toBe('It changed since the check. Check again.')
+  })
+})

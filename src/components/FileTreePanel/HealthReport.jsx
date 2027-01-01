@@ -1,15 +1,18 @@
 // SRS-25 FR-4.2, FR-4.3, FR-4.6, FR-4.8: the report of an audit. Every finding is here, whatever Show me says.
 import { useState } from 'react';
+import { useStore } from '@nanostores/react';
 import { Collapsible, Section } from '@/components/Chat/Footer/FindingSections';
 import { ShowNotice } from '@/components/Chat/Footer/findingContext';
 import { areaText, headlineText } from '@/utils/health/report';
 import { MOVE_TEXTS } from '@/assets/moveTexts';
+import { $fix } from '@/stores/fixStore';
 import styles from './HealthReport.module.css';
 
 export default function HealthReport({ report, old }) {
   const { areas, libraries, fixFirst, rest, ignored, mixed } = report;
   // what a Show could not do, until the next click or the next report
   const [notice, setNotice] = useState(null);
+  const { result } = useStore($fix);
   return (
     <ShowNotice.Provider value={(text) => setNotice({ text, report })}>
       <div className={styles.report} onClickCapture={() => setNotice(null)}>
@@ -18,6 +21,8 @@ export default function HealthReport({ report, old }) {
           {old && <p>May be out of date</p>}
         </div>
         <div role="status">{notice?.report === report && <p>{notice.text}</p>}</div>
+        {/* SRS-26 FR-3.10: what the last fix did */}
+        <div role="status" data-testid="health-fix-result">{result}</div>
         <ul className={styles.areas}>
           {areas.map((a) => (
             <li key={a.id}>

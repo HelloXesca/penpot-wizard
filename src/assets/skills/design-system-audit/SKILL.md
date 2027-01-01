@@ -59,4 +59,6 @@ The check measures. What you judge by eye, such as whether the colours make a se
 
 ## The report in the plugin
 
+Two findings have a button there that the user clicks: **Rename to** (a family written in two ways) and **Move to** (a colour or text style outside the shared folder).
+
 The user sees the same report in the Diagnosis panel, under **Design system**, with Ignore on each finding, and Show only on those about components that have a main.

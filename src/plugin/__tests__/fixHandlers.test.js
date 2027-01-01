@@ -1,5 +1,5 @@
 // SRS-26 FR-3.5 to FR-3.9, FR-3.14, FR-5.1: CHECK_FIX and APPLY_FIX.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { dispatchClientQuery } from '../dispatch'
 import { beginTurn, endTurn, resetTurnState } from '../api10/turnState'
@@ -562,5 +562,80 @@ describe('SRS-26 FR-5.5 use-token, a value edited during the wait', () => {
       asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 8 } }, args: { tokenId: token.id },
     }))
     expect(r.payload).toMatchObject({ fixed: [], skipped: [a.id], failed: [] })
+  })
+})
+
+describe('SRS-25 FR-6.3 rename-asset and move-asset-folder', () => {
+  const lib = () => fake.penpot.library.local
+  const asset = (over = {}) => Object.assign(lib().createColor(), { name: 'Danger', path: 'Misc', ...over })
+  const component = (name, path) => {
+    const board = fake.penpot.createBoard()
+    const c = lib().createComponent([board])
+    Object.assign(c, { name, path })
+    return c
+  }
+  const move = (assets, over = {}) => ({
+    kind: 'move-asset-folder', pageId: null, fromPanel: true, asset: null, args: {},
+    targets: assets.map((a) => ({ type: 'asset', id: a.id, libraryId: lib().id })),
+    expects: assets.map((a) => [{ assetType: 'colour', name: a.name, path: a.path, field: 'path', to: 'Acme / Misc', ...over }]),
+  })
+  const rename = (a, field, to, assetType = 'component') => ({
+    ...move([a]), kind: 'rename-asset', expects: [[{ assetType, name: a.name, path: a.path, field, to }]],
+  })
+
+  it('AC-3: moves a colour, keeps its id and name, and a check writes nothing', async () => {
+    const a = asset()
+    const { id } = a
+    expect((await check(move([a]))).payload.fixed).toEqual([id])
+    expect(a.path).toBe('Misc')
+    expect((await apply(move([a]))).payload).toMatchObject({ fixed: [id], skipped: [], failed: [] })
+    expect([a.id, a.name, a.path]).toEqual([id, 'Danger', 'Acme / Misc'])
+  })
+
+  it('AC-3: renames a component by case only, by name or by folder', async () => {
+    const a = component('primary', 'button')
+    expect((await apply(rename(a, 'path', 'Button'))).payload.fixed).toEqual([a.id])
+    expect((await apply(rename(a, 'name', 'Primary'))).payload.fixed).toEqual([a.id])
+    expect([a.path, a.name]).toEqual(['Button', 'Primary'])
+  })
+
+  it('AC-3: another name, a "/" in a name, a token and an asset of another library are refused', async () => {
+    const a = component('primary', 'Button')
+    expect(await reason(rename(a, 'name', 'Secondary'))).toBe('bad')
+    const slash = component('a / b', '')
+    expect(await reason(rename(slash, 'name', 'A / B'))).toBe('bad')
+    expect(await reason(move([asset()], { assetType: 'token' }))).toBe('bad')
+    expect(await reason({ ...move([a]), targets: [{ type: 'asset', id: a.id, libraryId: 'other' }] })).toBe('foreign')
+    expect(a.name).toBe('primary')
+  })
+
+  it('AC-3: an asset renamed or gone since the check is left alone', async () => {
+    const a = asset()
+    const p = move([a])
+    a.name = 'Error'
+    const gone = { ...move([asset()]), targets: [{ type: 'asset', id: 'nothing', libraryId: lib().id }] }
+    expect((await apply(p)).payload).toMatchObject({ fixed: [], skipped: [a.id] })
+    expect((await apply(gone)).payload).toMatchObject({ fixed: [], skipped: ['nothing'] })
+    expect([a.name, a.path]).toEqual(['Error', 'Misc'])
+  })
+
+  it('AC-3: a write that Penpot reads back otherwise is taken back', async () => {
+    const a = asset()
+    const view = { id: a.id, assetType: 'colour', name: 'Danger', path: 'Misc' }
+    // as a "/" would do: the folder written also changes the name
+    const odd = { id: a.id, get name() { return view.name }, set name(n) { view.name = n }, get path() { return view.path }, set path(p) { view.path = p; if (p !== 'Misc') view.name = 'split' } }
+    vi.spyOn(fake.penpot.library, 'local', 'get').mockReturnValue({ id: 'file-1', colors: [odd] })
+    const p = { ...move([a]), targets: [{ type: 'asset', id: a.id, libraryId: 'file-1' }], expects: [[{ assetType: 'colour', name: 'Danger', path: 'Misc', field: 'path', to: 'Acme' }]] }
+    expect((await apply(p)).payload).toMatchObject({ fixed: [], failed: [a.id] })
+    expect(view).toMatchObject({ name: 'Danger', path: 'Misc' })
+  })
+
+  it('AC-3: at most 20 in one click, and it runs with any page open but not during a turn', async () => {
+    const many = Array.from({ length: 21 }, () => asset())
+    expect(await reason(move(many))).toBe('bad')
+    beginTurn(1)
+    expect(await reason(move(many.slice(0, 20)))).toBe('turn')
+    endTurn(1)
+    expect((await apply(move(many.slice(0, 20)))).payload.fixed).toHaveLength(20)
   })
 })

@@ -366,3 +366,39 @@ describe('SRS-25 FR-5.13 a system in a file of screens', () => {
   })
 
 })
+
+describe('SRS-25 FR-6.3 the buttons of the report', () => {
+  const inFile = (...folders) => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    const assets = folders.map((path, i) => Object.assign(fake.penpot.library.local.createColor(), { name: `C${i}`, path }))
+    __setBeautyTransport(async (type, payload) => structuredClone(await dispatchClientQuery(type, payload)))
+    const input = ds({ colours: assets.map((a) => colour(a.id, `${a.path} / ${a.name}`, `#00000${a.name.slice(1)}`)) })
+    input.file = { id: fake.penpot.library.local.id }
+    show({ report: reportOf(READ, false, input) })
+    return assets
+  }
+  const byLabel = (name) => qa('button').find((b) => b.getAttribute('aria-label') === name)
+
+  it('AC-10 (FR-6.3): nothing is written before the button of the preview, which names the other files', async () => {
+    const assets = inFile(...Array(8).fill('Acme'), 'Misc')
+    const odd = assets.at(-1)
+    await click(byLabel('Move to Acme / Misc: Misc / C8'))
+    expect(odd.path).toBe('Misc')
+    const preview = q('[data-testid="fix-preview"]')
+    expect(preview.textContent).toContain('Every file that uses this library gets the change.')
+    expect(preview.textContent).toContain('Folder: Misc to Acme / Misc')
+    await click(inside(preview, 'Move to Acme / Misc'))
+    expect(odd.path).toBe('Acme / Misc')
+    expect(q('[data-testid="health-fix-result"]').textContent).toMatch(/^Moved 1 asset\./)
+  })
+
+  it('FR-3.11: a group of findings has one button for all of them', async () => {
+    const assets = inFile(...Array(16).fill('Acme'), 'Misc', 'Old')
+    const group = q('[data-testid="beauty-group"]')
+    expect(inside(group, 'Move all 2')).toBeDefined()
+    await click(inside(group, 'Move all 2'))
+    await click(inside(q('[data-testid="fix-preview"]'), 'Move all 2'))
+    expect(assets.slice(-2).map((a) => a.path)).toEqual(['Acme / Misc', 'Acme / Old'])
+  })
+})
