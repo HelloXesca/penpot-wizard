@@ -1,6 +1,6 @@
 // Shared helpers of the quality rules Q-1 to Q-12 (SRS-17 §4, FR-1, FR-2.1, FR-2.2). Pure.
 import { textContentBox } from './containers';
-import { containsBox, GUARD, mode, overlap1d, union } from './shared';
+import { containsBox, floats, GUARD, liesOn, mode, overlap1d, union } from './shared';
 
 // ---------------------------------------------------------------- numbers (the Lean definitions)
 
@@ -182,9 +182,9 @@ export function sideMargins(ctx, unit) {
   const lim = t.anchor * W;
   content.forEach((p, i) => {
     const b = boxes[i];
-    // its place is its card's matter: an earlier framed part that holds it and does not span the unit
+    // its place is its card's matter: an earlier framed part that it lies on and that does not span the unit
     const onCard = content.some((o, j) => {
-      if (o === p || o.index > p.index || o.node.type === 'text' || !framed(ctx, o) || !containsBox(o.box, b, eps)) return false;
+      if (o === p || o.index > p.index || o.node.type === 'text' || !framed(ctx, o) || !liesOn(o.box, b) || floats(p.node, b, o.box)) return false;
       const card = insets(boxes[j], U);
       return card.left > eps || card.right > eps;
     });

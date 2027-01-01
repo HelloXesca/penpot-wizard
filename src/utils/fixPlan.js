@@ -3,7 +3,7 @@
 //   { id, x?, y?, w?, h?, fs?, fw?, r?, fill?, gap?: [row, column], pad?: [top, right, bottom, left] }
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { applyWrites, better, contentBox, damageOf, holdsBox, indexTree, painted, regionsOf, scoreRegion, sumScores, surfacesOf } from './fixCopy';
+import { anchorsOf, applyWrites, better, damageOf, indexTree, painted, regionsOf, scoreRegion, sumScores, surfaceAmong, surfacesOf } from './fixCopy';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
 const MOVE_ACTIONS = new Set(['move', 'align', 'inset', 'margin', 'separate', 'spacing']);
@@ -47,12 +47,73 @@ function paddingSides(finding) {
   return rule === 'Q-1' ? ['left', 'right'] : [];
 }
 
-/** The later siblings that lie on a surface that is moved: they go with it. */
-function ridersOf(node, parent) {
-  if (!parent || parent.layout || !painted(node) || node.width * node.height >= 0.9 * parent.width * parent.height) return [];
-  const box = { x0: node.x, y0: node.y, x1: node.x + node.width, y1: node.y + node.height };
-  const kids = parent.children;
-  return kids.slice(kids.indexOf(node) + 1).filter((k) => !k.hidden && holdsBox(box, contentBox(k)));
+const GEOMETRY = ['x', 'y', 'w', 'h'];
+const SHARE = { a: 0, b: 1, centre: 0.5, stretch: 0 };
+
+/** The same change of one axis for a shape as the anchor says, from the change of what it lies on. */
+function followed(kid, surface, d) {
+  const held = anchorsOf(kid, surface);
+  // only a plain shape can be stretched with its surface
+  const plain = kid.type !== 'text' && kid.type !== 'group' && !kid.children?.length;
+  const along = (axis, shift, grow) => {
+    const kind = held[axis] === 'stretch' && !plain ? 'centre' : held[axis];
+    return [shift + SHARE[kind] * grow, kind === 'stretch' ? grow : 0];
+  };
+  const [dx, dw] = along('x', d.dx, d.dw);
+  const [dy, dh] = along('y', d.dy, d.dh);
+  return { dx, dy, dw, dh };
+}
+
+/**
+ * Writes for what lies on the shapes a fix moves or resizes, into `byId`: later siblings on them, and what is in a
+ * resized board without a layout. Each holds to its side, or to the middle, of what it lies on.
+ */
+function carry(idx, byId) {
+  const own = new Set(byId.keys());
+  const add = (node, key, value) => {
+    if (!byId.has(node.id)) byId.set(node.id, { id: node.id });
+    byId.get(node.id)[key] = round(value);
+  };
+  // `holder`: the resized board, which takes its children along by itself
+  const spread = (kids, moved, holder) => {
+    for (const kid of kids) {
+      if (kid.hidden || own.has(kid.id) || moved.has(kid.id)) continue;
+      const on = surfaceAmong(kids, kid)?.id ?? holder?.node.id;
+      if (!moved.has(on)) continue;
+      const d = followed(kid, idx.get(on).node, moved.get(on));
+      moved.set(kid.id, d);
+      const by = holder ? moved.get(holder.node.id) : { dx: 0, dy: 0 };
+      if (d.dx !== by.dx || d.dy !== by.dy) {
+        add(kid, 'x', kid.x + d.dx);
+        add(kid, 'y', kid.y + d.dy);
+      }
+      if (d.dw) add(kid, 'w', kid.width + d.dw);
+      if (d.dh) add(kid, 'h', kid.height + d.dh);
+      into(kid, d);
+    }
+  };
+  const into = (node, d) => {
+    if (node.type === 'board' && !node.layout && (d.dw || d.dh)) spread(node.children, new Map([[node.id, d]]), { node });
+  };
+  for (const id of own) {
+    const write = byId.get(id);
+    if (!GEOMETRY.some((k) => write[k] !== undefined)) continue;
+    const { node, parent } = idx.get(id);
+    const d = { dx: (write.x ?? node.x) - node.x, dy: (write.y ?? node.y) - node.y, dw: (write.w ?? node.width) - node.width, dh: (write.h ?? node.height) - node.height };
+    // a shape that covers its parent is its background: what is on it is on the parent
+    if (parent && !parent.layout && painted(node) && node.width * node.height < 0.9 * parent.width * parent.height) {
+      spread(parent.children, new Map([[id, d]]));
+    }
+    into(node, d);
+  }
+}
+
+/** Text siblings in a row or a column, of one size and weight: their font size is changed together or not at all. */
+function alikeTexts(node, parent) {
+  if (node.type !== 'text' || !parent) return [];
+  const same = (a, b) => Math.abs(a - b) <= 0.5;
+  return parent.children.filter((k) => k !== node && k.type === 'text' && !k.hidden && k.fontSize === node.fontSize && k.fontWeight === node.fontWeight &&
+    same(k.width, node.width) && same(k.height, node.height) && (same(k.x, node.x) || same(k.y, node.y)));
 }
 
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
@@ -78,14 +139,6 @@ export function writesOfFinding(finding, idx) {
       const w = write(m.shapeId);
       if (m.dx) w.x = round(node.x + m.dx);
       if (m.dy) w.y = round(node.y + m.dy);
-      if (m.dx || m.dy) {
-        for (const rider of ridersOf(node, parent)) {
-          if (moves.some((o) => o.shapeId === rider.id)) continue;
-          const r = write(rider.id);
-          if (m.dx) r.x = round(rider.x + m.dx);
-          if (m.dy) r.y = round(rider.y + m.dy);
-        }
-      }
       if (m.width !== undefined) w.w = round(m.width);
       if (m.height !== undefined) w.h = round(m.height);
     }
@@ -106,7 +159,10 @@ export function writesOfFinding(finding, idx) {
     const value = fix.value;
     if (value === undefined || value === null) return { why: 'no-value' };
     if (action === 'radius') write(fix.shapeId).r = value;
-    else if (action === 'font-size') write(fix.shapeId).fs = value;
+    else if (action === 'font-size') {
+      write(fix.shapeId).fs = value;
+      for (const k of alikeTexts(node, idx.get(fix.shapeId).parent)) write(k.id).fs = value;
+    }
     else if (action === 'colour') write(fix.shapeId).fill = value;
     else {
       if (!node.layout) return { why: 'no-value' };
@@ -121,7 +177,13 @@ export function writesOfFinding(finding, idx) {
       }
     }
   }
-  const writes = [...byId.values()].map((w) => changedWrite(idx.get(w.id).node, w)).filter(Boolean);
+  carry(idx, byId);
+  // under a written shape a value that stays is written too: writing the parent moves it
+  const under = (id) => {
+    for (let p = idx.get(id).parent; p; p = idx.get(p.id).parent) if (byId.has(p.id)) return true;
+    return false;
+  };
+  const writes = [...byId.values()].map((w) => (under(w.id) ? w : changedWrite(idx.get(w.id).node, w))).filter(Boolean);
   return writes.length ? { writes } : { why: 'no-change' };
 }
 

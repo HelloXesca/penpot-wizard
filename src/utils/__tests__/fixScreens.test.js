@@ -51,10 +51,16 @@ describe('SRS-34 AC-20 whole screens', () => {
       }
       for (const [id, on] of expected.keepInset ?? []) {
         // a fix of the shape's own (B-1 centres it, B-2 lines it up) may move it on its surface; H1 still holds for it
-        if (plan.steps.some((s) => ['B-1', 'B-2'].includes(s.rule) && s.writes.some((w) => w.id === id) && !s.writes.some((w) => w.id === on))) continue
+        const own = plan.steps.some((s) => ['B-1', 'B-2'].includes(s.rule) && s.writes.some((w) => w.id === id) && !s.writes.some((w) => w.id === on))
         const [a, b] = [insets(before, id, on), insets(end, id, on)]
-        for (const side of [0, 1]) expect(Math.abs(a[side] - b[side]), `${id} in ${on}`).toBeLessThanOrEqual(0.5)
+        for (const side of [0, 1]) expect(Math.abs(a[side] - b[side]), `${id} in ${on}`).toBeLessThanOrEqual(own ? 4 : 0.5)
       }
+    })
+
+    // the expected places are written in the file: the code under test does not judge itself
+    it.runIf(expected.after)('SRS-34 FR-9.2: H7 the shapes end where expected on their surfaces', () => {
+      const { end } = resultOf(name, screen)
+      expect(expected.after.map(([id, on]) => [id, on, insets(end, id, on)])).toEqual(expected.after)
     })
 
     it('SRS-34 FR-9.4: H3 the score is never worse', () => {
@@ -99,7 +105,9 @@ describe('SRS-34 AC-20 whole screens', () => {
           const card = parent.children.slice(0, parent.children.indexOf(node)).find((s) => s.type !== 'text' && s.type !== 'group' &&
             ((s.fills ?? []).length || (s.strokes ?? []).length) &&
             s.x <= box.x0 + 0.05 && s.y <= box.y0 + 0.05 && s.x + s.width >= box.x1 - 0.05 && s.y + s.height >= box.y1 - 0.05 &&
-            (s.x - parent.x > 0.05 || parent.x + parent.width - s.x - s.width > 0.05))
+            (s.x - parent.x > 0.05 || parent.x + parent.width - s.x - s.width > 0.05) &&
+            // what holds all the others is the unit's background, not a card
+            parent.children.some((o) => o !== s && !(o.x >= s.x && o.y >= s.y && o.x + o.width <= s.x + s.width && o.y + o.height <= s.y + s.height)))
           expect(card?.id, `${id} lies on a card`).toBeUndefined()
         }
       }

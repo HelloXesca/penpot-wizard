@@ -186,3 +186,20 @@ describe('SRS-17 FR-2.1 what lies on a card gives no margin', () => {
     expect(margins(r).map((f) => f.owner.id)).toContain('K')
   })
 })
+
+describe('SRS-17 FR-2.1 what hangs over a card', () => {
+  const rows = [0, 1, 2].map((i) => R(`row${i}`, 16, 20 + i * 60, 368))
+  const named = (kids) => q1(scr([...rows, ...kids])).findings.flatMap((f) => [f.fix.shapeId, ...(f.fix.moves ?? []).map((m) => m.shapeId)])
+
+  it('SRS-17 FR-2.1: a badge on a corner and letters wider than their tile give no margin', () => {
+    const ids = named([rect('tile', 40, 300, 72, 72), rect('badge', 102, 294, 16, 16), text('word', 37, 340, 78, 16, { align: 'center' })])
+    expect(ids).not.toContain('badge')
+    expect(ids).not.toContain('word')
+  })
+
+  it('SRS-17 FR-2.1: a floating button over a large panel is judged as before', () => {
+    const panel = rect('panel', 10, 220, 370, 500)
+    expect(named([panel, rect('fab', 320, 660, 56, 56, { borderRadius: 28 })])).toContain('fab')
+    expect(named([panel, rect('square', 320, 660, 56, 56)])).not.toContain('square')
+  })
+})

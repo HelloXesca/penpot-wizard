@@ -163,3 +163,42 @@ export function siblingGroups(ctx) {
   ctx.cache.set('siblingGroups', out);
   return out;
 }
+
+// ---------------------------------------------------------------- what lies on what (SRS-17 FR-2.1, SRS-34 FR-9.4)
+
+const areaOf = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
+
+/**
+ * `b` lies on the surface `s`: it is not larger, and its centre or most of its area is on it. So a badge over a corner
+ * and letters wider than their tile belong to it. Boxes are { x0, y0, x1, y1 }.
+ */
+export function liesOn(s, b) {
+  const area = areaOf(b);
+  if (area > areaOf(s)) return false;
+  const x = (b.x0 + b.x1) / 2;
+  const y = (b.y0 + b.y1) / 2;
+  if (x >= s.x0 - 0.5 && x <= s.x1 + 0.5 && y >= s.y0 - 0.5 && y <= s.y1 + 0.5) return true;
+  return 2 * areaOf({ x0: Math.max(s.x0, b.x0), y0: Math.max(s.y0, b.y0), x1: Math.min(s.x1, b.x1), y1: Math.min(s.y1, b.y1) }) > area;
+}
+
+/** A floating button: round, of button size, in the lower right corner of a far larger surface. It is not part of it. */
+export function floats(node, b, s) {
+  const [w, h] = [b.x1 - b.x0, b.y1 - b.y0];
+  if (node.type === 'text' || Math.min(w, h) < 40 || Math.max(w, h) > 96 || areaOf(s) < 10 * areaOf(b)) return false;
+  if (node.type !== 'ellipse' && !((node.borderRadius ?? 0) >= h / 2 - 0.5)) return false;
+  const [right, bottom] = [s.x1 - b.x1, s.y1 - b.y1];
+  return right >= 0 && right <= 32 && bottom >= 0 && bottom <= 32;
+}
+
+/** Two opposite insets that put a shape in the middle; `loose` also takes a roughly middle one. */
+export const centred = (a, b, loose) => Math.abs(a - b) <= 2 || (loose && a >= 0 && b >= 0 && Math.abs(a - b) <= Math.max(4, Math.min(8, 0.25 * (a + b))));
+
+/**
+ * What a shape holds to on one axis of its surface, from its insets `a` (left or top) and `b`: 'a', 'b', 'centre', or
+ * 'stretch' when it spans the surface. `size` is the surface's.
+ */
+export function anchorOf(a, b, size, loose) {
+  if (Math.abs(a - b) <= 2 && (Math.max(Math.abs(a), Math.abs(b)) <= 0.5 || (a >= 0 && b >= 0 && a + b <= 0.25 * size))) return 'stretch';
+  if (centred(a, b, loose)) return 'centre';
+  return a <= b ? 'a' : 'b';
+}

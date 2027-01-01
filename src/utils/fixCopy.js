@@ -1,7 +1,7 @@
 // SRS-34 FR-9.4: a copy of the tree the lint read, writes on the copy, and its score. Pure; runs in the panel.
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { TOLERANCES } from '../plugin/beautyRules/shared';
+import { anchorOf, floats, liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 
 const EPS = 0.5;
 const near = (a, b) => Math.abs(a - b) <= EPS;
@@ -230,25 +230,47 @@ const frameBox = (n) => ({ x0: n.x, y0: n.y, x1: n.x + n.width, y1: n.y + n.heig
 export const painted = (n) => n.type !== 'text' && n.type !== 'group' &&
   ((n.fills ?? []).some((f) => (f.opacity ?? 1) > TOLERANCES.skip.minOpacity) || (n.strokes ?? []).length > 0);
 
-export const holdsBox = (a, b) => a.x0 <= b.x0 + EPS && a.y0 <= b.y0 + EPS && a.x1 >= b.x1 - EPS && a.y1 >= b.y1 - EPS;
+/** The sibling a shape lies on: the smallest earlier painted one that takes it, or null. */
+export function surfaceAmong(kids, node) {
+  const box = contentBox(node);
+  let best = null;
+  for (const s of kids) {
+    if (s === node) break;
+    if (s.hidden || !painted(s) || !liesOn(frameBox(s), box) || floats(node, box, frameBox(s))) continue;
+    if (!best || s.width * s.height < best.width * best.height) best = s;
+  }
+  return best;
+}
+
+const insetsTo = (b, s) => ({ left: b.x0 - s.x0, right: s.x1 - b.x1, top: b.y0 - s.y0, bottom: s.y1 - b.y1 });
+
+const AXES = { x: ['left', 'right', 'width'], y: ['top', 'bottom', 'height'] };
 
 /**
- * Map id -> id of its surface, what a shape lies on: the smallest earlier sibling that is painted and holds it, else
- * its parent when that is painted or the region root, else the same one level up. Region roots have none.
+ * What a shape holds to on its surface, per axis (`anchorOf`). A text that is not centred is taken as middle across
+ * only when it is exactly there; `loose` false: the same for every shape.
+ */
+export function anchorsOf(node, surface, loose = true, insets = insetsTo(contentBox(node), frameBox(surface))) {
+  const across = loose && (node.type !== 'text' || node.align === 'center');
+  const held = Object.fromEntries(Object.entries(AXES).map(([axis, [a, b, size]]) => [axis, anchorOf(insets[a], insets[b], surface[size], axis === 'x' ? across : loose)]));
+  // letters that do not fit are held where their alignment puts them
+  if (node.type === 'text' && (insets.left < 0 || insets.right < 0)) held.x = node.align === 'right' ? 'b' : node.align === 'center' ? 'centre' : 'a';
+  return held;
+}
+
+/**
+ * Map id -> id of its surface, what a shape lies on: a sibling (`surfaceAmong`), else its parent when that is painted
+ * or the region root, else the same one level up. Region roots have none.
  */
 export function surfacesOf(tree) {
   const out = new Map();
   const walk = (node, above) => {
     if (above.length) {
-      const box = contentBox(node);
       let n = node;
       for (let i = above.length - 1; i >= 0; i -= 1) {
         const parent = above[i];
-        let best = null;
-        for (const s of parent.children) {
-          if (s === n) break;
-          if (!s.hidden && painted(s) && holdsBox(frameBox(s), box) && (!best || s.width * s.height < best.width * best.height)) best = s;
-        }
+        // a level up, the shape itself is still what is placed
+        const best = n === node ? surfaceAmong(parent.children, node) : surfaceAmong([...parent.children.slice(0, parent.children.indexOf(n)), node], node);
         if (best || i === 0 || painted(parent)) {
           out.set(node.id, (best ?? parent).id);
           break;
@@ -263,7 +285,6 @@ export function surfacesOf(tree) {
   return out;
 }
 
-const insetsTo = (b, s) => ({ left: b.x0 - s.x0, right: s.x1 - b.x1, top: b.y0 - s.y0, bottom: s.y1 - b.y1 });
 const boxMoved = (a, b) => ['x0', 'y0', 'x1', 'y1'].some((k) => Math.abs(a[k] - b[k]) > TOLERANCES.eps);
 const flush = (v) => Math.abs(v) <= EPS;
 
@@ -275,9 +296,17 @@ function limitOf(node, surface) {
   return small ? q2.loControl : q2.lo;
 }
 
+/** An inset that may change by this much on a surface that moved, and one that a shape may be pulled across by. */
+const HOLD = 2;
+/** The two insets of a middle shape may grow apart by this much: a text grows down when its size does. */
+const UNEVEN = 3;
+const ACROSS = 8;
+
 /**
- * What a change does to the shapes on their surfaces, from `base` to `after`: `edge`, brought too close to an edge;
- * `centre`, no longer in the middle; `bleed`, no longer reaching the edges it reached. Only what changed is looked at.
+ * What a change does to the shapes on their surfaces, from `base` to `after`:
+ * `edge`, brought too close to an edge (centring is not that); `centre`, clearly more off the middle than it was;
+ * `anchor`, no longer as far from the side it holds to after its surface moved; `flip`, pulled from one side to the
+ * other; `bleed`, no longer reaching the edges it reached. Only what changed is looked at.
  */
 export function damageOf(base, after, surfaces = surfacesOf(base), from = indexTree(base)) {
   const to = indexTree(after);
@@ -285,15 +314,39 @@ export function damageOf(base, after, surfaces = surfacesOf(base), from = indexT
   const out = [];
   for (const [id, on] of surfaces) {
     const [a, b, sa, sb] = [from.get(id).node, to.get(id)?.node, from.get(on).node, to.get(on)?.node];
-    if (!b || !sb || (!boxMoved(contentBox(a), contentBox(b)) && !boxMoved(frameBox(sa), frameBox(sb)))) continue;
+    if (!b || !sb) continue;
+    if (!boxMoved(frameBox(sa), frameBox(sb)) && !boxMoved(contentBox(a), contentBox(b))) continue;
     const was = insetsTo(contentBox(a), frameBox(sa));
     const now = insetsTo(contentBox(b), frameBox(sb));
     const found = (kind, side) => out.push({ kind, id, on, side });
     const limit = limitOf(a, sa);
-    for (const side of ['left', 'right', 'top', 'bottom']) if (now[side] < was[side] - EPS && now[side] < limit - EPS / 10) found('edge', side);
-    for (const [l, r, axis] of [['left', 'right', 'x'], ['top', 'bottom', 'y']]) {
-      if (axis === 'y' && roots.has(on)) continue;
-      if (Math.abs(was[l] - was[r]) <= 1 && Math.abs(now[l] - now[r]) > 2) found('centre', axis);
+    // the screen's own margins are what fixes put right; on a card the place of a shape is held
+    const root = roots.has(on);
+    // what auto layout places, it places: only the exact middle and the edges count there
+    const placed = !!from.get(id).parent.layout && a.absolute !== true;
+    const held = anchorsOf(a, sa, !root && !placed, was);
+    const holds = anchorsOf(a, sa, !root && !placed, now);
+    for (const [axis, [l, r]] of Object.entries(AXES)) {
+      const centring = Math.abs(now[l] + now[r] - was[l] - was[r]) <= 1 && Math.min(now[l], now[r]) >= Math.min(was[l], was[r]) - EPS;
+      for (const side of [l, r]) if (!centring && now[side] < was[side] - EPS && now[side] < limit - EPS / 10) found('edge', side);
+      if (axis === 'y' && root) continue;
+      const kind = held[axis];
+      if ((kind === 'centre' || kind === 'stretch') && Math.abs(now[l] - now[r]) > Math.abs(was[l] - was[r]) + UNEVEN) found('centre', axis);
+      if (root || placed) continue;
+      // held to a side: on a surface that got another size, or that moved and left the shape behind
+      const [x, w] = axis === 'x' ? ['x', 'width'] : ['y', 'height'];
+      const apart = Math.abs(sb[w] - sa[w]) > TOLERANCES.eps || (Math.abs(sb[x] - sa[x]) > TOLERANCES.eps && Math.abs(b[x] - a[x]) <= TOLERANCES.eps);
+      // what ends in the middle is no harm, unless it is a text that holds to a side
+      const middle = kind !== 'stretch' && Math.abs(now[l] - now[r]) <= HOLD && (axis === 'y' || a.type !== 'text' || a.align === 'center');
+      for (const [side, own] of [[l, 'a'], [r, 'b']]) {
+        if ((kind !== own && kind !== 'stretch') || Math.abs(now[side] - was[side]) <= HOLD) continue;
+        // a shape that hangs over an edge (a badge) hangs there as far as before, also when only it is moved
+        const hangs = a.type !== 'text' && was[side] < -EPS && 4 * a.width * a.height <= sa.width * sa.height;
+        // out of a crowded place is no harm
+        if (hangs || (apart && !middle && !(was[side] < limit && now[side] > was[side]))) found('anchor', side);
+      }
+      const other = { a: 'b', b: 'a' }[kind];
+      if (other && holds[axis] === other && Math.abs(now[l] - was[l]) > ACROSS) found('flip', axis);
     }
     if (a.type === 'text') continue;
     for (const [l, r, t, u] of [['left', 'right', 'top', 'bottom'], ['top', 'bottom', 'left', 'right']]) {

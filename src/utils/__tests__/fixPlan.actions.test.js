@@ -5,7 +5,7 @@ import { cleanDesign } from '../../plugin/__tests__/beautyP4Fixtures'
 import { searchResults, searchResultsClean } from '../../plugin/__tests__/srs17Fixtures'
 import { randomCardOnBand, randomRunInBand, randomTextCard, randomTouching } from '../../plugin/__tests__/srs28Fixtures'
 import { lintDesign, RULE_IDS } from '../../plugin/beautyLint'
-import { applyWrites, indexTree } from '../fixCopy'
+import { applyWrites, damageOf, indexTree, surfacesOf } from '../fixCopy'
 import { FIX_ACTIONS, protectedWhy, writesOfFinding } from '../fixPlan'
 import { ACTION_CASES, flex, mapTree, movedScreens, scr } from './fixFixtures'
 
@@ -126,5 +126,52 @@ describe('SRS-34 FR-9.2 a moved surface takes what lies on it', () => {
     expect(protectedWhy({ id: 'a', x: 20 }, idx)).toBe('in-group')
     expect(protectedWhy({ id: 'a', w: 90 }, idx)).toBeNull()
     expect(protectedWhy({ id: 'G', x: 20 }, idx)).toBeNull()
+  })
+})
+
+describe('SRS-34 FR-9.2 what is on a changed surface holds its side or the middle', () => {
+  const resize = (id, width, height, dx = 0) => ({ rule: 'Q-1', fix: { action: 'resize', shapeId: id, moves: [{ shapeId: id, dx, dy: 0, width, height }] } })
+  const T = (id, x, y, w, h = 20, extra = {}) => text(id, x, y, w, h, { textBounds: { x, y, width: w, height: h }, growType: 'fixed', ...extra })
+  const writes = (tree, f) => writesOfFinding(f, indexTree(tree)).writes
+  const byId = (list) => Object.fromEntries(list.map((w) => [w.id, w]))
+  const card = (kids) => scr([rect('card', 20, 100, 300, 100), ...kids])
+
+  it('SRS-34 FR-9.2: left, middle and right across; top and bottom down; a full-width strip is stretched', () => {
+    const tree = card([rect('left', 36, 120, 40, 20), T('mid', 120, 140, 100, 20, { align: 'center' }), rect('right', 264, 120, 40, 20), rect('low', 36, 176, 40, 16), rect('strip', 20, 100, 300, 8)])
+    const got = byId(writes(tree, resize('card', 340, 140, -10)))
+    expect(got.left).toEqual({ id: 'left', x: 26 })
+    expect(got.mid).toEqual({ id: 'mid', x: 130, y: 160 })
+    expect(got.right).toEqual({ id: 'right', x: 294 })
+    expect(got.low).toEqual({ id: 'low', x: 26, y: 216 })
+    expect(got.strip).toEqual({ id: 'strip', x: 10, w: 340 })
+    expect(damageOf(tree, applyWrites(tree, Object.values(got)))).toEqual([])
+  })
+
+  it('SRS-34 FR-9.2: a surface on a surface, a group, a badge on the corner; a floating button stays', () => {
+    const tree = scr([
+      rect('card', 10, 100, 340, 400),
+      rect('inner', 26, 120, 308, 60),
+      T('price', 280, 140, 40, 20, { align: 'right' }),
+      group('G', [rect('a', 280, 220, 20, 20), rect('b', 314, 220, 20, 20)]),
+      rect('badge', 342, 92, 16, 16),
+      rect('fab', 278, 428, 56, 56, { borderRadius: 28 }),
+    ])
+    const got = byId(writes(tree, resize('card', 360, 400)))
+    expect([got.inner.w, got.price.x, got.G.x, got.badge.x]).toEqual([328, 300, 300, 362])
+    expect(got.fab).toBeUndefined()
+    expect(surfacesOf(tree).get('fab')).toBe('S')
+    expect(surfacesOf(tree).get('price')).toBe('inner')
+  })
+
+  it('SRS-34 FR-9.2: what is in a resized board without a layout follows too', () => {
+    const tree = scr([board('K', 100, 100, 120, 32, [T('l', 130, 108, 60, 16, { align: 'center' })])])
+    expect(writes(tree, resize('K', 120, 44))).toEqual([{ id: 'K', h: 44 }, { id: 'l', x: 130, y: 114 }])
+    const laid = mapTree(tree, (n) => (n.id === 'K' ? { ...n, ...flex() } : n))
+    expect(writes(laid, resize('K', 120, 44))).toEqual([{ id: 'K', h: 44 }])
+  })
+
+  it('SRS-34 FR-9.2: text siblings in a row of one size get a font size together', () => {
+    const tree = scr([T('a', 16, 700, 52, 16, { fontSize: 10 }), T('b', 100, 700, 52, 16, { fontSize: 10 }), T('c', 200, 700, 52, 16, { fontSize: 10 }), T('d', 16, 100, 200, 16, { fontSize: 10 })])
+    expect(writes(tree, { rule: 'Q-9', fix: { action: 'font-size', shapeId: 'b', value: 12 } }).map((w) => w.id).sort()).toEqual(['a', 'b', 'c'])
   })
 })
