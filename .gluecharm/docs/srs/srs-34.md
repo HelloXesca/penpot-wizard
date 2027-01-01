@@ -2,14 +2,15 @@
 
 **Document ID:** SRS-34
 **Title:** Less waiting between the message and the finished screens
-**Version:** 0.20
+**Version:** 0.21
 **Status:** For review. The recording of phase 0 is built (FR-1.1, FR-1.2, FR-1.4), and the baseline was run on 2026-12-30 (FR-1.3, §10). The recording and trials S-1, S-2, S-6, S-7 and S-9 were tried in Penpot on 2026-12-30 (§6.2.1): phases 3, 5 and 6 may be built, phase 6 after the product owner has checked the labels of S-6. The three formal models pass (§9.3). **Phase 6 is built, and on in develop** (below). **Phase 5, last repair round (2027-01-01):** the repair by code is built (FR-9.2 to FR-9.4, FR-9.6, FR-10.3; §10) and passes offline. It had no button and no tool then. The comparison of pictures in Penpot is still open. **Third repair (2027-01-01):** code now makes only some kinds of fix (FR-9.2); AC-20's two thresholds are no longer met. **Part 6.3 is merged switched off:** no button and no tool, as only about a quarter of the findings with a fix on real trees are repaired, two marks of AC-20 are not met and one harm is left (§10). **Since part 6.16 (1 January 2027) the button Fix now is on in develop**, with the known faults of SRS-37 §3; the agent tools `fix-findings` and `adjust` are still not built.
 **Phase 1 (FR-2 to FR-4):** built. Unit and component tests, the model test of FR-4 and both builds pass. Measured in Penpot on 2026-12-31 (§10): AC-3, AC-5 and AC-8 pass. The greeting, the drawing rate, the formatting in blocks and the memo bring a clear gain (NFR-6). The page summary (FR-3) brings a gain for the Drawer and none that is clear for the Modifier; it is now sent to the Drawer only (D-15, taken by the agents, to confirm). Still open: the blind comparison of the pictures by the product owner (NFR-3) and a try with a real mouse wheel or trackpad. The new texts are drafts for the product owner (FR-2, FR-3)
-**Phase 2 (drawing helpers and smaller requests, FR-5 and FR-6):** built, measured and not kept on 2026-12-31, measured again on 2027-01-01 (part 6.8), and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): scripts for ComponentBuilder, scripts for Modifier and the `ui` helpers of the Drawer and the web projects director. Each has one line in `src/utils/switches.js`; the known faults are SRS-37 §3, numbers 17, 18 and 31 (§10). The product owner decides each one again before a release to `main`. **Spike 6.19 (1 January 2027, §10):** three smaller sets of helpers were tried, no gain was seen, and there is no proven way to make the helpers faster
+**Phase 2 (smaller requests and scripts for two more agents, FR-6):** built, measured and not kept on 2026-12-31, measured again on 2027-01-01 (part 6.8), and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): scripts for ComponentBuilder and scripts for Modifier. Each has one line in `src/utils/switches.js`; the known faults are SRS-37 §3, numbers 18 and 31 (§10). The product owner decides each one again before a release to `main`. **The drawing helpers (FR-5) are removed by the owner's decision, 1 January 2027**; the reason is in §10
 **Phase 4 (knowledge base, FR-7):** built. Unit tests, the build check and the fourth formal model pass. Tried in Penpot on 2026-12-31: AC-13 passes and the gain is clear for the first search of a session (§10, NFR-6), so the phase is kept
 **Phase 3 (screens at the same time, FR-8):** built on 2026-12-31, repaired and tried in Penpot on 2027-01-01, merged switched off (part 6.4), and **on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main**. The wrong "failed" in files with many layers is gone, and the free checks passed, except the one with another page opened, which did not count (§10). The runs with a model did not: on prompt B the screens were not clearly faster and cost 47% more (2 runs a side, §10). One more fault is to repair; its details are with the test notes until the product owner has looked at the pictures blind. The change of the script queue (no `Busy` after 5 s, FR-8.4) is on for all. Unit and component tests, the model test of FR-8, both builds and the parallel model pass (§9.3). The new texts (the tool's description, the block of the directors, the message and rules of a Drawer, the words in the chat) are drafts for the product owner. **Part 6.18:** each Drawer reviews in one round (FR-8.11); this version is not yet tried in Penpot
 **Phase 5, engine (FR-9, FR-10):** **Since 1 January 2027 the button Fix now is on in develop** by the product owner's order (part 6.16), with the known faults of SRS-37 §3, numbers 14 to 16; the tools `fix-findings` and `adjust` are still not built, and the owner decides again before a release to main. It was first built behind no button and no tool. The unit tests of AC-19, AC-20, AC-21 and AC-23, the model test on the real code with its mutants and both builds pass. **Tried in Penpot on 2026-12-31 and kept switched off (D-7):** writing, checking and undo work, but on 3 of 3 screens the repaired page looks worse although its score is better (§10). The tools and the prompts are not built; the texts of the button are drafts for the product owner
 **Phase 6 (fast edits, FR-11):** built, and **on in develop since 1 January 2027 by the product owner's order** (part 6.16): there is a row in Models, on at first, and FR-11.9 ("off at first") is set aside for develop only. The owner's check of the labels (AC-26) is still open, D-11 is provisional, and the product owner decides again before a release to main (`fastEdits` in `src/utils/switches.js`). Unit, component and turn tests, the model test with its mutants, the formal model and the production build pass (§9.3, §10). **Tried in Penpot on 2026-12-31** through the test build (§10): the normal state and the free checks pass; with a model, a good part of the messages still goes to the agent. AC-26 is not claimed. The new texts (the row in Models, the sentence in the chat, "Fast edit" over it) are drafts for the product owner
+**Changed in 0.21:** the drawing helpers are removed (FR-5, D-6, AC-9; FR-8.12; §9.4, §10)
 **Changed in 0.20:** a library is used while drawing (FR-8.12, AC-30), and the row of a stopped screen says only "Stopped" (FR-8.9, §10)
 **Changed in 0.18:** repair of fast edits, part 6.29 (FR-10, FR-11, §7, §9, §10)
 **Changed in 0.17:** phase 2 measured again and on in develop (§4 FR-5 and FR-6, §7, §9.4, §10)
@@ -140,7 +141,7 @@ From the browser model spike of 26 December (branch `spike/browser-ai-models`, `
 |---|---|---|
 | **0** | Baseline | FR-1 |
 | **1** | Quick wins: greeting, page summary, streaming, chat drawing | FR-2 to FR-4 |
-| **2** | Less to write and send: drawing helpers, smaller requests | FR-5, FR-6 |
+| **2** | Less to write and send: smaller requests, scripts for two more agents (the drawing helpers are removed) | FR-6 (FR-5 removed) |
 | **3** | Screens at the same time | FR-8 |
 | **4** | Knowledge base | FR-7 |
 | **5** | Worked out by code: fixes without the model, edits by goal | FR-9, FR-10 |
@@ -256,23 +257,9 @@ With no board the list is the line `No boards.`, and with no active token set th
 - While an answer streams, the chat follows its end only while the reader is there: a move up stops it, scrolling back to the end starts it again, and the user's own new message, another conversation, a new approval card and "Show in chat" move the chat as before. Tested with set scroll sizes (`ChatMessages.follow.test.jsx`) and in a browser with a stand-in stream, where one of ten scripted wheel notches was still pulled back; In Penpot, with a stand-in answer of 27,000 characters, a real Page Up key left the end and the view stayed there while the answer grew, and a real End key followed it again. Not tried with a real mouse wheel, trackpad or touch.
 - While an answer streams it is formatted in blocks (`src/utils/markdownBlocks.js`): finished blocks are kept as formatted and only the last one is formatted again. The finished message is formatted whole, as before. Until the answer ends, a link or a footnote whose definition is in another block shows as plain text. This is only to meet NFR-2 and can be removed on its own. Tested: `markdownBlocks.test.js`, `StreamingMessageView.blocks.test.jsx`. Its gain in Penpot is in §10: without it the target of NFR-2 is just missed.
 
-### FR-5: Drawing helpers for scripts
+### FR-5: Drawing helpers for scripts (removed)
 
-**On in develop** (1 January 2027, by the product owner's order, part 6.16), although the rule of D-7 was not met: requests were slower and dearer, and in the 6 last runs the agent called no helper (§10). The Drawer and the web projects director have `ui`; the switch is `drawingHelpers`.
-
-- **FR-5.1** Scripts get a frozen object `ui`, in both engines:
-
-| Helper | What it does |
-|---|---|
-| `ui.box(parent, { x, y, width, height, fill, radius, stroke, shadow, name })` | A rectangle placed relative to its parent |
-| `ui.text(parent, text, { x, y, width, size, weight, color, align, name })` | A text that takes the height it needs |
-| `ui.icon(parent, name, { x, y, size, color })` | A built-in icon, at the size asked for |
-| `ui.frame(parent, { …, layout, gap, padding })` | A board, with flex layout if asked |
-
-- **FR-5.2** Positions are relative to the parent. Colours, sizes and tokens are checked with the same rules as the existing tools. A wrong value gives an error that names the helper and the option. One exception: a text weight that the font does not have is replaced by the nearest weight it has, and the result of `ui.text` says which (`weight`).
-- **FR-5.3** `ui` is built on the `api.*` functions, so limits, undo, the list of created shapes and the page check work as today.
-- **FR-5.4** About 40 common interface icons from Heroicons (MIT licence) are bundled. An unknown name gives an error with the closest names.
-- **FR-5.5** The code-mode prompt describes `ui` in at most 1,200 characters and says to use it instead of writing helpers. `describe-api` gives the details.
+**Removed by the owner's decision, 1 January 2027.** The reason is what was measured (§10): requests with the helpers were slower and dearer, and in the 6 last runs the agent called none of them (spike 6.19). FR-5.1 to FR-5.5 (the object `ui`, its four helpers, its icons and its text in the prompt) are no longer requirements, and their code, switch (`drawingHelpers`), tests and build check are gone. Scripts draw with `api.*`.
 
 ### FR-6: Smaller requests
 
@@ -310,7 +297,7 @@ How phase 4 does it:
 - **FR-8.9** A Drawer is told to draw only inside its board and to look only at its own board. The chat shows each screen's progress under its name.
 - **FR-8.10** The page check of SRS-15 runs once, after all screens.
 - **FR-8.11** A Drawer of `build-screens` reviews its screen in one round: the layout check, one picture, one repair, the layout check again. It goes on only while the layout check reports errors. It does not use `beauty-check`, `look-at` or `dismiss-suggestion`.
-- **FR-8.12** In a file with library colours, text styles or components, the director is asked to name in the style the ones to use, and each Drawer is told to use them as it creates a layer (`libraryColorId`, `typographyId`, `place-component`) and to type a hex only for a colour the library lacks. What the user asked for comes first: with another look asked for, the library's items are not named or used. The drawing helpers (`ui.*`, FR-5) take only hex values, so they are not used for a layer that gets a library colour or text style; a Drawer is told so only with `drawingHelpers` on. The `ui` prompt text says the same (0.20), so that change also reaches single screens a Drawer draws and the web projects director. An id that was looked up is checked before it is used. Nothing is linked or recoloured after drawing.
+- **FR-8.12** In a file with library colours, text styles or components, the director is asked to name in the style the ones to use, and each Drawer is told to use them as it creates a layer (`libraryColorId`, `typographyId`, `place-component`) and to type a hex only for a colour the library lacks. What the user asked for comes first: with another look asked for, the library's items are not named or used. An id that was looked up is checked before it is used. Nothing is linked or recoloured after drawing.
 
 **Built, on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main.** `BUILD_SCREENS_AGENT_IDS` (`screenBuild.js`) holds `web-projects-director` and `penpot-wizard` while `buildScreens` in `src/utils/switches.js` is true, so only they have the tool and its block. It was left empty after the runs of part 6.4 (§10). Also on for all: the tool-call row keeps its focus outline inside the row and cuts long names with an ellipsis in a narrow panel. Why it is still off is in §10. The change of the script queue (FR-8.4) does not depend on the switch: it is on for all.
 
@@ -449,7 +436,7 @@ An estimate, not a measurement. No run of ten screens has been timed.
 |---|---|---|---|---|
 | Today: a director gives each screen to a Drawer, one after another | about 12 min | | | |
 | Phase 1: page summary (FR-3) | 11 min | 65 s | 12% | 65 s |
-| Phase 2: `ui` helpers (FR-5) | 10 min | 58 s | 10% | 58 s |
+| Phase 2: `ui` helpers (FR-5, removed) | 10 min | 58 s | 10% | 58 s |
 | Phase 3: parallel screens, 4 at a time (FR-8) | 3.2 min | 411 s | 75% | 497 s |
 | Phase 5: fixes by code (FR-9) | 2.9 min | 17 s | 3% | 57 s |
 
@@ -552,7 +539,7 @@ Also an estimate:
 | D-3 | 4 Drawers at a time. With 3, the fourth screen would have to wait for a place, and prompt B would miss its target. **As built:** 4 |
 | D-4 | Boards are created by code before the Drawers start, so they cannot overlap and the user sees something early |
 | D-5 | A failed screen keeps what was drawn. Only empty boards are removed |
-| D-6 | Heroicons for `ui.icon` |
+| D-6 | Heroicons for `ui.icon` (removed with FR-5, 1 January 2027) |
 | D-7 | Quality decides over speed: a faster result that looks worse is not kept (NFR-3) |
 | D-8 | Fixes by code start only from the button or an agent's tool call, never by themselves |
 | D-9 | 4 sequences side by side, 20 fixes and 300 ms at most (FR-9.4) |
@@ -663,7 +650,7 @@ Test titles carry `SRS-34 AC-n`.
 | AC-6 | With fake timers: draws per interval, all text drawn at the end, after Stop, error and handoff, text before a tool call, no late draw | FR-4.1 to FR-4.6 | Unit tests. **Passes:** `streamUpdates.test.js`, `streamingMessageUtils.updates.test.js`, `streamUpdates.model.test.js` |
 | AC-7 | A new message in a chat of 120 formats one message | FR-4.7 | Component test. **Passes:** `MessageHistory.memo.test.jsx` (also with a search notice in the chat), `MessageItem.test.jsx` |
 | AC-8 | NFR-2 is met | NFR-2 | T7 and T8 again. **Passes** (2026-12-31, §10): 20,000 characters keep the panel busy 7% of the time (5 to 7%), a new message in a chat of 120 takes 8.4 ms (8.2 to 9.2) |
-| AC-9 | `ui` gives the same shapes in both engines; positions, icon size, errors and the frozen object are tested; the sandbox security tests pass with `ui` | FR-5 | Unit and security tests. **Passed** |
+| AC-9 | Removed with FR-5 by the owner's decision, 1 January 2027 (it was: `ui` gives the same shapes in both engines) | FR-5 | None. It passed while the helpers were there |
 | AC-10 | Every built-in agent is within 60,000 characters | FR-6.2 | Unit test. **Met** since part 6.16: `requestSize.test.js` |
 | AC-11 | The quality gate of Modifier and ComponentBuilder is recorded | FR-6.3 | Runs in Penpot, product owner. **Recorded** (§10). The owner's look at the pictures is open, and both are on in develop before it |
 | AC-12 | Two searches at once cause one load; both guides use one model; a failed load can be tried again; the start of the plugin does not load the code | FR-7 | Unit tests, build check. **Passes:** `ragUtils.test.js`, `ragUtils.model.test.js`, `ragWarmUp.test.js`, `ragWarmUp.turn.test.js`, `searchModelCache.test.js`, `ragTools.test.js`, `checkStartBundle.test.js`, `seedNotInBundle.test.js` and `npm run check:start` (part of `npm run build`). Seen in Penpot too: two searches at once made one load, and the second guide used the same model (§10). A retry after a failed load is only in the unit tests |
@@ -752,7 +739,7 @@ Four Quint models: one of fast edits and the fix engine (phase 6, built and on i
 ### 9.2 Not covered (not formalized)
 
 - **Speed, cost and quality:** FR-1, NFR-1 to NFR-4, NFR-6. They are measured.
-- **FR-2, FR-3, FR-5, FR-6, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests (FR-5 is not kept, §9.4).
+- **FR-2, FR-3, FR-5, FR-6, FR-9.1, FR-9.2, FR-9.7, FR-9.9, FR-10.1 to FR-10.4, FR-10.6, FR-11.1 to FR-11.3, FR-11.5, FR-11.10 to FR-11.12:** simple rules, text or limits, checked by unit tests (FR-5 is removed, §9.4).
 - **FR-7.3, FR-7.5, FR-7.6:** browser storage, unpacking and build output. Checked by unit tests and the build check, and FR-7.3 also in Penpot (§10). The model of phase 4 has no bytes, no Cache API, no time and one tab. A search that waits on a background load that fails, fails with it; a later search tries again.
 - **When the background load starts (FR-7.4):** not after a handoff while the next agent answers, not after Stop, not after an answer with an error, not after the greeting, and once per session. The model has only an answer that ends, of an agent that can search or not, and it allows a new try after a failure, so it allows more than the code does. Checked by `ragWarmUp.test.js` and `ragWarmUp.turn.test.js` (real turns). The **time limit** of a load is not modelled either; `ragUtils.test.js` checks it.
 - **FR-4.6, FR-4.7** and the length of the interval in FR-4.1. The model has intervals, not milliseconds.
@@ -818,12 +805,11 @@ Part 6.29, run on 1 January 2027 at 289ec2b, after the last repairs and the merg
 
 ### 9.4 Phase 2 (2026-12-31)
 
-No Quint model is new. FR-5 and FR-6 are simple rules, text and limits (§9.2). **Not covered by a formal model:** FR-5.1 to FR-5.5 and FR-6.1 to FR-6.3. FR-5 and FR-6 are checked by unit tests, and so is what was kept on 31 December:
+No Quint model is new. FR-5 (removed) and FR-6 are simple rules, text and limits (§9.2). **Not covered by a formal model:** FR-6.1 to FR-6.3. FR-6 is checked by unit tests, and so is what was kept on 31 December. No model covered only the drawing helpers, so their removal takes nothing out of the formal models; their unit tests are deleted:
 
 | What | Checked by |
 |---|---|
-| FR-5.1 to FR-5.5, AC-9 | `src/codeMode/__tests__/uiHelpers.test.js`, `uiEngines.test.js`, `uiIcons.test.js`, `apiDocsUi.test.js`; `src/security/__tests__/sandboxSecurity.test.js` |
-| FR-5 and FR-6.1, the switches | `src/utils/__tests__/switches.test.js`, `src/assets/__tests__/codeModeAgents.test.js`, `agentsCodeTools.test.js`, `phase2Off.test.js` (off leaves every agent as before) |
+| FR-6.1, the switches | `src/utils/__tests__/switches.test.js`, `src/assets/__tests__/codeModeAgents.test.js`, `agentsCodeTools.test.js`, `phase2Off.test.js` (off leaves every agent as before) |
 | FR-6.1, empty fields in a script | `src/codeMode/__tests__/apiNullArgs.test.js`, both engines |
 | FR-6.2, AC-10 | `src/assets/__tests__/requestSize.test.js` |
 | FR-6.3, AC-11 | The checklists: `src/e2e/__tests__/speedPrompts.test.js`; the runs are in §10 |
@@ -834,7 +820,11 @@ Run after the removal, `quint run` with the bounds of §9.3: `npm run test:forma
 
 Run on 2027-01-01 with the three switches on (part 6.16 PR-4; the models did not change and cover none of FR-5 and FR-6): `npm run test:formal:srs34` passed with the bounds of `package.json`, and `srs3_code_mode` (3,000 samples, 20 steps), `srs3_hardening` and `srs3_orchestration` (5,000 samples, 25 steps) typechecked with no violation. Bounded checks, not proof.
 
+Run on 2027-01-01 after the removal of the drawing helpers (no model changed): `npm run test:formal:srs34` and `npm run test:formal:srs37` passed with the bounds of `package.json`, `npm run test:formal:srs34:mutants` 38 mutants, 0 problems, and `npm run test:formal:srs37:mutants` 0 problems. Bounded checks, not proof.
+
 ## 10. Results
+
+**Drawing helpers, removed (1 January 2027).** By the owner's decision FR-5 is removed. The measurements below (phase 2 and spike 6.19) are kept as the reason. Where they say that the helpers are on, they tell how it was then.
 
 **After phase 1:** measured on 2026-12-31, see "Phase 1, in Penpot" below.
 

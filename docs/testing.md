@@ -72,7 +72,6 @@ Try the features on a copy of a design file.
 | Fix now (fixes by code) | On | Open the **Page check** list (the row above the message box) and press **Fix now** at its end. The line at the top says what was fixed and what is left. One undo takes it all back. The button shows only when code can make the fix of an open finding | Repairs about 23% of the findings. On one real screen one of four equal texts becomes 15 px. The plugin closed during a fix can leave undo dead for about a minute. SRS-37 faults 14-16 |
 | Scripts for the Component Builder | On | Ask the Component Builder for a component, for example "Create a primary button component in the design system". It builds it with a script | The pictures are not compared blind yet. With the pages read and the scripts of the joint repairs it is not tried in Penpot. SRS-37 faults 31 |
 | Scripts for the Modifier | On | Draw a screen, then ask for a change to several things on it. The Modifier makes it with scripts | Details wait until the pictures are compared. SRS-37 faults 18 |
-| Drawing helpers | On | Ask for a screen. The Drawer may draw with the `ui` helpers in its scripts | No gain seen. Requests with them were slower and dearer, and in the 6 last runs the agent called none of them. SRS-37 faults 17 |
 
 The locks and the question of a move, the approval before it, undo, the sandbox and the size limits are not behind any switch.
 

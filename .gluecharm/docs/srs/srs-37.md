@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-37
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
-**Version:** 0.2 (U-12 and FR-13 added; the switch file and the release check have their names)
+**Version:** 0.3 (the drawing helpers are removed: their switch is gone and fault 17 is closed)
 **Status:** For review. The switch file and the release check are built (part 6.16). The product owner decided D-0, the order of D-2 and, for `develop`, D-3; D-1 and D-4 to D-8 are provisional. The three formal models pass (§8)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
@@ -54,8 +54,8 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 14 | One of four equal texts in a row gets another size | SRS-34 FR-9.4 | 6.13, after spike 6.12 |
 | 15 | Few findings are repaired: 70 of 298 (23%) on 11 real screens. Two limits are missed: 9 warnings where 3 are allowed, 50 where 2 are allowed | SRS-34 AC-20 | 6.13, after spike 6.12 |
 | 16 | A fix that is put back leaves an empty undo step; a hand edit in the same 0.1 s joins the step | SRS-34 FR-9.5, FR-9.6, §5 | No part yet (known limit) |
-| | **Drawing helpers and scripts** | | |
-| 17 | With the drawing helpers, requests were slower and dearer | SRS-34 FR-5, NFR-4, NFR-6 | 6.8, spike 6.19 |
+| | **Scripts** | | |
+| 17 | Closed: with the drawing helpers, requests were slower and dearer. The helpers are removed by the owner's decision, 1 January 2027 | SRS-34 FR-5 (removed), NFR-4, NFR-6 | Removed, 6.8 |
 | 18 | Scripts for the Modifier: not decided. Details wait | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
 | | **Several screens at once** | | |
 | 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
@@ -88,11 +88,11 @@ All switches are in one file, `src/utils/switches.js` ("the switch file"), each 
 |---|---|---|---|
 | Moving components | `relocation` | 1 to 13, 36, 37 | SRS-25, SRS-36 |
 | Fixes by code (the button **Fix now**) | `fixNow` | 14 to 16 | SRS-34 phase 5 |
-| Scripts and drawing helpers | `scriptsComponentBuilder`, `scriptsModifier`, `drawingHelpers` | 31, 18, 17 | SRS-34 phase 2 |
+| Scripts | `scriptsComponentBuilder`, `scriptsModifier` | 31, 18 | SRS-34 phase 2 |
 | Several screens at once | `buildScreens` | 19 to 24 | SRS-34 phase 3 |
 | Fast edits | `fastEdits` | 25 to 30 | SRS-34 phase 6 |
 
-The lines of the two for scripts and of `drawingHelpers` are read since part 6.16 PR-4.
+The two lines for scripts are read since part 6.16 PR-4.
 
 ## 5. Faults that no SRS covers
 
@@ -119,7 +119,7 @@ The lines of the two for scripts and of `drawingHelpers` are read since part 6.1
 
 ### FR-1: Switches
 
-- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file, `src/utils/switches.js`; scripts have one per agent, and the drawing helpers their own. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
+- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file, `src/utils/switches.js`; scripts have one per agent. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
 - **FR-1.2 Faults beside the switch.** Each switch names its known faults: the numbers of §3. Every fault that somebody meets in a feature goes on its list, also a small one.
 - **FR-1.3 One line, one feature.** Each switch goes off by changing one line. The other features work as before. When a feature is off, no text, button or tool speaks of it.
 - **FR-1.4 Protections stay.** Switching on never removes or weakens a lock, an approval by the user, undo, the sandbox of scripts or a limit. It does not raise a limit of the product. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.

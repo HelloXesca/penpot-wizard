@@ -162,13 +162,13 @@ export default function E2EPanel() {
     }
   }, [])
 
-  const adhocRun = useCallback(async ({ code: src, engine: eng, onError, ui, dropEmpty }) => {
+  const adhocRun = useCallback(async ({ code: src, engine: eng, onError, dropEmpty }) => {
     if (busyRef.current) return null
     busyRef.current = true
     setRunning('adhoc')
     setAdhoc('running...')
     try {
-      const result = await runScript({ code: src, onError, ui: !!ui, dropEmpty: !!dropEmpty, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
+      const result = await runScript({ code: src, onError, dropEmpty: !!dropEmpty, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
       setAdhoc(JSON.stringify(result, null, 2))
       return result
     } catch (e) {

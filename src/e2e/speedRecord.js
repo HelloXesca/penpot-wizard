@@ -116,8 +116,7 @@ function scriptRows({ agentId, all, scriptTimings }) {
   }));
 }
 
-// SRS-34 phase 2: the use of `ui` in the model's code, and what it still spends on helpers of its own.
-const UI_CALL = /\bui\s*\.\s*(box|text|icon|frame)\b/g;
+// SRS-34 phase 2: what the model's code spends on helpers of its own.
 const isFunction = (n) => n?.type === 'FunctionDeclaration' || n?.type === 'ArrowFunctionExpression' || n?.type === 'FunctionExpression';
 
 /** Characters of the functions a script declares (the outer ones), a rough count. 0 when it cannot be read. */
@@ -243,7 +242,6 @@ export function buildSpeedRecord({
     },
     scripts,
     scriptChars: sum(scripts, (s) => s.codeChars),
-    uiCalls: sum(codeOf(all), (code) => code.match(UI_CALL)?.length),
     helperChars: sum(codeOf(all), helperCharsOf),
     toolNames,
     calls: callRows({ all, callTimes }),
@@ -268,7 +266,6 @@ const MEASURES = {
   totalMs: (r) => r.totalMs,
   steps: stepsOf,
   scriptChars: (r) => r.scriptChars,
-  uiCalls: (r) => r.uiCalls ?? null,
   helperChars: (r) => r.helperChars ?? null,
   ...Object.fromEntries(TOKEN_KEYS.map((k) => [k, (r) => r.tokens[k]])),
   scriptWaitMs: (r) => scriptTime(r, 'waitMs'),

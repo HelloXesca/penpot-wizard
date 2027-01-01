@@ -13,12 +13,10 @@ import { agents } from '@/assets/agents/agents'
 import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { toolSchemaText } from '@/utils/requestSize'
-import { UI_HELPER_AGENT_IDS } from '@/codeMode/uiHelpers'
 import { CODE_MODE_AGENTS } from '@/codeMode/agentMode'
 
 beforeAll(async () => {
   // both emptied, as the units are taken out
-  UI_HELPER_AGENT_IDS.length = 0
   CODE_MODE_AGENTS.length = 0
   await initializeTools()
 })

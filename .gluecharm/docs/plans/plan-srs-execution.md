@@ -55,7 +55,7 @@ flowchart TD
   subgraph ST4["Stage 4: in parallel"]
     A4b["Lane A<br/>SRS-26 part 3: fix buttons, colours"]
     A4c["Lane A<br/>SRS-26 parts 4 and 6: panel, components"]
-    B4a["Lane B<br/>SRS-34 phase 2: drawing helpers, smaller requests"]
+    B4a["Lane B<br/>SRS-34 phase 2: smaller requests (drawing helpers removed)"]
     B4b["Lane B<br/>SRS-34 phase 3: several screens at once"]
     A4b --> A4c
     B4a --> B4b
@@ -212,7 +212,7 @@ Added on 1 January 2027: the product owner allowed a fourth big repair for the t
 
 Added on 1 January 2027. The product owner wants to try everything that is built by hand in `develop`, also what missed a check. For `develop` only, this replaces "merged switched off if a check failed" and the decision to leave several screens at once off.
 
-- **On by default in `develop`:** moving components with its ways for other pages (5.3, 5.4), several screens at once (6.4), fast edits (5.6), fixes by code with the smallest possible button (6.3), and the scripts and drawing helpers of part 6.8. Each is merged as soon as it is ready.
+- **On by default in `develop`:** moving components with its ways for other pages (5.3, 5.4), several screens at once (6.4), fast edits (5.6), fixes by code with the smallest possible button (6.3), and the scripts of part 6.8 (the drawing helpers are removed, 1 January). Each is merged as soon as it is ready.
 - **Moving components waits (added the same day):** two new faults that lose work without saying so (SRS-37 §3, 36 and 37) switch it off until the product owner decides. Several screens at once and fast edits are on.
 - **One list of switches** in the code. Each switch has its known faults next to it and goes off with one line.
 - **The protections stay:** locks, the approval before a move, undo, the sandbox and the limits. On does not mean that checks are taken out.
@@ -234,13 +234,14 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost; the blind look is open (SRS-34 §10).
 - **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`; the tries in Penpot and the blind look are open.
 - **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: it drew everything with `ui.*`, which takes only hex, the other seven did not (strong evidence from one screen, no proof). The director is now asked to name the library's items in the style and the Drawers to use them as they create layers (SRS-34 FR-8.12); linking afterwards was taken out at review (big repairs: 2 of 3). The row of a stopped screen says only "Stopped". If typed hex values come back in Penpot, the next repair is big number 3. Not yet tried in Penpot.
+- **6.8, drawing helpers:** removed by the owner's decision, 1 January 2027 (no gain seen; SRS-34 §10). The Drawers' library rule no longer names them.
 - **6.35 (not planned yet):** `replace-color` with a hex into a library colour writes the library colour's opacity and does not leave copies alone.
 
 ### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
 
 Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
 
-- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
+- **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed. The helpers are removed (1 January); the part about the Modifier stays.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why does "much bigger" take a text only from size 13 to 14, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes. **Closed on 1 January 2027:** the causes are found and written in SRS-34 §10, "Spike 6.20"; the repair is 6.29, and four questions wait for the product owner.
 
 ### Cases that no SRS covered, and older faults (parts 6.21 to 6.30)
@@ -289,7 +290,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 - **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
   - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
   - *Modifier:* find why scripts for the Modifier are not good enough yet (details wait until the pictures are compared), repair that, and measure again. Every checklist must pass.
-  - *Drawing helpers:* find why scripts became longer and slower (known: each text waits about 70 ms), try a smaller set, and measure again.
+  - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
 ## 5. Trials

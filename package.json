@@ -10,12 +10,11 @@
   "scripts": {
     "dev": "VITE_STANDALONE_MODE=true vite",
     "dev:penpot": "vite build -c vite.config.plugin.js && npm run check:plugin && NODE_ENV='development' vite build --watch",
-    "build": "vite build -c vite.config.plugin.js && npm run check:plugin && vite build && npm run check:start && npm run check:ui",
+    "build": "vite build -c vite.config.plugin.js && npm run check:plugin && vite build && npm run check:start",
     "build:e2e": "node scripts/buildE2E.js",
     "preview:e2e": "node scripts/previewE2E.js",
     "check:plugin": "node scripts/checkPluginBundle.js",
     "check:start": "node scripts/checkStartBundle.js",
-    "check:ui": "node scripts/checkUiBundle.js",
     "check:traceability": "node scripts/checkTraceability.js",
     "check:readme": "node scripts/checkReadme.js",
     "check:release": "node scripts/checkRelease.js",

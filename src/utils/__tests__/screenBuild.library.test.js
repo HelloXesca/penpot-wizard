@@ -44,22 +44,9 @@ describe('SRS-34 AC-30: a library is used while drawing', () => {
   it('FR-8.12: the rule names the calls, and nothing is recoloured afterwards', () => {
     for (const name of ['api.createRectangle', 'api.createBoard', 'api.createText', 'libraryColorId', 'fillOpacity', 'typographyId', 'api.placeComponent', 'componentId', 'libraryId']) expect(rule).toContain(name)
     expect(rule).toContain('unless the style asks for other colours, fonts or parts')
-    expect(rule).toContain('ui.* takes only hex values')
+    expect(rule).not.toContain('ui.')
     expect(rule).toContain('Check that each id you looked up was found')
     expect(drawerQuery({ screen: { name: 'a' }, board: {}, style: '', others: [] }).rules.join(' ')).not.toContain('replaceColor')
-  })
-
-  it.each([true, false])('FR-8.12: the rules name ui.* only with drawingHelpers on (%s)', async (on) => {
-    vi.resetModules()
-    vi.doMock('../switches', async (original) => {
-      const actual = await original()
-      return { ...actual, SWITCHES: { ...actual.SWITCHES, drawingHelpers: on } }
-    })
-    const build = await import('../screenBuild')
-    const { rules } = build.drawerQuery({ screen: {}, board: {}, style: '', others: [] })
-    expect(rules.join(' ').includes('ui.*')).toBe(on)
-    vi.doUnmock('../switches')
-    vi.resetModules()
   })
 
   it('FR-8.12: the named calls link what they create, keep a see-through fill and change no other layer', async () => {
