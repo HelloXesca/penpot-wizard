@@ -12,7 +12,7 @@ Most AI agents change a design one tool call at a time: make a board, wait, add 
 - A second tool, `describe-api`, shows the agent the typed API it can call from a script. It is generated from the same Zod schemas as the regular tools, so a script and a tool call accept the same input.
 - The **Drawer** works only this way. The other agents mix scripts with single tool calls and pick whichever fits the job.
 - Each script shows a one-line summary in the chat, so you can see what it did.
-- The first script of a message saves a checkpoint version of your file before it runs. Each script is one undo step, and an agent can ask for a failed script's changes to be rolled back.
+- The first script of a message saves a checkpoint version of your file before it runs. Each script is one undo step, and an agent can ask for a failed script's changes to be rolled back. **Don't press undo in Penpot while the wizard is changing your file:** it would take back your own last change from before, for good. The panel says so after about 3 seconds; it can warn, not stop you. Anything you change by hand meanwhile is undone together with the wizard's changes.
 - Only one script runs at a time, and **Stop** cancels a running script.
 
 The result is still plain Penpot: boards, text, shapes and components you can edit by hand. The script only gets them there faster.

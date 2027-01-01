@@ -3,6 +3,7 @@
 import { pp } from './common';
 import { pause } from '../lintPause';
 import { waitUntil } from '../layoutWait';
+import { keepUndoOpen } from '../undoKeep';
 
 /** Well under the 2 s slice of a script. Not shorter: a hidden tab runs one timer a second. */
 export const SLICE_MS = 500;
@@ -17,9 +18,15 @@ export const TOKEN_WAIT_MS = 20000;
 export function inSlices(page) {
   let since = Date.now();
   let block;
+  let release;
   // Its own undo block, nested in the caller's: a script that stops or times out closes its block while this still
   // writes or waits for tokens, and the change has to stay one undo step. Open it before waiting for anything.
-  const hold = () => { block ??= pp().history?.undoBlockBegin?.(); };
+  const hold = () => {
+    if (block !== undefined) return;
+    const history = pp().history;
+    block = history?.undoBlockBegin?.();
+    if (block !== undefined) release = keepUndoOpen(history, block);
+  };
   return {
     hold,
     async next() {
@@ -31,6 +38,7 @@ export function inSlices(page) {
       return pp().currentPage?.id === page.id;
     },
     end() {
+      release?.();
       if (block !== undefined) pp().history.undoBlockFinish(block);
     },
   };

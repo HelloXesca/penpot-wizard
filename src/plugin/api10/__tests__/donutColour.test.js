@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 afterEach(() => { delete globalThis.penpot })
 
-const replace = (to) => runGated(Q.REPLACE_COLOR, { scope: 'page', from: { hex: '#8B6CF6' }, to },
+const replace = (to) => runGated(Q.REPLACE_COLOR, { from: { hex: '#8B6CF6' }, to },
   designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
 
 const STROKE = { strokeColor: '#8B6CF6', strokeOpacity: 1, strokeWidth: 16, strokeStyle: 'solid', strokeAlignment: 'center', strokeCapStart: 'round', strokeCapEnd: 'round' }
@@ -339,7 +339,7 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
       const last = fake.record(list[11].id)
       onPause = () => { if (last.fills[0].fillColor === '#8B6CF6') last.fills = [{ fillColor: '#FF0000', fillOpacity: 1 }] }
       const ref = (kind, c, hex) => (kind === 'hex' ? { hex } : { libraryColorId: c.id })
-      const r = await runGated(Q.REPLACE_COLOR, { scope: {}, from: ref(fromKind, a, '#8B6CF6'), to: ref(toKind, b, '#2F7D73') },
+      const r = await runGated(Q.REPLACE_COLOR, { from: ref(fromKind, a, '#8B6CF6'), to: ref(toKind, b, '#2F7D73') },
         designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
       expect(r.success, r.message).toBe(true)
       expect(r.payload.changed).toBe(11)
@@ -347,7 +347,10 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
       expect(last.fills).toEqual([{ fillColor: '#FF0000', fillOpacity: 1 }])
     })
 
-  const soon = () => new Promise((resolve) => { setTimeout(resolve, 2) })
+  // both shapes are written and their tokens asked for: what follows happens during the token wait
+  const tokensAsked = async () => {
+    while (fake.calls.filter((c) => c === 'shape.applyToken').length < 2) await new Promise((resolve) => { setTimeout(resolve, 1) })
+  }
   const widthTokens = () => {
     fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
     return Array.from({ length: 2 }, () => {
@@ -361,7 +364,7 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
   it('a shape deleted while its tokens come back is skipped, and the call does not fail', async () => {
     const [first, second] = widthTokens()
     const pending = replace({ hex: '#2F7D73' })
-    await soon() // written, and waiting for the tokens
+    await tokensAsked()
     first.remove()
     const r = await pending
     expect(r.success, r.message).toBe(true)
@@ -373,7 +376,7 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
     widthTokens()
     beginSession({ runId: 'r2' })
     const pending = replace({ hex: '#2F7D73' })
-    await soon()
+    await tokensAsked()
     endSession({ runId: 'r2' })
     expect(fake.history.open).toBeGreaterThan(0)
     expect((await pending).success).toBe(true)
@@ -396,5 +399,125 @@ describe('SRS-10 FR-4.4: a large replace-color gives way between shapes', () => 
     expect(r.success, r.message).toBe(true)
     expect(new Set(colours(list))).toEqual(new Set(['#2F7D73']))
     expect(fake.history.open).toBe(0)
+  })
+})
+
+describe('SRS-10 FR-4.4: the opacity of a fill or stroke never changes silently', () => {
+  const HEX = '#8B6CF6'
+  const colour = (hex, opacity = 1) => {
+    const c = fake.penpot.library.local.createColor()
+    c.color = hex
+    c.opacity = opacity
+    return c
+  }
+  const rect = (props) => Object.assign(fake.penpot.createRectangle(), props)
+  const raw = (s) => fake.record(s.id)
+  const call = (from, to) => runGated(Q.REPLACE_COLOR, { from, to },
+    designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+
+  it('hex to a library colour links what has its opacity and leaves and names the rest', async () => {
+    const c = colour(HEX)
+    const solid = rect({ fills: [{ fillColor: HEX }] })
+    const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }], strokes: [{ strokeColor: HEX, strokeOpacity: 0.5 }] })
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.changed).toBe(1)
+    expect(r.message).toContain('2 fill(s) or stroke(s) were not changed')
+    expect(r.message).not.toContain('skipped.')
+    expect(raw(solid).fills[0].fillColorRefId).toBe(c.id)
+    expect(raw(overlay).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.12 }])
+    expect(raw(overlay).strokes).toEqual([{ strokeColor: HEX, strokeOpacity: 0.5 }])
+  })
+
+  it('a see-through library colour is linked only where the opacity is already that', async () => {
+    const c = colour(HEX, 0.12)
+    const same = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+    const opaque = rect({ fills: [{ fillColor: HEX, fillOpacity: 1 }] })
+    await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(raw(same).fills[0].fillColorRefId).toBe(c.id)
+    expect(raw(opaque).fills).toEqual([{ fillColor: HEX, fillOpacity: 1 }])
+  })
+
+  it('promote-to-library with link leaves a see-through layer, puts width tokens back and names colour tokens', async () => {
+    fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderWidth', name: 'w.2', value: '2' })
+    const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+    const both = rect({ fills: [{ fillColor: HEX }], strokes: [{ strokeColor: '#101010', strokeWidth: 2 }] })
+    raw(both).tokens = { strokeWidth: 'w.2', fill: 'color.accent' }
+    const r = await promote({ colors: [{ color: HEX, name: 'Accent' }, { color: '#101010', name: 'Ink' }] })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.colors.map((x) => x.linkedShapes)).toEqual([1, 1])
+    expect(r.payload.colors[0].skipped).toHaveLength(1)
+    expect(r.message).toContain('1 fill(s) or stroke(s) were not changed')
+    expect(r.message).toContain('1 shape no longer follows the token color.accent.')
+    expect(raw(both).tokens.strokeWidth).toBe('w.2')
+    expect(raw(overlay).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.12 }])
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('a place that Penpot lists twice is written once, and nothing is called skipped', async () => {
+    const c = colour(HEX)
+    const s = rect({ fills: [{ fillColor: HEX }] })
+    const listed = fake.penpot.shapesColors
+    fake.penpot.shapesColors = (shapes) => listed(shapes).map((e) => ({ ...e, shapesInfo: [...e.shapesInfo, ...e.shapesInfo] }))
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.payload.changed).toBe(1)
+    expect(r.payload.skipped).toBeUndefined()
+    expect(r.message).not.toContain('skipped')
+    expect(raw(s).fills[0].fillColorRefId).toBe(c.id)
+  })
+
+  const promote = (payload) => runGated(Q.PROMOTE_TO_LIBRARY, payload,
+    designSystemHandlers[Q.PROMOTE_TO_LIBRARY].run, designSystemHandlers[Q.PROMOTE_TO_LIBRARY].gate)
+
+  it.each([['the opaque one first', [1, 0.12]], ['the see-through one first', [0.12, 1]]])(
+    'promote-to-library with two colours of one hex links each paint to its opacity, %s', async (_, order) => {
+      const solid = rect({ fills: [{ fillColor: HEX }] })
+      const overlay = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.12 }] })
+      const other = rect({ fills: [{ fillColor: HEX, fillOpacity: 0.5 }] })
+      const r = await promote({ colors: order.map((opacity) => ({ color: HEX, opacity, name: `C ${opacity}` })) })
+      expect(r.success, r.message).toBe(true)
+      const byName = Object.fromEntries(r.payload.colors.map((x) => [x.name, x]))
+      expect([byName['C 1'].linkedShapes, byName['C 0.12'].linkedShapes]).toEqual([1, 1])
+      expect(raw(solid).fills[0].fillColorRefId).toBe(byName['C 1'].id)
+      expect(raw(overlay).fills[0]).toMatchObject({ fillColorRefId: byName['C 0.12'].id, fillOpacity: 0.12 })
+      expect(raw(other).fills).toEqual([{ fillColor: HEX, fillOpacity: 0.5 }])
+      expect(r.payload.colors.flatMap((x) => x.skipped ?? []).map((s) => s.shapeId)).toEqual([other.id])
+      expect(r.payload.changedShapes).toBe(2)
+      expect(r.message).toContain('2 shape(s) now use them')
+    })
+
+  it('promote-to-library gives way on many shapes and stops when another page is opened', async () => {
+    let clock = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 200))
+    configureLintPause({ refs: { setTimeout: (fn) => { fake.setActivePage(fake.pages()[1].id); return setTimeout(fn, 0) } } })
+    try {
+      for (let i = 0; i < 12; i += 1) rect({ fills: [{ fillColor: HEX }] })
+      const r = await promote({ colors: [{ color: HEX, name: 'Accent' }] })
+      expect(r.success).toBe(false)
+      expect(r.payload.notChanged).toBeGreaterThan(0)
+      expect(r.payload.changedShapes + r.payload.notChanged).toBe(12)
+      expect(r.message).toContain('Open page "Page 1"')
+      expect(fake.history.open).toBe(0)
+    } finally {
+      vi.restoreAllMocks()
+      configureLintPause({ refs: {} })
+    }
+  })
+})
+
+describe('SRS-10 FR-4.5: a scope that is given and names nothing is refused', () => {
+  it.each([[{}], [{ shapeIds: [] }], [{ selection: false }], [{ pageId: '' }], [{ ids: ['x'] }], [{ shapeIds: [], extra: 1 }]])('%j', async (scope) => {
+    const s = Object.assign(fake.penpot.createRectangle(), { fills: [{ fillColor: '#8B6CF6' }] })
+    const r = await runGated(Q.REPLACE_COLOR, { scope, from: { hex: '#8B6CF6' }, to: { hex: '#2F7D73' } },
+      designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+    expect(r.success).toBe(false)
+    expect(r.message).toMatch(/names nothing|Unknown scope key/)
+    expect(fake.record(s.id).fills[0].fillColor).toBe('#8B6CF6')
+  })
+
+  it('no scope still means the open page', async () => {
+    Object.assign(fake.penpot.createRectangle(), { fills: [{ fillColor: '#8B6CF6' }] })
+    const r = await replace({ hex: '#2F7D73' })
+    expect(r.payload.changed).toBe(1)
   })
 })

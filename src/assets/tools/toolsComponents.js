@@ -100,10 +100,11 @@ export const toolsComponents = [
       overrides: z.array(z.object({
         layer: z.string().min(1).describe('Exact layer name inside the component.'),
         characters: z.string().optional().describe('New text (text layers only).'),
-        fills: z.array(z.object({
+        fills: z.array(z.strictObject({
           fillColor: z.string().optional(),
           fillOpacity: z.number().min(0).max(1).optional(),
-        })).optional(),
+          // SRS-10 FR-1.11: an override takes a colour and no library id: strict, so that none is dropped
+        }).refine((f) => !!f.fillColor, { message: 'A fill of an override needs fillColor.' })).optional(),
         visible: z.boolean().optional(),
       })).max(50).optional(),
     }),
