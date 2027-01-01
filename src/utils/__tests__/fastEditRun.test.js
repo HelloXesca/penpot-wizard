@@ -5,6 +5,7 @@ import { board, findNode, page, solid, text } from '../../plugin/__tests__/beaut
 import { ClientQueryType as T } from '../../types/types'
 import { decide } from '../decisionClient'
 import { tryFastEdit } from '../fastEditRun'
+import { $fastEditLog, fastEditLog } from '../fastEditLog'
 import { setFastEditsBuilt } from '../fastEditSwitch'
 import { $fastEditsEnabled } from '../../stores/settingsStore'
 import { SWITCHES } from '../switches'
@@ -334,5 +335,30 @@ describe('SRS-34 AC-25 "all alike" with a protected match', () => {
       expect(await ask(deps(w, fetch), { selection: select('t0') })).toEqual(refused('protected'))
       expect(w.writes()).toHaveLength(1)
     }
+  })
+})
+
+describe('SRS-34 FR-11.11 each message leaves its reason', () => {
+  beforeEach(() => $fastEditLog.set([]))
+
+  it('SRS-34 AC-25: one entry per message: taken, refused, thrown and stopped', async () => {
+    await ask(deps(world()))
+    await ask(deps(world(), () => reply({ sure: 0.2 })))
+    await ask(deps(world(), () => { throw new Error('boom') }))
+    const stop = new AbortController()
+    await ask(deps(world(), () => { stop.abort(); return reply() }), { signal: stop.signal })
+    const log = fastEditLog()
+    expect(log.map((e) => [e.why, e.stage])).toEqual([['taken', 'check'], ['operation', 'answer'], ['http', 'answer'], ['stopped', 'answer']])
+    expect(log[0]).toMatchObject({ judge: 'luna', route: 'openai', shapes: 3, confidences: { operation: 1, shape: 1 } })
+    for (const key of ['ms', 'readMs', 'askMs']) expect(log[0][key]).toEqual(expect.any(Number))
+    const kept = JSON.stringify(log)
+    for (const word of ['make this bigger', 'Home', '#111111']) expect(kept).not.toContain(word)
+  })
+
+  it('SRS-34 AC-24: with the switch off nothing is stored', async () => {
+    await ask(deps(world(), undefined, { ...SETTINGS, enabled: false }))
+    setFastEditsBuilt(false)
+    await ask(deps(world()))
+    expect(fastEditLog()).toEqual([])
   })
 })

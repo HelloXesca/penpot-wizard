@@ -32,6 +32,7 @@
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
 //       holdMs?, stopAfterMs?, forceWorse? } (no model with `answers`) or { cases: [{no, text, rows, colours}] } (paid);
+//       { op: 'panel-fastedit-log' } gives the last 50 reasons and times
 //       { op: 'panel-fastedit-set', built?, on? } turns fast edits on for trials in the chat (until the panel reloads)
 //   any command may carry `file` (a Penpot file id): only the tab with that file open runs it
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }

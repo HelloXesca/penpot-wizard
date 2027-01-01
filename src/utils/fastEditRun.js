@@ -6,6 +6,7 @@ import * as settingsStore from '../stores/settingsStore';
 import { ClientQueryType } from '../types/types';
 import { decide as decideRequest, judgeRoute } from './decisionClient';
 import { boardOf, colourList, colourPlan, decisionOf, editContext, eligible, onlyBoard, questionsFor, sentenceOf, shapeTable, vetoOf } from './fastEdit';
+import { noteFastEdit } from './fastEditLog';
 import { fastEditsBuilt } from './fastEditSwitch';
 import { lintOptionsOf, reader, runAdjust, runPlannedWrite } from './fixRun';
 import { sendMessageToPlugin } from './pluginUtils';
@@ -89,28 +90,56 @@ export async function tryFastEdit({ text, selection = null, attachments, signal,
   send = sendMessageToPlugin, decide = decideRequest, record = recordDecisionCall, settings = currentSettings, readMs = READ_MS,
   say = sentenceOf,
 } = {}) {
-  const no = (why) => ({ taken: false, why: signal?.aborted ? 'stopped' : why });
+  const started = performance.now();
+  const seen = { stage: 'before-request' }; // what the log keeps of this message (FR-11.11)
+  let on = false;
+  const note = (why) => {
+    // FR-11.9: with the switch off nothing is kept either
+    if (on) noteFastEdit({ ...seen, why, ms: performance.now() - started });
+  };
+  const no = (why) => {
+    const said = signal?.aborted ? 'stopped' : why;
+    note(said);
+    return { taken: false, why: said };
+  };
   try {
     // FR-11.9: with the switch off nothing is read and nothing is sent
     if (!fastEditsBuilt()) return no('off');
     const { enabled, judge, primaryProvider, keys, valid } = settings();
     if (!enabled) return no('off');
+    on = true;
     const { available, route } = judgeRoute({ judge, primaryProvider, keys, valid });
     if (!available) return no('no-route');
     if (!eligible(text, { attachments })) return no('message');
     if ((selection?.total ?? 0) > MAX_SELECTED) return no('selection');
     if (signal?.aborted) return no();
 
-    const board = await withLimit(readMs, readBoard(send, selection));
+    Object.assign(seen, { judge, route });
+    const reading = performance.now();
+    let board;
+    try {
+      board = await withLimit(readMs, readBoard(send, selection));
+    } finally {
+      seen.readMs = performance.now() - reading;
+    }
     if (!board) return no('board');
+    seen.shapes = board.rows.length;
     if (signal?.aborted) return no();
 
     const questions = questionsFor(board.rows, board.colours);
     // FR-11.8: one request, also after a refusal. One that times out or fails gives no usage, so it has no cost
     // entry, although the provider may still charge for it: no cost is guessed.
-    const answer = await decide({
-      judge, route, context: editContext({ text: text.trim(), rows: board.rows }), questions, signal, timeoutMs: ASK_MS, mayRepeat: () => false,
-    });
+    seen.stage = 'answer';
+    const asking = performance.now();
+    let answer;
+    try {
+      answer = await decide({
+        judge, route, context: editContext({ text: text.trim(), rows: board.rows }), questions, signal, timeoutMs: ASK_MS, mayRepeat: () => false,
+      });
+    } finally {
+      seen.askMs = performance.now() - asking;
+    }
+    seen.confidences = Object.fromEntries(Object.entries(answer.answers ?? {}).map(([k, a]) => [k, a?.confidence ?? a?.p]));
     record({
       conversationId, id: `fastedit_${Date.now()}_${rand()}`, judge, route, usage: answer.usage, tag: 'fast-edit',
       label: `Fast edits (${judge === 'jev' ? 'Jev' : 'Luna'})`,
@@ -120,9 +149,13 @@ export async function tryFastEdit({ text, selection = null, attachments, signal,
     if (!decision.take) return no(decision.why);
     if (decision.alike && notForAll(decision)) return no('alike');
 
+    seen.stage = 'plan';
     const result = await carryOut(decision, { send, signal });
     // an unanswered write may be on the page, so the agent does not get the message too (FR-11.7)
     const taken = result.status === 'applied' || result.status === 'kept' || result.outcomeUnknown === true;
+    seen.refused = result.refusedBy;
+    // written to the page, whether it stayed or was put back
+    if (taken || result.why === 'harm' || result.why === 'not-better') seen.stage = 'check';
     // `no` says 'stopped' after Stop, also when the write was checked and put back: the agent is not started
     if (!taken) return no(result.status === 'stopped' ? 'stopped' : result.why ?? result.status);
     let sentence;
@@ -131,6 +164,7 @@ export async function tryFastEdit({ text, selection = null, attachments, signal,
     } catch {
       sentence = UNSAID;
     }
+    note('taken');
     return { taken: true, sentence, result: { ...result, edit: { ...result.edit, askMs: answer.ms } } };
   } catch (error) {
     return no(error?.kind ?? 'error');

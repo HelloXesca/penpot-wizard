@@ -458,6 +458,8 @@ function pickOne(tree, request, {
   const sorted = edits.map((e, i) => [e, i]).sort((a, b) => a[0].distance - b[0].distance || a[1] - b[1]).map(([e]) => e);
   let found = null;
   let group = sorted[0].distance;
+  const refusedBy = {}; // why edits were not taken, as counts (FR-11.11)
+  const refused = (kinds) => kinds.forEach((k) => { refusedBy[k] = (refusedBy[k] ?? 0) + 1; });
   for (const edit of sorted) {
     if (edit.distance - group > 0.01) {
       if (found) break;
@@ -470,16 +472,23 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    if (damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).some((d) => HARM.has(d.kind))) continue;
+    const harm = damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).filter((d) => HARM.has(d.kind));
+    if (harm.length) {
+      refused([...new Set(harm.map((d) => d.kind))]);
+      continue;
+    }
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
     const scored = regions.map((r) => changed.get(r.id) ?? r);
     const score = sumScores(scored);
-    if (score[0] > base[0] || score[1] > base[1]) continue;
+    if (score[0] > base[0] || score[1] > base[1]) {
+      refused(['score']);
+      continue;
+    }
     if (!found || better(score, found.score) || (!better(found.score, score) && edit.change < found.edit.change)) {
       found = { edit, score, after: scored };
     }
   }
-  if (!found) return nothing('nothing-fits');
+  if (!found) return { ...nothing('nothing-fits'), refusedBy };
   return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions, after: found.after };
 }
 

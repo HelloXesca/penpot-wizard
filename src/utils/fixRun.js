@@ -279,13 +279,13 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
       const picked = pickEdit(page.tree, { shapeIds, goal, amount, alike, line }, { lintOptions, skipKeys, locked, now, ...planOptions });
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
-      const { edit: change, name, container, skipped } = picked;
+      const { edit: change, name, container, skipped, refusedBy } = picked;
       const refused = picked.writes.length ? veto?.(page.tree, picked, locked) : null;
       return {
         writes: refused ? [] : picked.writes, expects: picked.expects, near: picked.near, why: refused ?? picked.why, base: picked.base, score: picked.score,
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
-        extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}) },
+        extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}), ...(refusedBy ? { refusedBy } : {}) },
         judge: judgeOf(page.tree, picked.writes.map((w) => w.id), { ...planOptions, lintOptions, skipKeys }, (score, after) =>
           score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
       };
