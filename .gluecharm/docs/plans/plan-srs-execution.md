@@ -139,7 +139,7 @@ An Opus orchestrator runs each part, as `CLAUDE.md` requires. The automated chec
 | 5.5 and 6.3, fixes by code | 6.12 |
 | 4.6 and 6.4, several screens at once | 6.17 |
 | 4.5, drawing helpers and scripts for the Modifier | 6.19 |
-| 5.6, fast edits | 6.20 |
+| 5.6, fast edits | 6.20, then the repair in 6.29 |
 | 5.3, 5.4, 6.11 and 6.14, moving components | First step of 6.15: the two known faults are confirmed in Penpot with their cause. A part of its own only if the cause is another one |
 
 A part that is switched on in `develop` with known faults (6.16) keeps its spike until the faults are explained.
@@ -239,7 +239,7 @@ Added on 1 January 2027 by the rule in section 4. Each starts with the data we h
 - **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
 
-### Cases that no SRS covered, and older faults (parts 6.21 to 6.27)
+### Cases that no SRS covered, and older faults (parts 6.21 to 6.29)
 
 Added on 1 January 2027 by the two rules in section 4. The undo and saving spike comes first, because its faults can lose work. The others run beside what else is open.
 
@@ -252,8 +252,17 @@ Added on 1 January 2027 by the two rules in section 4. The undo and saving spike
 | 6.25 | An agent reads at most 24,000 characters of a page at a time | SRS-37 U-12 |
 | 6.26 | A script of an agent deletes nothing without asking. After 6.21 | SRS-38 |
 | 6.27 | Spike: find texts that lost the link to their library style | SRS-39 |
+| 6.28 | A text that is made bigger keeps its words inside the box. Starts with a short trial in Penpot | SRS-40 |
+| 6.29 | Repair of fast edits: large boards, the reason when the agent gets the request, texts of drawn screens. After 6.20 | SRS-34 FR-11 |
 
 What a spike proves gets one repair part.
+
+- **6.28, in one part, no spike:** the trial (SRS-40 AC-5) says what Penpot does with a growing box after `resize`, and how long the measuring takes. Then `modify-text`, the result that names a text that does not fit, the line in the chat and the guide for scripts. Provisional until the product owner decides (SRS-40 D-1): after a script the plugin only reports such a text and does not repair it.
+- **6.29, a fault inside SRS-34, so no new SRS:**
+  1. The limit of 150 ms for reading a board is too short above about 400 shapes. It becomes 350 ms, and the first reading is used again instead of a second one. The limit of 800 ms for the answer (FR-11.6) stays.
+  2. When a request goes to the agent, the reason is stored, so that the share of each reason can be counted.
+  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16, with made-up answers). The cause is not proven; the fixed text box is not it. It is found first. If it is not found, nothing is changed on a guess.
+  - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
