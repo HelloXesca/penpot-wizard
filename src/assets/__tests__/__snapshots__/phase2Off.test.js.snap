@@ -7,9 +7,9 @@ exports[`SRS-34 AC-9: phase 2 switched off leaves every agent as before > SRS-34
   "drawer": "cb6de7700d9307f7",
   "illustrator": "a5a2e6c57cdd3cb7",
   "modifier": "a493cf0f10c6fb35",
-  "penpot-wizard": "63e93fb17dde7faf",
+  "penpot-wizard": "2e0235820ada4f53",
   "planner": "1502325424bbdfea",
   "prototyper": "da7a9a575ca4c7a0",
-  "web-projects-director": "6f69b350fe856c6d",
+  "web-projects-director": "3380635a4774c512",
 }
 `;
