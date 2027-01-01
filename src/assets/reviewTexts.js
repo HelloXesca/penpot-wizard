@@ -210,7 +210,7 @@ export const FIX_NOW = Object.freeze({
 });
 
 const WHY = {
-  'not-better': 'notBetter', harm: 'notBetter', page: 'changed', changed: 'changed', 'too-large': 'tooLarge',
+  'not-better': 'notBetter', harm: 'notBetter', page: 'changed', changed: 'changed', 'too-large': 'tooLarge', time: 'tooLarge',
   'layout-stale': 'layoutStale', 'layout-unavailable': 'layoutUnavailable',
 };
 const findings = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;

@@ -11,9 +11,9 @@ export const SWITCHES = Object.freeze({
   // can leave a component missing without a question (repaired on the branch of part 6.15, the first one not).
   // SRS-37 faults: 1-13, 36, 37.
   relocation: false,
-  // Several screens at once (SRS-34 FR-8). Known faults: 47% dearer and the total time is not reliably lower,
-  // though the average wait is shorter. The cause, the long check-and-polish loop of each drawer, is worked on in
-  // part 6.17. One small fault is kept with the test notes until the blind look. SRS-34 §10.
+  // Several screens at once (SRS-34 FR-8). Each Drawer reviews in one round (FR-8.11, part 6.18). Open: this version
+  // is not tried in Penpot, the blind look, and about 12% more cost than one agent expected once its big reads are
+  // limited (SRS-37 FR-13). One small fault is kept with the test notes until the blind look. SRS-34 §10.
   // SRS-37 faults: 19-24.
   buildScreens: true,
   // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;
@@ -23,18 +23,19 @@ export const SWITCHES = Object.freeze({
   fastEdits: true,
   // Fixes by code (SRS-34 phase 5). Known faults: repairs about 23% of the findings; on one real screen one of
   // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
-  // minute. SRS-34 §10.
+  // minute. Above about 500 shapes one press makes fewer repairs, above about 1,800 often one or none; pressing
+  // again goes on when something was repaired. SRS-34 §5 and §10.
   // SRS-37 faults: 14-16.
   fixNow: true,
-  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper).
-  // Fault 31 is repaired by part 6.23, not yet tried in Penpot.
+  // Scripts for the Component Builder (SRS-34 FR-6). Known faults: the pictures are not compared blind yet; with the
+  // pages read and the scripts of the joint repairs it is not tried in Penpot (fault 31 is repaired by part 6.23).
   // SRS-37 faults: 31.
-  scriptsComponentBuilder: false,
-  // Scripts for the Modifier. Not decided yet. Details wait until the pictures are compared.
+  scriptsComponentBuilder: true,
+  // Scripts for the Modifier (SRS-34 FR-6). Known faults: details wait until the pictures are compared.
   // SRS-37 faults: 18.
-  scriptsModifier: false,
-  // Drawing helpers. Known faults: screens took longer with the helpers (140 s against 79 s); the smaller sets
-  // U1 to U3 are not decided.
+  scriptsModifier: true,
+  // Drawing helpers (SRS-34 FR-5). Known faults: no gain seen. Requests with them were slower and dearer, and in the
+  // 6 last runs the agent called none of them (spike 6.19, SRS-34 §10).
   // SRS-37 faults: 17.
-  drawingHelpers: false,
+  drawingHelpers: true,
 });

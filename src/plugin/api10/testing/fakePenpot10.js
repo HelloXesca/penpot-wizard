@@ -23,6 +23,8 @@
 // cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
 // its place again, and brings a new one inside. A saved version is laid out too.
 //
+// `options.uuids`: ids that the tools' schemas take. `options.readable`: `in` sees the properties of a shape, as get-shape needs.
+//
 // `options.realRow` (SRS-36 part 6.14): `layout()` packs the children of a flex board that are not absolute along
 // `flex.dir`, from its corner and in child order, so that a wider layer pushes the later ones.
 //
@@ -64,7 +66,7 @@ export function createFakePenpot10(options = {}) {
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-  const nextId = (p) => `${p}-${++seq}`;
+  const nextId = (p) => (options.uuids ? `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}` : `${p}-${++seq}`);
   // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
   const control = {};
   const note = (n) => {
@@ -220,7 +222,16 @@ export function createFakePenpot10(options = {}) {
       // Penpot has these only for the child of a layout board
       get layoutChild() { const p = live(rec.parentId); return liveProxy(rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined)); },
       get layoutCell() { const p = live(rec.parentId); return liveProxy(rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined)); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
+      get textBounds() { return hand(rec.textBounds); }, // a test gives a text its lines
+      resize(w, h) {
+        note('shape.resize');
+        if (!writable(rec)) return;
+        if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height);
+        // as seen in Penpot (SRS-40 AC-5): a new height fixes a text's box, a new width alone lets it grow in height only
+        if (rec.type === 'text' && h !== rec.height) rec.growType = 'fixed';
+        else if (rec.type === 'text' && w !== rec.width && rec.growType === 'auto-width') rec.growType = 'auto-height';
+        rec.width = w; rec.height = h;
+      },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);
@@ -332,6 +343,8 @@ export function createFakePenpot10(options = {}) {
         }
         return undefined;
       },
+      // `'fills' in shape` is true in Penpot, and get-shape asks that way
+      ...(options.readable ? { has: (target, key) => key in target || (typeof key === 'string' && key in rec) } : {}),
       set(target, key, value) {
         if (RELATIVE[key]) {
           note(`set:${key}`);

@@ -1,6 +1,8 @@
 // SRS-34 FR-9.4: the safety check of a fix. Nothing a change touches may get worse: what a shape is to the surface it
 // lies on, to its neighbours and to the screen is compared before and after. When in doubt it is harm: a fix less is
 // fine, a worse screen is not. Pure; runs in the panel.
+import { textContrasts } from '../plugin/beautyLint';
+import { linesBox } from '../plugin/beautyRules/containers';
 import { liesOn, TOLERANCES } from '../plugin/beautyRules/shared';
 import { anchorsOf, AXES, contentBox, frameBox, indexTree, insetsTo, painted, regionsOf, surfacesOf } from './fixCopy';
 
@@ -44,13 +46,36 @@ function shapesOf(tree) {
   });
 }
 
+const ofKind = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
+  (a.type !== 'text' || a.fontSize === b.fontSize);
 /** Siblings of one type and size (texts: of one font size) side by side or one under the other. */
-export const alike = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
-  (a.type !== 'text' || a.fontSize === b.fontSize) && (same(a.x, b.x) || same(a.y, b.y));
+export const alike = (a, b) => ofKind(a, b) && (same(a.x, b.x) || same(a.y, b.y));
+/** The siblings of the shape's type and size that stand at `v` of the line `lineAt`. */
+export const standingAt = (parent, node, lineAt, v) =>
+  (parent?.children ?? []).filter((c) => c !== node && !c.hidden && ofKind(c, node) && same(lineAt(c), v));
+/** The space from a shape to the nearest sibling beside it (`axis` x) or over or under it (y). */
+function roomAt(parent, node, axis) {
+  const [lo, hi, from, to] = axis === 'x' ? ['x0', 'x1', 'y0', 'y1'] : ['y0', 'y1', 'x0', 'x1'];
+  const a = contentBox(node);
+  return Math.min(Infinity, ...parent.children.filter((c) => c !== node && !c.hidden && !liesOn(frameBox(c), a))
+    .map((c) => contentBox(c))
+    .filter((b) => Math.min(a[to], b[to]) - Math.max(a[from], b[from]) > EPS)
+    .map((b) => Math.max(0, a[lo] - b[hi], b[lo] - a[hi])));
+}
+/** The least space a shape brought to a line must keep: what those on the line have, else what any shape needs. */
+export function leastRoom(parent, standing, axis) {
+  const rooms = standing.map((n) => roomAt(parent, n, axis)).filter(Number.isFinite);
+  return rooms.length ? Math.min(...rooms) : TOLERANCES.q2.lo;
+}
 
 const evenly = (places) => places.every((v, i) => i < 2 || Math.abs(v - places[i - 1] - (places[1] - places[0])) <= SLACK);
+/** How much the steps between the places differ. */
+const unevenness = (places) => {
+  const steps = places.slice(1).map((v, i) => v - places[i]);
+  return Math.max(...steps) - Math.min(...steps);
+};
 
-/** Runs of three or more siblings of one kind in a row or a column whose middles are evenly spread. */
+/** Runs of three or more siblings of one kind in a row or a column, and how evenly their middles are spread. */
 function evenRuns(kids) {
   const out = [];
   for (const [at, cross] of [['x', 'y'], ['y', 'x']]) {
@@ -64,7 +89,8 @@ function evenRuns(kids) {
     for (const run of runs) {
       if (run.length < 3) continue;
       run.sort((a, b) => a[at] - b[at]);
-      if (evenly(run.map((k) => centre(k, at)))) out.push({ at, ids: run.map((k) => k.id) });
+      const places = run.map((k) => centre(k, at));
+      out.push({ at, ids: run.map((k) => k.id), even: evenly(places), by: unevenness(places) });
     }
   }
   return out;
@@ -208,26 +234,76 @@ function linesUp(guard, id, axis, to, gain = false) {
   return gained && (gain || !lost);
 }
 
-/** Letters that stick out of a box that does not grow with them. */
-const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.textBounds &&
-  (n.textBounds.width > n.width + EPS || n.textBounds.height > n.height + EPS);
+/**
+ * How far, [across, down], the lines of a text stick out of a box that does not grow with them: the lines of Q-6
+ * (SRS-17 FR-7.1), not the letters' bounds.
+ */
+const overhang = (n) => {
+  if (n.type !== 'text' || n.growType === 'auto-width' || !n.textBounds) return [0, 0];
+  const lines = linesBox(n.textBounds, n.mixedLines ? null : n.fontSize, n.lineHeight);
+  return [Math.max(0, lines.width - n.width), Math.max(0, lines.height - n.height)];
+};
+/** Lines that stick out where they fitted, or further than they did. */
+const cutMore = (was, now) => {
+  const before = overhang(was);
+  return overhang(now).some((v, i) => v > EPS && (before[i] <= EPS || v > before[i] + EPS));
+};
+
+/** How deep two boxes reach into each other: the shorter side of what they share. Growing along it is no deeper. */
+const depth = (a, b) => Math.min(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+const holds = (a, b) => b.x0 >= a.x0 - EPS && b.y0 >= a.y0 - EPS && b.x1 <= a.x1 + EPS && b.y1 <= a.y1 + EPS;
+
+/** The kinds `damageOf` returns. */
+export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'contrast'];
+
+/** The ids whose colour the writes set. */
+export const filled = (writes) => new Set(writes.filter((w) => w.fill !== undefined).map((w) => w.id));
+
+/**
+ * Texts that fail B-4 in `after` and are harder to read than in `base`, failing there or not. `asked`: ids whose own
+ * colour was asked for; such a text does what was asked. `was`: the ratio of every text of `base`, when it is known.
+ */
+export function contrastHarm(base, after, { asked, pageBackground, was = textContrasts(base, pageBackground, { every: true }) } = {}) {
+  if (!was.size) return [];
+  return [...textContrasts(after, pageBackground)]
+    .filter(([id, ratio]) => !asked?.has(id) && ratio < was.get(id))
+    .map(([id]) => ({ kind: 'contrast', id, side: 'text' }));
+}
+
+// what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
+const asked = ({ kind, id, side, space }, { ids, axis, room, spaced }) => {
+  // the gap asked to be changed: between the siblings that were spaced, and nothing else of them
+  if (spaced) return kind === 'apart' && side.startsWith('gap ') && spaced.some((g) => g.includes(id) && g.includes(side.slice(4)));
+  if (kind === 'anchor') return ids.includes(id) && AXES[axis].includes(side);
+  if (kind !== 'apart') return false;
+  const [what, other] = side.split(' ');
+  // a gap may change, but not so that the shape is pushed against its neighbour
+  return (what === axis || (what === 'gap' && space >= room - EPS)) && (ids.includes(id) || ids.includes(other));
+};
+
+/**
+ * SRS-34 FR-9.4, FR-10.3: the one rule of what counts as harm, for the plan and for the check of the real page: every
+ * kind of damage does, but one. `meant`: { ids, axis, room } of a shape that is brought to the line of those alike it; its
+ * `anchor` and `apart` on that axis are what was asked, while `room` stays free beside it. Or { spaced }: the sets of
+ * siblings whose gap was asked to change.
+ */
+export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) => !asked(d, meant)) : damage);
 
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
- * themselves. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
- * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it).
+ * themselves. `asked` and `pageBackground`: as for contrastHarm, which is only asked when `harmful(damage, { meant })` is empty. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
+ * with a neighbour), `uneven`, `unlike`, `overlap`, `cut`; `behind` (something is drawn over it); `contrast`.
  */
-export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
+export function damageOf(base, after, { guard = guardOf(base), targets, asked, pageBackground, meant } = {}) {
   const to = indexTree(after);
   const out = [];
-  const found = (kind, id, side) => out.push({ kind, id, side });
+  const found = (kind, id, side, space) => out.push({ kind, id, side, ...(space === undefined ? {} : { space }) });
   const box = (idx, id) => contentBox(idx.get(id).node);
   const changed = new Set();
   for (const { node } of guard.regions.flat()) {
     const now = to.get(node.id)?.node;
     if (now && (boxMoved(contentBox(node), contentBox(now)) || resized(node, now) || node.fontSize !== now.fontSize)) changed.add(node.id);
   }
-  if (!changed.size) return out;
   for (const id of changed) if (guard.covered.has(id)) found('behind', id, 'covered');
   for (const [id, on] of guard.surfaces) if (changed.has(id) || changed.has(on)) onSurface(guard, id, on, to, targets, found);
   for (const { a, b, shared, gap, wide, set } of guard.pairs) {
@@ -242,11 +318,13 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
     const meant = targets?.has(a) && targets?.has(b) && [a, b].every((id) => { const on = guard.surfaces.get(id); return !on || !resized(guard.idx.get(on).node, to.get(on).node); });
     // out of a crowded place is no harm here either
     const relieved = gap < TOLERANCES.q2.lo && apart(p, q) > gap && apart(p, q) <= 2 * TOLERANCES.q2.lo;
-    if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`);
+    if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`, apart(p, q));
   }
-  for (const { at, ids } of guard.runs) {
+  for (const { at, ids, even, by } of guard.runs) {
     if (!ids.some((id) => changed.has(id))) continue;
-    if (!evenly(ids.map((id) => centre(to.get(id).node, at)))) found('uneven', ids[0], at);
+    // an even run may not lose that, and an almost even one (B-3's least tolerance) may not get worse
+    const places = ids.map((id) => centre(to.get(id).node, at));
+    if (even ? !evenly(places) : by <= TOLERANCES.b3.minTol && unevenness(places) > by + SLACK) found('uneven', ids[0], at);
   }
   for (const [a, b] of guard.likes) {
     if (!changed.has(a) && !changed.has(b)) continue;
@@ -259,11 +337,21 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
       const [was, will] = [contentBox(s.node), box(to, s.node.id)];
       for (const o of region) {
         if (o === s || s.above.includes(o.node.id) || o.above.includes(s.node.id)) continue;
-        if (overlap(will, box(to, o.node.id)) && !overlap(was, contentBox(o.node))) found('overlap', s.node.id, o.node.id);
+        const [then, other] = [contentBox(o.node), box(to, o.node.id)];
+        if (!overlap(will, other)) continue;
+        // two that reached into each other already may not do so deeper; a shape and what it lies on are onSurface's
+        const further = !holds(was, then) && !holds(then, was) && guard.surfaces.get(s.node.id) !== o.node.id &&
+          guard.surfaces.get(o.node.id) !== s.node.id && depth(will, other) > depth(was, then) + SLACK;
+        if (!overlap(was, then) || further) found('overlap', s.node.id, o.node.id);
       }
-      if (!cutOff(s.node) && cutOff(to.get(s.node.id).node)) found('cut', s.node.id, 'box');
+      if (cutMore(s.node, to.get(s.node.id).node)) found('cut', s.node.id, 'box');
     }
   }
+  // the dearest check, so last and only for a change that is harmless otherwise
+  if (harmful(out, { meant }).length) return out;
+  // The whole page: a shape changes what a text of any top board is read on. The ratios of `base` are read once.
+  guard.ratios ??= textContrasts(base, pageBackground, { every: true });
+  out.push(...contrastHarm(base, after, { asked, pageBackground, was: guard.ratios }));
   return out;
 }
 

@@ -5,12 +5,9 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { damageOf, guardOf } from './fixGuard';
+import { damageOf, filled, guardOf, harmful, leastRoom, standingAt } from './fixGuard';
 
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
-
-// what a shape is to its surface; other places, sizes and gaps are what an edit is asked for
-const HARM = new Set(['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'cut']);
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -239,7 +236,7 @@ function measuresOf(lever, id, also) {
  * @returns {{ edits: object[], why: string|null, container?: string, name?: string }} at most 400 edits; `why` says
  *   why there is none
  */
-export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false, line = null }, values, { locked = new Set(), pageBackground = null, exclude = new Set() } = {}) {
+export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', alike = false, line = null }, values, { locked = new Set(), pageBackground = null, exclude = new Set(), together = [] } = {}) {
   const idx = indexTree(tree);
   const targets = shapeIds.map((id) => idx.get(id)).filter(Boolean);
   const edits = [];
@@ -271,12 +268,12 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
   const spacing = goal === 'more-space' || goal === 'less-space';
 
   if (goal === 'line-up') {
-    const lineEdit = (label, moves, refId, keep) => {
+    const lineEdit = (label, moves, refId, keep, meant) => {
       const px = moves.map((m) => Math.abs((m.x ?? m.y) - idx.get(m.id).node[m.x === undefined ? 'y' : 'x']));
       // SRS-34 FR-11.3: a named edge leaves only its own line
       if (!moves.length || (line && label !== line)) return;
       push({
-        kind: 'line-up', label, name: nameOf(idx.get(refId).node), others: keep,
+        kind: 'line-up', label, name: nameOf(idx.get(refId).node), others: keep, ...(meant ? { meant } : {}),
         writes: moves, change: px.reduce((a, b) => a + b, 0), distance: Math.max(...px),
         measure: (after) => Math.max(0, ...moves.map((m) => Math.abs((m.x ?? m.y) - indexTree(after).get(m.id).node[m.x === undefined ? 'y' : 'x']))),
       });
@@ -301,7 +298,10 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
             const v = lineAt(ref);
             const d = Math.abs(lineAt(node) - v);
             if (d <= 0.5 || (ref !== parent && d > NEIGHBOUR_PX)) continue;
-            lineEdit(label, [{ id: node.id, [axis]: Math.round(posFor(node, v) * 100) / 100 }], ref.id, 0);
+            // a line two shapes alike already share: going to it is what was asked
+            const standing = standingAt(parent, node, lineAt, v);
+            const meant = standing.length >= 2 ? { ids: [node.id], axis, room: leastRoom(parent, standing, axis) } : null;
+            lineEdit(label, [{ id: node.id, [axis]: Math.round(posFor(node, v) * 100) / 100 }], ref.id, 0, meant);
           }
         }
       }
@@ -318,7 +318,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
       const ids = line.nodes.map((n) => n.id);
       for (const v of values.spacing) {
         push({
-          kind: 'line', label: 'the space between the shapes', name: nameOf(line.nodes[0]), others: ids.length - 1,
+          kind: 'line', label: 'the space between the shapes', name: nameOf(line.nodes[0]), others: ids.length - 1, meant: { spaced: [ids] },
           old: Math.round(old), value: v, writes: spread(line, v), ratio: v / (old <= 0 ? 4 : old), change: Math.abs(v - old),
           measure: (after) => mean(gapsOfLine({ axis: line.axis, nodes: ids.map((id) => indexTree(after).get(id).node) })),
         });
@@ -332,7 +332,10 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
     const levers = leversOf(goal, node, idx, values, pageBackground);
     if (spacing && !levers.length && target.parent && placedByLayout(node, target.parent)) inLayout(target);
     // a shape asked for has its own edit, and one already changed keeps it
-    const likes = alike ? alikeOf(idx, node.id).filter((n) => !shapeIds.includes(n.id) && !exclude.has(n.id)) : [];
+    const likes = [
+      ...(alike ? alikeOf(idx, node.id).filter((n) => !shapeIds.includes(n.id) && !exclude.has(n.id)) : []),
+      ...together.map((id) => idx.get(id).node),
+    ];
     for (const lever of levers) {
       for (const v of lever.values) {
         const own = lever.writesFor(node, idx, v);
@@ -358,6 +361,7 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
           kind: lever.kind, label: lever.label, name: nameOf(node), others: 0, also: also.length, ids: [node.id, ...also], old: lever.old, value: v, writes, ratio,
           change: contrastNew === null ? Math.abs(v - lever.old) : Math.abs(contrastNew - lever.contrastOld),
           ...measuresOf(lever, node.id, also),
+          ...(lever.kind === 'gap' || lever.kind === 'children' ? { meant: { spaced: [node.id, ...also].map((id) => visibleKids(idx.get(id).node).map((c) => c.id)) } } : {}),
         });
       }
     }
@@ -384,6 +388,13 @@ function asOne(idx, { shapeIds, goal }) {
   return !!parent && targets.every((t) => t.parent === parent) && (!!parent.layout || !!lineOf(targets.map((t) => t.node)));
 }
 
+/** Siblings of one type and size: changed alone, each would be unlike the others (`damageOf`). */
+function twins(idx, a, b) {
+  const [p, q] = [idx.get(a), idx.get(b)];
+  return !!p && !!q && p.parent === q.parent && p.node.type === q.node.type && p.node.fontSize === q.node.fontSize &&
+    Math.abs(p.node.width - q.node.width) <= 0.5 && Math.abs(p.node.height - q.node.height) <= 0.5;
+}
+
 /**
  * FR-10.1: every shape asked for is changed, each by the edit that fits it, one after the other on the copy. `skipped`
  * names the shapes that could not be.
@@ -405,35 +416,53 @@ export function pickEdit(tree, request, options = {}) {
     const node = idx.get(id)?.node;
     skipped.push({ name: node ? node.name || node.type : id, why });
   };
-  for (const id of ids) {
-    if (done.has(id)) continue;
-    const left = budgetMs - (now() - started);
-    if (first && left <= 0) {
-      skip(id, 'time');
-      continue;
+  // a shape that fits only once another is changed is tried again, while a round changes something
+  let round = ids;
+  while (round.length) {
+    const again = [];
+    const had = picks.length;
+    for (const id of round) {
+      if (done.has(id)) continue;
+      const left = budgetMs - (now() - started);
+      if (first && left <= 0) {
+        skip(id, 'time');
+        continue;
+      }
+      const one = { ...request, shapeIds: [id] };
+      // what is changed already counts as changed by this request, as it does for the check after writing
+      const how = { ...options, values, budgetMs: left, regions, base: tree, made: done, written: picks.flatMap((p) => p.writes), spaced: picks.flatMap((p) => p.edit.meant?.spaced ?? []), exclude: new Set([...ids, ...done]) };
+      // equals that are all asked for take one value, judged as they will stand together
+      const together = ids.filter((other) => other !== id && !done.has(other) && twins(idx, id, other));
+      let got = together.length ? pickOne(copy, one, { ...how, together }) : null;
+      if (got?.status !== 'ok') got = pickOne(copy, one, how);
+      first ??= got;
+      regions = got.regions;
+      if (got.status !== 'ok') {
+        if (got.why === 'nothing-fits') again.push(id);
+        else skip(id, got.why);
+        continue;
+      }
+      if (groupAndInside(idx, [...picks.flatMap((p) => p.writes), ...got.writes])) {
+        skip(id, 'group');
+        continue;
+      }
+      regions = got.after;
+      got.edit.ids.forEach((changed) => done.add(changed));
+      picks.push(got);
+      copy = applyWrites(copy, got.writes);
+      delete copy.unmodelled;
     }
-    const got = pickOne(copy, { ...request, shapeIds: [id] },
-      { ...options, values, budgetMs: left, regions, base: tree, exclude: new Set([...ids, ...done]) });
-    first ??= got;
-    regions = got.regions;
-    if (got.status !== 'ok') {
-      skip(id, got.why);
-      continue;
-    }
-    if (groupAndInside(idx, [...picks.flatMap((p) => p.writes), ...got.writes])) {
-      skip(id, 'group');
-      continue;
-    }
-    regions = got.after;
-    got.edit.ids.forEach((changed) => done.add(changed));
-    picks.push(got);
-    copy = applyWrites(copy, got.writes);
-    delete copy.unmodelled;
+    round = picks.length > had ? again.filter((id) => !done.has(id)) : [];
+    if (!round.length) again.filter((id) => !done.has(id)).forEach((id) => skip(id, 'nothing-fits'));
   }
-  if (!picks.length) return { ...first, skipped };
+  // a shape that may not be changed says more than "nothing fits" of its equals
+  if (!picks.length) return { ...first, ...(skipped.some((s) => s.why === 'protected') ? { why: 'protected' } : {}), skipped };
   const parts = picks.map((p) => p.edit);
   const writes = mergedWrites(tree, copy, parts.flatMap((p) => p.writes));
-  const edit = { ...parts[0], writes, parts, others: parts.length - 1, also: parts.reduce((n, p) => n + p.also, 0) };
+  const changed = parts.flatMap((p) => p.ids);
+  const asked = changed.filter((id) => ids.includes(id)).length;
+  const spaced = parts.flatMap((p) => p.meant?.spaced ?? []);
+  const edit = { ...parts[0], writes, parts, others: asked - 1, also: changed.length - asked, ...(spaced.length ? { meant: { spaced } } : {}) };
   return { status: 'ok', edit, writes, ...expectsOf(tree, writes), base: first.base, score: picks.at(-1).score, regions: first.regions, skipped };
 }
 
@@ -443,12 +472,12 @@ export function pickEdit(tree, request, options = {}) {
  */
 function pickOne(tree, request, {
   lintOptions, skipKeys = new Set(), locked = new Set(), budgetMs = BUDGET_MS, now = () => performance.now(),
-  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, base: start = tree,
+  lint = lintDesign, layout = analyzeLayout, values, regions: known, exclude, together, made = [], written = [], spaced = [], base: start = tree,
 } = {}) {
   const started = now();
   const opts = { lintOptions, skipKeys, lint, layout };
   const design = values ?? designValues(tree, { libraryColours: lintOptions?.libraryColours, typographySizes: tree.typographySizes });
-  const { edits, why, ...rest } = possibleEdits(tree, request, design, { locked, pageBackground: lintOptions?.pageBackground, exclude });
+  const { edits, why, ...rest } = possibleEdits(tree, request, design, { locked, pageBackground: lintOptions?.pageBackground, exclude, together });
   const regions = known ?? regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
   const base = sumScores(regions);
   const nothing = (reason) => ({ status: 'nothing', why: reason, ...rest, writes: [], base, regions });
@@ -458,6 +487,8 @@ function pickOne(tree, request, {
   const sorted = edits.map((e, i) => [e, i]).sort((a, b) => a[0].distance - b[0].distance || a[1] - b[1]).map(([e]) => e);
   let found = null;
   let group = sorted[0].distance;
+  const refusedBy = {}; // why edits were not taken, as counts (FR-11.11)
+  const refused = (kinds) => kinds.forEach((k) => { refusedBy[k] = (refusedBy[k] ?? 0) + 1; });
   for (const edit of sorted) {
     if (edit.distance - group > 0.01) {
       if (found) break;
@@ -470,16 +501,24 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    if (damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).some((d) => HARM.has(d.kind))) continue;
+    const { meant } = spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit;
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground, meant }), { meant });
+    if (harm.length) {
+      refused([...new Set(harm.map((d) => d.kind))]);
+      continue;
+    }
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
     const scored = regions.map((r) => changed.get(r.id) ?? r);
     const score = sumScores(scored);
-    if (score[0] > base[0] || score[1] > base[1]) continue;
+    if (score[0] > base[0] || score[1] > base[1]) {
+      refused(['score']);
+      continue;
+    }
     if (!found || better(score, found.score) || (!better(found.score, score) && edit.change < found.edit.change)) {
       found = { edit, score, after: scored };
     }
   }
-  if (!found) return nothing('nothing-fits');
+  if (!found) return { ...nothing('nothing-fits'), refusedBy };
   return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions, after: found.after };
 }
 

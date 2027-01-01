@@ -14,7 +14,9 @@
 //   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
 //   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
-//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false }
+//   adhoc args: { code, engine?, onError?, ui?: true, dropEmpty? }; ui: the script has the `ui` helpers;
+//     dropEmpty: as for an agent on CODE_MODE_AGENTS (SRS-34 FR-6.1)
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui? } }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
 //   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
@@ -32,6 +34,7 @@
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
 //       holdMs?, stopAfterMs?, forceWorse? } (no model with `answers`) or { cases: [{no, text, rows, colours}] } (paid);
+//       { op: 'panel-fastedit-log' } gives the last 50 reasons and times
 //       { op: 'panel-fastedit-set', built?, on? } turns fast edits on for trials in the chat (until the panel reloads)
 //   any command may carry `file` (a Penpot file id): only the tab with that file open runs it
 //   adhoc args: { code, engine?: 'plugin'|'quickjs', onError?: 'keep'|'rollback' }
@@ -47,7 +50,6 @@
 //   uncaught      : { error: { kind: 'error'|'unhandledrejection', message, source?, line?, column? } }
 // Nothing from seeding or settings is ever included.
 
-import { setScaleArgs } from './srs23Scale.js';
 
 export const COMMAND_URL = '/__e2e/command';
 export const RESULTS_URL = '/__e2e/results';
@@ -64,19 +66,6 @@ export const GROUP_ACTIONS = {
   'run-security': ['security'],
   'run-perf': ['perf'],
   'run-functional': ['functional'],
-  'run-srs23-signals': ['srs23-signals'],
-  'run-srs23-reads': ['srs23-reads'],
-  'run-srs23-person-local': ['srs23-person-local'],
-  'run-srs23-person-remote': ['srs23-person-remote'],
-  'run-srs23-lib-watch': ['srs23-lib-watch'],
-  'run-srs23-lib-writer': ['srs23-lib-writer'],
-  'run-srs23-search': ['srs23-search'],
-  'run-srs23-index': ['srs23-index'],
-  'run-srs23-scale': ['srs23-scale'],
-  'run-srs23-libraries': ['srs23-libraries'],
-  'run-srs23-screens': ['srs23-screens'],
-  'run-srs23-comments': ['srs23-comments'],
-  'run-srs23-comments-person': ['srs23-comments-person'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });
@@ -108,7 +97,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'adhoc') {
-      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep' });
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: true } : {}), ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
@@ -116,7 +105,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       const what = args?.speed === undefined || args.speed === null
         ? { prompt: String(args?.prompt ?? ''), agentId: String(args?.agentId || 'drawer') }
         : { speed: String(args.speed), clean: args.clean === true };
-      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined, projectSearch: args?.projectSearch === false ? false : undefined });
+      const r = await handlers.agentRun({ ...what, executionMode: args?.executionMode ? String(args.executionMode) : undefined, followups: Array.isArray(args?.followups) ? args.followups.map(String) : [], arm: ['skill', 'rag', 'both'].includes(args?.arm) ? args.arm : 'both', level: args?.level ? String(args.level) : undefined, projectSearch: args?.projectSearch === false ? false : undefined, phase2: args?.phase2 && typeof args.phase2 === 'object' ? args.phase2 : undefined });
       return post(r ? { commandId: id, agentRun: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'trial') return post({ commandId: id, trial: await handlers.trial(args ?? {}) });
@@ -128,12 +117,6 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
     if (action === 'run-one') {
       only = handlers.checkIdsForName(String(args?.name ?? ''));
       if (!only.length) return post({ commandId: id, error: { message: `no corpus script named ${args?.name}` } });
-    }
-    if (action === 'run-srs23-scale') {
-      // one step per command: the steps make, read and remove, and must never run all together
-      if (!String(args?.check ?? '').startsWith('SCALE-')) return post({ commandId: id, error: { message: 'args.check must name a SCALE- check' } });
-      setScaleArgs({ target: Number(args.target) || undefined });
-      only = [String(args.check)];
     }
     const groups = only ? [] : GROUP_ACTIONS[action];
     if (!groups) return post({ commandId: id, error: { message: `unknown action ${action}` } });

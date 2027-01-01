@@ -2,7 +2,10 @@
 // follow-ups in the SAME conversation (SRS-8 V-2 sticky skills), with an evaluation arm (E-1).
 // All store access goes through `deps` so the logic is unit-testable.
 //
-// args: { prompt, agentId, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch? }
+// args: { prompt, agentId, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?, phase2? }
+//   phase2: { codeMode?: agentId[], ui?: agentId[] }: SRS-34 phase 2, these agents are
+//           on CODE_MODE_AGENTS and UI_HELPER_AGENT_IDS for this run only (they are rebuilt, and put back
+//           afterwards). The record keeps what was asked.
 //   projectSearch: false: SRS-26 AC-14, this run has project search off (the agent is rebuilt; it is
 //                switched back on afterwards). Agents it delegates to keep the prompt they were built with.
 //   arm 'skill': the agent has no design-styles-rag tool for this run
@@ -17,10 +20,34 @@ import { isSkillToolId } from '@/skills/toolIds';
 import { SPEED_PROMPTS, GATE_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript, checklistScript } from './speedPrompts.js';
 import { buildSpeedRecord } from './speedRecord.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch';
+import { CODE_MODE_AGENTS } from '@/codeMode/agentMode';
+import { UI_HELPER_AGENT_IDS } from '@/codeMode/uiHelpers';
 
 export const RAG_TOOL_ID = 'design-styles-rag';
 export const DESIGN_STYLES_SKILL_ID = 'builtin:design-styles';
 const OUTPUT_TOOLS = (name) => typeof name === 'string' && (isSkillToolId(name) || name === RAG_TOOL_ID);
+
+/** The lists phase 2 is switched by, filled for one run. `restore` puts back what they held. */
+function fillPhase2(arm, knownIds) {
+  const lists = { codeMode: CODE_MODE_AGENTS, ui: UI_HELPER_AGENT_IDS };
+  const asked = {};
+  const before = [];
+  for (const [key, list] of Object.entries(lists)) {
+    asked[key] = (Array.isArray(arm?.[key]) ? arm[key] : []).filter((id) => knownIds.includes(id));
+    before.push([list, [...list]]);
+    list.splice(0, list.length, ...asked[key]);
+  }
+  // those that were on a list are built again too, or a run without them is no "before"
+  const were = before.flatMap(([, was]) => was).filter((id) => knownIds.includes(id));
+  const ids = [...new Set([...Object.values(asked).flat(), ...were])];
+  return {
+    asked,
+    ids,
+    restore: () => {
+      before.forEach(([list, was]) => list.splice(0, list.length, ...was));
+    },
+  };
+}
 
 const nameOf = (c) => c.toolName || c.name || c.id;
 const stateOf = (c) => c.status || c.state;
@@ -164,7 +191,7 @@ async function turnEntries(deps, known, waitForCosts) {
  */
 export function createAgentRunner(deps) {
   const now = deps.now || Date.now;
-  return async function agentRun({ prompt, agentId, executionMode, followups = [], arm = 'both', level, speed, clean, projectSearch }) {
+  return async function agentRun({ prompt, agentId, executionMode, followups = [], arm = 'both', level, speed, clean, projectSearch, phase2 }) {
     const searchWasOn = projectSearchOn();
     const searchOff = projectSearch === false;
     const rebuild = () => !!(executionMode || arm === 'skill' || searchOff);
@@ -186,6 +213,8 @@ export function createAgentRunner(deps) {
     let record = null;
     let probeRead = false;
     let lintBefore = null;
+    let lists = null; // phase2
+    const originals = new Map(); // the rebuilt agents as they were
 
     const readProbe = () => {
       probeRead = true;
@@ -265,22 +294,28 @@ export function createAgentRunner(deps) {
         agentIds: deps.getAgents().map((a) => a.id), usageEntries, scriptTimings,
         page: { shapesBefore: turn.page.shapesBefore, shapesAfter: probe?.count }, edit, checks,
       });
+      if (lists) record.phase2 = lists.asked;
       if (fixed) await attempt(() => deps.saveSpeedRun?.(record));
     };
     try {
       if (!original) return { ok: false, wallMs: 0, error: `no agent ${agentId}` };
       if (searchOff) setProjectSearchOn(false);
-      if (rebuild()) {
-        const base = { ...original, ...(executionMode ? { executionMode } : {}) };
-        const { tools, instructions } = deps.buildAgentRuntime(base, { engineAvailable: true });
+      if (phase2) lists = fillPhase2(phase2, deps.getAgents().map((a) => a.id));
+      // the agent of the run and, for phase 2, every listed one: a delegated agent has its own instance
+      for (const id of new Set([...(rebuild() ? [agentId] : []), ...(lists?.ids ?? [])])) {
+        const was = deps.getAgents().find((a) => a.id === id);
+        const own = id === agentId;
+        const base = { ...was, ...(own && executionMode ? { executionMode } : {}) };
+        const { tools, instructions, maxSteps } = deps.buildAgentRuntime(base, { engineAvailable: true });
         const withSkills = deps.withSkillTools(tools);
-        if (arm === 'skill') delete withSkills[RAG_TOOL_ID];
+        if (own && arm === 'skill') delete withSkills[RAG_TOOL_ID];
         // the file tools' texts were read when the app started, with search on: read them again
         for (const def of (searchOff && deps.fileToolDefs?.()) || []) {
           if (withSkills[def.id]) withSkills[def.id] = { ...withSkills[def.id], description: def.description, inputSchema: def.inputSchema };
         }
-        const instance = deps.createAgentInstance({ instructions, tools: withSkills, maxSteps: base.maxSteps, agentId });
-        deps.setAgents(deps.getAgents().map((a) => (a.id === agentId ? { ...a, ...(executionMode ? { executionMode } : {}), instance } : a)));
+        const instance = deps.createAgentInstance({ instructions, tools: withSkills, maxSteps: maxSteps ?? base.maxSteps, agentId: id });
+        originals.set(id, was);
+        deps.setAgents(deps.getAgents().map((a) => (a.id === id ? { ...a, ...(own && executionMode ? { executionMode } : {}), instance } : a)));
       }
       if (arm === 'rag') {
         const res = deps.commitSkillOn({ ...prevSkillOn, [DESIGN_STYLES_SKILL_ID]: false });
@@ -368,9 +403,10 @@ export function createAgentRunner(deps) {
       if (turn && !probeRead) await readProbe(); // stops the plugin's timer
       if (skillOnChanged) deps.commitSkillOn(prevSkillOn);
       if (searchOff) setProjectSearchOn(searchWasOn);
-      if (original && rebuild()) {
-        // put the agent entry back as it was (instance and execution mode)
-        deps.setAgents(deps.getAgents().map((a) => (a.id === agentId ? original : a)));
+      lists?.restore();
+      if (originals.size) {
+        // put the agent entries back as they were (instance and execution mode)
+        deps.setAgents(deps.getAgents().map((a) => originals.get(a.id) ?? a));
       }
     }
   };

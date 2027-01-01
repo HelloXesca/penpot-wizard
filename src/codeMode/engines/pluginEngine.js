@@ -3,7 +3,7 @@
 //
 // Talks to src/plugin/script/scriptRunner.js (WP-1.6) through sendMessageToPlugin:
 //   SCRIPT_CAPS  {}                                         -> { evaluator, fetchRemoved, ... }
-//   SCRIPT_RUN   { runId, source, lineOffset, guardParams, limits, onError, surface, apiFnNames?, toolIds? }
+//   SCRIPT_RUN   { runId, source, lineOffset, guardParams, limits, onError, surface, apiFnNames?, toolIds?, dropEmpty? }
 //                                                           -> { success, message, payload: EngineOutcome }
 //   SCRIPT_ABORT { runId }                                  -> { known }
 //
@@ -72,6 +72,7 @@ export function normalizeOutcome(response, { durationMs = 0 } = {}) {
   if (Number.isFinite(p.createdShapeIdsTruncated)) out.createdCount = p.createdShapeIdsTruncated;
   if (Array.isArray(p.createdComponentIds)) out.createdComponentIds = p.createdComponentIds;
   if (p.openedPage) out.openedPage = p.openedPage;
+  if (p.textFit) Object.assign(out, { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore }); // SRS-40 FR-2
   if (Array.isArray(p.undo?.rollbackFailures)) out.undo.rollbackFailures = p.undo.rollbackFailures.map(String);
   if (Array.isArray(p.undo?.ungrouped) && p.undo.ungrouped.length) out.undo.ungrouped = p.undo.ungrouped.map(String);
   if (Number.isFinite(p.iterations)) out.iterations = p.iterations;
@@ -113,7 +114,7 @@ export function createPluginEngine({
     }
   }
 
-  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal } = {}) {
+  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal, dropEmpty } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -132,6 +133,7 @@ export function createPluginEngine({
       if (Array.isArray(apiFnNames)) payload.apiFnNames = apiFnNames;
       if (Array.isArray(toolIds)) payload.toolIds = toolIds;
       if (pageId) payload.pageId = pageId;
+      if (dropEmpty) payload.dropEmpty = true;
       const timeoutMs = limits.timeoutMs + SCRIPT_RUN_GRACE_MS;
 
       let abortTimer = null;
