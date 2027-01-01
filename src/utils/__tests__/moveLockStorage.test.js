@@ -3,7 +3,7 @@ import '@/stores/__tests__/beautyMemoryStorage'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { clearBrowserLock, endedRuns, holdTab, pushEnded, readBrowserLock, tabLive, writeBrowserLock } from '../moveLockStorage.js'
 
-const lock = { v: 3, run: 'move-1', units: [] }
+const lock = { v: 4, run: 'move-1', units: [] }
 beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('SRS-36 the lock in the browser', () => {

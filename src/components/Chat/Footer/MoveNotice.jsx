@@ -4,7 +4,7 @@
 // Closing it keeps the locks, so it returns. While the view is not on screen, the message box also gets what a run has to say.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
-import { $dsMove, closeNotice, continueMove, goBack, ignoreMove } from '@/stores/dsMoveStore'
+import { $dsMove, closeNotice, continueMove, goBack, ignoreMove, putBack } from '@/stores/dsMoveStore'
 import { $isFileTreePanelOpen } from '@/stores/fileTreePanelStore'
 import { $fileTreeView } from '@/stores/fileTreeStore'
 import { $isSettingsPanelOpen } from '@/stores/settingsPanelStore'
@@ -36,18 +36,34 @@ function Message({ text, why, said, children, onClose, next }) {
   )
 }
 
-/** FR-3.2 to FR-3.4. `stays` is what Ignore leaves missing, said before the click. */
-function Answers({ stays, busy, next, inPanel }) {
+/** A focus on the button when it goes away, and not the whole message, goes to the first button left. */
+function Leaving({ children }) {
+  const span = useRef(null)
+  useLayoutEffect(() => {
+    const own = span.current
+    return () => {
+      const box = own.parentElement
+      if (own.contains(document.activeElement)) queueMicrotask(() => box.querySelector('button')?.focus())
+    }
+  }, [])
+  return <span ref={span} style={{ display: 'contents' }}>{children}</span>
+}
+
+/** FR-3.2 to FR-3.4. `stays` is what Ignore leaves, said before the click; `note` is about going back. */
+function Answers({ can, stays, note, busy, next, inPanel }) {
   const id = useId()
+  const [staysId, noteId] = [`${id}stays`, `${id}note`]
   const button = (label, onClick, describedBy) => (
     <button type="button" className={styles.noticeButton} aria-disabled={busy} aria-describedby={describedBy} onClick={() => { if (!busy) onClick() }}>{label}</button>
   )
   return (
     <>
-      {button(T.continue, inPanel ? continueMove : continueInView)}
-      {button(T.ignore, ignoreMove, stays ? id : undefined)}
-      {stays && <span id={id}>{stays}</span>}
-      <RestoreAsk label={T.goBack} onRestore={goBack} next={next} busy={busy} className={`${styles.noticeButton} ${styles.noticeQuiet}`} />
+      {can.go && <Leaving>{button(T.continue, inPanel ? continueMove : continueInView)}</Leaving>}
+      {can.back && button(T.putBack, putBack, noteId)}
+      {button(T.ignore, ignoreMove, stays ? staysId : undefined)}
+      {stays && <span id={staysId}>{stays}</span>}
+      {note && <span id={noteId}>{note}</span>}
+      {can.restore && <RestoreAsk label={T.goBack} again={T.restoreAgain} onRestore={goBack} next={next} busy={busy} className={`${styles.noticeButton} ${styles.noticeQuiet}`} />}
     </>
   )
 }
@@ -83,7 +99,7 @@ export default function MoveNotice({ next, inPanel, bar }) {
       <div className={locked || note ? styles.skillNotices : styles.idle}>
         {locked && (
           <Message text={notice.text} why={notice.why} said={!inPanel} onClose={closeNotice} next={next}>
-            {notice.kind === 'interrupted' && <Answers stays={notice.stays} busy={busy} next={next} inPanel={inPanel} />}
+            {notice.kind === 'interrupted' && <Answers can={notice.can} stays={notice.stays} note={notice.note} busy={busy} next={next} inPanel={inPanel} />}
           </Message>
         )}
         {/* a copy that waits is told again until it is gone, so it has no Close */}

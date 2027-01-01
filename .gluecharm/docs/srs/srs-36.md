@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
-**Version:** 0.4
-**Status:** Built and **switched off**. Part 6.14, the last repair approved by the product owner, cures the two faults of part 6.11 as they were reproduced (D-E and D-F), but its review found two more of the same kind (D-G and D-H, §10). So it did not pass, and no further repair is made without a decision of the product owner. Formal model checked (§7). The details marked as proposals (§6) are built as proposed and still open
+**Version:** 0.5
+**Status:** Built with the smaller promise of part 6.15 and **switched off**. A screen that is not as the plugin left it after an interruption is no longer repaired (FR-4.7). Formal model checked (§7), unit tests and the seeded walk pass. Not yet reviewed, not tried in Penpot, and not switched on (§10)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
@@ -46,35 +46,44 @@
 
 - **FR-1.1 Two places.** From before the first change until the end of the run, the move has a lock in the plugin data of the Penpot file and a second one in the browser, stored per file. The one in the file is seen in every browser and by every person with the plugin. The one in the browser is not touched by undo and does not wait for Penpot to save.
 - **FR-1.2 First the lock, then the change.** The run starts only when the version is saved, the lock is in the file and Penpot has saved it. If the browser cannot store its lock, the run starts with the one in the file (proposal, D-1).
-- **FR-1.3 What it holds.** The id of the run and of the saved version, the session, the time of the last step, the home board, and for each approved component: its id, its screen, its place there (parent, order, the distance from the corner of its parent, size and grid cell), whether it lay inside its parent, the id of its copy, and its state: to do, being moved, or checked. With them the size, rotation and flip of each parent. No names of people, files or components. Names in messages are read from the design.
+- **FR-1.3 What it holds** (lock version 4). The id of the run and of the saved version, the session, the time of the last step, the home board, and for each approved component: its id, its screen, its place there (parent, order, the distance from the corner of its parent, size, rotation and grid cell), the id of its copy, its state (to do, being moved, or checked) and, if a repair did not pass its check, that mark. With them, for each parent, read at rest just before each component's own move: its place on the page, size, rotation and flip; its layout (direction, wrap, alignment, gaps, paddings, sizing and grid tracks); and every layer in it, in order, with distances from its corner, size and rotation. No names of people, files or components. Names in messages are read from the design.
 - **FR-1.4 When it goes.** Both locks are removed together, and only when no component of the run is unchecked: at the end, after **Stop**, or after a failure that was put back.
-- **FR-1.5 Undo.** Undo can bring an old lock back into the file. The browser remembers the ids of the last 20 runs that ended. A lock of such a run is removed without a question.
+- **FR-1.5 Undo.** Undo can bring an old lock back into the file. The browser remembers the ids of the last 20 runs that ended. The design is judged first: a lock of such a run is removed without a question only when no component of it is changed or has something left to do. So an undo that brings a half state back asks.
 
 ### FR-2: Finding a lock
 
 - **FR-2.1 When.** The plugin looks for both locks when it opens, when another file opens, when a run ends early, and before a new plan.
-- **FR-2.2 The design decides.** The locks only say where to look. For each component of the lock the plugin reads the design: is the original in the home and inside the visible board, and is the copy in its screen, in its place (FR-4.7)? If the two locks differ, the newer run counts, and the design decides the state of each component.
-- **FR-2.3 No question without a reason (proposal, D-2).** If every component was moved and is in its place, or none was moved, both locks are removed and nothing is shown. A component that the user has deleted or moved since then counts as finished. So does one whose screen was deleted.
+- **FR-2.2 The design decides.** The locks only say where to look. For each component of the lock the plugin reads the design and gives one of four verdicts. **gone**: the original or its screen is gone, it is no longer that component, or somebody moved it elsewhere. **finished**: it is moved and all is in its place. **untouched**: its screen is as the plugin left it, with at most these things left to do: a missing copy, a copy beside the original, an original outside its board, or a copy that its layout has not placed yet. **changed**: the screen is not as the plugin left it (to 0.5 px and 0.5 degrees), or the plugin cannot tell. If the two locks differ, the newer run counts, and the design decides. Before a screen is first called changed after opening, it is read again after 1 s.
+- **FR-2.3 No question without a reason (proposal, D-2).** If every component was moved and is in its place, or none was moved, both locks are removed and nothing is shown. A component that the user has deleted or moved since then is gone and counts as finished. So does one whose screen was deleted.
 - **FR-2.4 A move that is still running.** If the lock belongs to another session and its last step is less than 2 minutes old (a placeholder, as in SRS-25 FR-5.16), the plugin says that someone else is moving components. It does not offer to continue.
 
 ### FR-3: The question
 
 - **FR-3.1 Stop and ask.** If a move was interrupted, no new plan and no new move starts until the user answers. The message is in the Diagnosis panel and above the message box; on the start page, which has no message box, it stands in its place, and on a bar on top of Settings and the conversation history, which cover the page. It is on screen once, with one Continue and one way back. The chat can be used. Closing the message keeps the locks, and it returns the next time.
-- **FR-3.2 Continue.** The plugin first saves a version. Then it sets the interrupted component right: a missing copy is placed again in the place that the lock holds, and an original outside the visible board is placed inside. Then it moves the rest. The click approves the list in the message. If a component has changed since the first approval, it is left out and named, or, if nothing else is left, a new plan is made. When the only thing wrong is that another layer of the screen is not where it was before the move, or that the copy is in another order or cell of its parent, the message says so and that Continue keeps it: Continue lays out once more, and if that is still so, it is now what to compare with. A wait that timed out, something unreadable, a missing or extra copy, an original or a copy that lies outside, or another number of rows or columns is never taken this way. With nothing changed by hand in between, the second click on Continue ends the question, unless one of these is left, or a copy in a screen without layout was resized by hand. Continue asks again, without writing, only when the words of the message have changed.
-- **FR-3.3 Ignore.** Changes nothing in the design and removes both locks. If something is missing, the message has said what before the click.
-- **FR-3.4 Go back.** A third, less prominent choice restores the version from before the move. It asks first, with the text of SRS-25: "This also removes every change made since then, by anyone."
+- **FR-3.2 Continue.** Offered only when no unfinished component's screen is changed. The plugin first saves a version. Then it sets each unfinished component right: it removes the copy it left beside the original, places a missing copy in the kept place, brings the original inside its home, or writes a layout value that is already there. It never writes the place of a copy that exists, another layer, the screen, a cell or an order. Then it checks by the same verdict and moves the rest. The check is tried once: a component that does not pass it is marked in the lock, counts as changed from then on, and Continue is not offered again for it. The click approves the list in the message. If a component has changed since the first approval, it is left out and named, or, if nothing else is left, a new plan is made. Continue asks again, without writing, when the words or the buttons of the message have changed.
+- **FR-3.3 Ignore.** Always offered. Changes nothing in the design and removes both locks. What stays is said before the click, and a missing copy is said once more afterwards. After that the plugin does not remember it.
+- **FR-3.4 Go back.** Two kinds, never both.
+  - While no screen of the run differs from what the plugin left, **Go back to the version from before** restores the saved version. It asks first, with the text of SRS-25, and then **once more**, because the plugin cannot see what was changed elsewhere in the file since the move stopped.
+  - When a screen of the run differs, the version is not offered: it would take the user's change back. **Go back** then puts only the unfinished components back into their screens and removes their copies, one undo step each. It is offered only where the place is certain for every one of them: not marked; no copy but the one the lock names; the original has the kept size and rotation; the screen has the kept size, rotation, flip and layout (it may have moved); the other layers are the same, in the same order (they may have moved or changed size, not in a grid); a copy that is there has the kept order or cell and, without a layout, the kept place. After writing, the plugin checks the original's order, cell and size (without a layout also its place and that no other layer moved) and `validate()`. A check that fails says so and marks the component; it never says done.
+  - Where neither is offered, the message says why and points to Penpot's history.
 - **FR-3.5 Only a click.** A chat message, an agent or a script never answers the question (SRS-25 FR-5.4).
-- **FR-3.6 Texts (proposal, D-3).**
+- **FR-3.6 Texts (proposal, D-3).** Each button is described by its line. When Continue goes away while it has the focus, the focus goes to the first button left.
 
 | Moment | Text |
 |---|---|
-| Interrupted, something missing | "A move was interrupted. 4 of 10 components were moved. The button in Login is missing from its screen." **Continue**, **Ignore**, **Go back to the version from before** |
-| Interrupted, nothing missing | "A move was interrupted. 4 of 10 components were moved. Nothing is missing." The same buttons |
-| Under Ignore, if something is missing | "The button stays missing in Login." |
-| Another layer moved (draft) | "title in Login is not where it was before the move. Continue keeps it where it is now." With more: "title and 2 more in Login are not where they were before the move. Continue keeps them where they are now." |
-| The copy in another order or cell (draft) | "The button in Login is in another order or cell than before the move. Continue keeps it where it is now." |
-| The layout pushed the copy (draft) | "The layout around the button in Login has changed since the move. Continue lays it out again." |
+| Head | "A move was interrupted. 4 of 10 components were moved." with "Nothing is missing." or one line for each component, three at most |
+| Unchanged screen | "The button in Login is missing from its screen." "Login has an extra copy of the button." "The button lies outside its board." |
+| Changed, copy missing | "The button is missing from Login. Login is not as the plugin left it, so the plugin does not repair it." |
+| Changed, copy there | "The button was moved, but Login is not as the plugin left it, so the plugin could not check it." |
+| Changed, extra copy | "Login has an extra copy of the button, and is not as the plugin left it." |
+| Continue did not pass its check | "Continue could not finish the button in Login." and then the line of its state |
+| Under Go back | "Go back puts the button back into Login and removes its copy. Nothing else changes." |
+| Go back did not pass its check | "The button is in Login again, but the plugin can't confirm its place. Check it. Undo takes this step back." |
+| No Go back | "The plugin can't put it back safely. The version from before the move is in Penpot's history. Restoring it there also removes every change made since then." |
+| Under Ignore | "Ignore changes nothing: the button stays missing in Login. Its original is in Components." / "... the extra copy of the button stays in Login." / "... the button stays moved and unchecked." |
+| Second question of the version | "The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too." |
 | After Continue | "10 of 10 components moved. The button in Login is back." |
+| After Go back | "The button in Login is back. 4 of 10 components stay moved." |
 | Running elsewhere | "Someone else is moving components in this file. Wait until they finish." |
 
 ### FR-4: Everything in its place
@@ -82,24 +91,16 @@
 Decided by the spike (§5).
 
 - **FR-4.1 The wait counts.** The result of the wait for Penpot's layout is used. A wait that ran out of time is not taken for a finished layout. A wait that answers `ok` proves nothing by itself: after a page change it says so although no layout ran. The places decide (FR-4.3).
-- **FR-4.2 Settled first.** The places of all components of the run and of the other layers of their screens are read at rest before the first move, and again, with the place of the component itself, just before each component's own move, and kept in the lock. A component that a layout places is not left out because its row moved it. A component that was in progress and is found whole when its run is continued counts as checked, so that places are read again. While a component of the same screen is still in progress, they are not read again. So what the user or a colleague moves between two moves is accepted, and what the plugin's own writes move is not. Known limit: what somebody else moves in the 0.1 to 0.2 s between a write and its check, or beside a component that is still in progress, cannot be told from the plugin's own shift. The run then stops and asks; Continue keeps that layer where it is, after the message has said so (FR-3.2).
+- **FR-4.2 Settled first.** The places of all components of the run and of the other layers of their screens are read at rest before the first move, and again, with the place of the component itself, just before each component's own move, and kept in the lock. A component that a layout places is not left out because its row moved it. A component that was in progress and is found whole when its run is continued counts as checked, and one that has not left its screen as to do, so that places are read again. While a component of the same screen is still in progress, they are not read again. So what the user or a colleague moves between two moves is accepted, and what the plugin's own writes move is not. Known limit: what somebody else moves in the 0.1 to 0.2 s between a write and its check, or beside a component that is still in progress, cannot be told from the plugin's own shift. The run then stops and asks, without Continue (FR-4.7).
 - **FR-4.3 What is checked.** After each component: the original lies inside the visible home board; the copy is in its screen, in its place, to 0.5 px, measured inside the parent; all other layers of the screen stand where they stood just before that component's move (FR-4.2), to 0.5 px, also the ones that are moved later in the run; and the grid has as many rows and columns as before. The places are compared, not only the cells. When a variant set (which leaves no copy) has left a flex or grid layout, its neighbours close up by themselves: in that layout only the rows and columns are checked.
 - **FR-4.4 Wrong.** If the check fails after the wait and the tries that the spike allows, the component is put back, and the run stops, as in SRS-25 FR-5.7.
 - **FR-4.5 Leaving the page.** If the user opens another page during a move, the component in progress is checked when its page is open again. Until then its lock stays. If something is not in its place, the plugin makes Penpot lay out the board and the screen again, by writing a value of their layout that is already there, waits and checks again.
 - **FR-4.6 Two steps in a grid.** When a component leaves a grid, Penpot lays the grid out once before the copy is put in the cell. Putting a component back works the same way: the copy goes, one layout, the original returns. The cells of the other layers are not written back. Both steps are one undo step. For about 0.1 s the screen has a hole, and the lock covers it (FR-1.3, FR-3.2). This replaces "with no wait between them" of SRS-25 FR-5.5 for grids.
 
-- **FR-4.7 Changes by hand** (between the interruption and Continue).
-  - **R-1 A place is kept inside the parent.** The distance from the top left corner of the parent to the layer, its size, its order and, in a grid, its cell. For a layer loose on the page the corner is the page's. So moving a screen, moving it into another board, or moving a board that holds the screen changes no place.
-  - **R-2 Who places the copy decides how it is judged.**
-
-| The copy stands in | In its place when | Continue does |
-|---|---|---|
-| A parent without a layout, or it is an absolute child of a layout | It is a child of the old parent at the kept distance and size, to 0.5 px | Writes the kept distance, only when it differs |
-| A flex or grid parent, not absolute | It is a child of the old parent in its order or cell. Its position and size are Penpot's and are not judged | Lays the parent out once more, waits, and checks the order or cell. Nothing of the copy is written |
-
-  - **R-3 A parent that changed shape by hand** (its width, height, rotation or flip differ from the lock): kept distances say nothing. A copy placed by the plugin is not compared and not written. It must lie inside the box of its parent if the original did. A missing copy is placed at the kept distance from the corner.
-  - **R-4 What Continue may write.** Only the copy of a component in progress (place it, remove the extra one, set its kept distance), the original inside its home, and a layout value that is already there. Never the screen, never another layer, never a cell or an order.
-  - **R-5 When it asks, finishes or leaves alone.** It finishes without a further question when everything of R-2 holds after its repair. Another layer elsewhere, or a copy in another order or cell, is said and kept on the next click (FR-3.2). A component whose screen is gone counts as finished. The locks go only when no component has a fault, R-2 and R-3 included.
+- **FR-4.7 Changes by hand** (between the interruption and the answer). A screen changed by hand is not repaired.
+  - **One rule.** The verdict of FR-2.2 makes the question, decides whether Continue may write and checks what was written. A changed component is written by nothing but Go back (FR-3.4).
+  - **Strict.** Not sure counts as changed. It does not matter who changed it: the user, a colleague, an undo or Penpot. So a screen that moved, turned, resized or flipped, a changed layout, a layer moved, resized, turned, added, deleted or put in another order, and a copy or original that was resized all count.
+  - **Not the user's doing.** Only two places can be stale after a reload or a page change: the original's place in its home, and the copy's place in a flex or grid layout. They are not held against the user before a layout has run; after it everything is compared.
 
 ### FR-5: Switching on
 
@@ -180,12 +181,16 @@ Limits: not tried are tracks with a fixed size or percent, gaps, grids inside gr
 | D-2 | A lock is there, but the move was finished or never began | Remove it without a question | Open |
 | D-3 | Texts of FR-3.6 | As written | Open |
 | D-4 | A third choice, go back to the saved version | Yes, less prominent | Open |
+| D-5 | After an interruption, a screen changed by hand is not repaired; the plugin names the component and offers Go back or Ignore; Continue stays without changes by hand; not sure counts as changed; Go back never undoes the user's changes and never says done when it isn't | As written | Decided by the product owner, 1 January 2027 |
+| D-6 | Go back after a change | Put only the unfinished component back, only where its place is certain. One line (`PUT_BACK` in `src/utils/moveLock.js`) leaves it out: then only Ignore, with the reason | Decided, 1 January 2027 |
+| D-7 | Restore the version on an unchanged screen | Only while no screen of the run differs; asked twice, with a warning about changes elsewhere | Decided, 1 January 2027 |
+| D-8 | Texts of part 6.15, limits L-1 to L-4, and a lock of an ended run that undo brings back asks when the design is half done | As proposed | Decided, 1 January 2027 |
 
 Until the product owner decides otherwise, the build follows the proposals.
 
 ## 7. Formal verification
 
-A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved (`pause`), a file that comes back as Penpot last saved it, a Continue that is refused or stopped before its repair, another layer moved beside a half moved component, the user moving its whole screen or changing a layer before it in a row, and the loss of either lock.
+A Quint model, because this is a protocol with interruptions: `specs/quint/srs36_interrupted_moves.qnt`. One run over three components, with a reload at any step, a run that pauses with a component half moved, a file that comes back as Penpot last saved it, a change by hand of the half moved component's screen (which may leave its place certain or not) or of another screen of the run, a Continue or a Go back that is refused, stopped or does not pass its check, and the loss of either lock.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
@@ -193,28 +198,30 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 | FR-1.2 | `lock_first` | A change in a run has a lock behind it | none of its own |
 | FR-1.4 | `cleared_when_checked` | The locks do not go while a component is unchecked | `G_CHECKED`, `G_REPAIR` |
 | FR-2.3 | `no_false_alarm` | A move that finished or never began asks nothing | none of its own |
-| FR-3.2 | `no_silent_accept` | Another layer is taken as it is only after the question has said that it moved | `G_SAID` |
 | FR-3.1 | `no_second_move`, `question_keeps_lock` | No new move while the question waits, and the question comes back | `G_BLOCK` for the first; none of its own for the second |
-| FR-4.7 (R-1) | `inside_when_done` | The move is not called done while a copy stands outside its screen | `G_REL` |
-| FR-3.2, FR-4.7 (R-2) | `continue_ends` | With nothing changed by hand in between, the second click on Continue ends the question | `G_ROW` |
-| FR-4.7 (R-4) | `hands_off` | Continue moves nothing back that the user moved | `G_HANDS` |
+| FR-4.7 | `hands_off_changed` | Continue never writes on a screen that is not as the plugin left it | `G_STRICT` |
+| FR-3.2, FR-3.4 | `never_done_wrong` | Never done while a component is unfinished | `G_VERIFY` |
+| FR-3.4 | `no_work_lost` | Going back never removes what was changed by hand on a screen of the run | `G_SAFEBACK`, `G_ELSEWHERE` |
+| FR-3.3 | `way_out` | A question always has an answer on offer | `G_WAYOUT` |
+| FR-3.2 | `continue_ends` | Continue is not offered twice for a repair that failed | `G_ONCE` |
 
 **Commands**
 
 - `npm run test:formal:srs36` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs36:mutants`: each guard off must break its invariant (10 mutants), and 10 witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair, a moved layer accepted, Continue finished after the screen moved, after the row changed, and with a second click).
+- `npm run test:formal:srs36:mutants`: each guard off must break its invariant (12 mutants), and 11 witnesses must be reached (a question about damage, Continue, Ignore, a lock removed without a question, a paused run, a Continue stopped before its repair, a question without Continue, Go back after a change, a question with only Ignore, the version restored, a Continue that failed).
 
-**Result, 1 January 2027 (part 6.14), Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0xa7e85e4b5858138a`). Mutants: 0 problems; 10 of 10 broke their invariant and 10 of 10 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof. The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks on flex, grid and plain screens and rows that close up, with a screen moved or a layer before widened or deleted; 300 by default, 3,000 run with `MODEL_RUNS=3000`). `src/stores/__tests__/moveLock.endings.test.js` (FR-1.1, FR-1.4, FR-1.5, FR-2.3, FR-3.2, FR-4.7) tries the ways a run or a repair can end against each unit state, each lost lock and each fault: a missing or extra copy, a shifted layer, another number of tracks, a misplaced copy, a copy in another cell or pushed by its layout, two faults at once, an original outside its board, or a screen that cannot be read. It also checks where the copy stands after Continue. A moved layer is tried there too (FR-3.2), and what one undo takes back is tried in `moveLock.undo.test.js` (FR-1.5); these tests run on the fake Penpot.
+**Result, 1 January 2027 (part 6.15), Quint 0.33.0:** typecheck passes; no violation found in 20,000 traces of 30 steps (seed `0xd00f089ee9e81d8b`). Mutants: 0 problems; 12 of 12 broke their invariant and 11 of 11 witnesses were reached (seed `0x36`). A bounded random check is evidence, not proof.
 
-**Run again on the final code of part 6.14, with part 6.1 merged:** the two commands above as stated; the walks of `moveLock.model.test.js` 9 of 9 with 300 seeds and 9 of 9 with `MODEL_RUNS=3000`; `dsMove.model.test.js` 12 of 12; `relocationSwitch.test.js` and `seedNotInBundle.test.js` 12 passed, 1 skipped. The walks do not find D-G and D-H (§10).
+The model does not show that the code does the same: AC-1 asks for a test that follows it on the real code, `src/stores/__tests__/moveLock.model.test.js` (seeded walks on flex, grid and plain screens and rows that close up, with screens moved, turned and resized, layers widened, deleted and added, and copies and originals resized; Go back where it is offered). 300 seeds by default: 10 of 10 pass; once with `MODEL_RUNS=3000` (the invariants walk): pass. `moveLock.endings.test.js` tries the ways a run or a repair can end against each unit state, each lost lock and each fault, and what the question then offers; `moveLock.undo.test.js` what undo takes back. These run on the fake Penpot.
 
 **Not covered by the model**
 
 - FR-1.3, FR-1.5, FR-2.4: the content of the lock, the list of ended runs and the age of a lock. AC-2, AC-3.
-- FR-3.2: that Continue really puts the copy back. The model assumes it. AC-6, in Penpot.
-- FR-3.4 to FR-3.6: version, clicks and texts. AC-4, AC-5.
-- FR-4.7: the geometry (0.5 px, size and rotation of a parent, R-3), and that a layout value written again makes Penpot lay out. Unit tests on the fake Penpot; Penpot itself in the rows of AC-6.
-- FR-4 and NFR-1: Penpot's layout and time. T-9 and AC-6. The spike added no formal check: the fake Penpot of the tests has no real places in a grid.
+- FR-2.2, FR-4.7: that the fingerprint sees every change, and the geometry. Unit tests, the walk, and Penpot in the rows of AC-6.
+- FR-3.2, FR-3.4: that Continue and Go back land where the check expects. Unit tests on the fake Penpot; Penpot in AC-6.
+- FR-3.4: a change elsewhere in the file, outside the screens of the run, before the version is restored. It is warned of.
+- FR-3.5, FR-3.6: clicks and texts. AC-4, AC-5.
+- FR-4 and NFR-1: Penpot's layout and time. T-9 and AC-6. The fake Penpot of the tests has no real places in a grid, and it does not turn a board as Penpot does.
 - FR-5, NFR-2, NFR-3. AC-5, AC-7, AC-8.
 - The loss of both locks at once: then nothing can be said, and only the saved version helps.
 
@@ -223,9 +230,9 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 - **AC-1 (formal)** The commands of §7 pass, and a model test follows the lock, the reload and the question on the real store and handlers with random walks. Covers FR-1.1, FR-1.2, FR-1.4, FR-2.2, FR-2.3, FR-3.1.
 - **AC-2** Unit tests: the content of the lock; no names in it; a full browser storage; a lock that cannot be read; two locks that differ; an old lock brought back by undo. Covers FR-1.2, FR-1.3, FR-1.5, FR-2.2.
 - **AC-3** Unit tests: a lock of another session, younger and older than 2 minutes. Covers FR-2.4.
-- **AC-4** Unit tests: Continue, Ignore and Go back, each with and without something missing; a component changed since the approval; a chat message, an agent and a script cannot answer; each change by hand of FR-4.7. Covers FR-3.2 to FR-3.5, FR-4.7.
+- **AC-4** Unit tests: Continue, Ignore and Go back, each with and without something missing; a component changed since the approval; a chat message, an agent and a script cannot answer; each change by hand of FR-4.7, which gives no Continue, then Go back and Ignore each. Covers FR-3.2 to FR-3.5, FR-4.7.
 - **AC-5 (in Penpot)** The question with the keyboard alone, its announcement, and its texts in both places. Covers FR-3.1, FR-3.6, NFR-3.
-- **AC-6 (in Penpot)** Each on a new test file, 5 of 5: three and more components out of one grid, in every order, also a full grid, a grid with holes and one with spans; another page opened during a move; the tab reloaded during a move, then Continue; the same, then Ignore. After Continue the screens measure the same as before the move, to 0.5 px, and `validate()` finds nothing new. And with each change by hand of FR-4.7 made between the interruption and Continue: the copy measures the same inside its screen as the original did, and nothing the user changed has moved. Covers FR-1 to FR-4.
+- **AC-6 (in Penpot)** Each on a new test file, 5 of 5: three and more components out of one grid, in every order, also a full grid, a grid with holes and one with spans; another page opened during a move; the tab reloaded during a move, then Continue; the same, then Ignore. After Continue the screens measure the same as before the move, to 0.5 px, and `validate()` finds nothing new. And with one change by hand between the interruption and the answer (the screen moved, turned, resized, flipped or moved into a board; a neighbour moved, widened, deleted or added; the copy moved or resized; the original resized; a gap changed; the change made by a second session): no Continue, the right line, and every layer reads the same before the question, after it and after three more opens. Go back where offered puts the original at its order, cell and distance and leaves the change; Ignore writes nothing; undo after either never leaves a half state without a question. An untouched half saved file, opened in several ways, offers Continue every time. Covers FR-1 to FR-4.
 - **AC-7** The time per component, on the test file of SRS-25 part 3, against NFR-1.
 - **AC-8** What was open in SRS-25 for moving on one page: AC-12 and AC-13 pass in Penpot. Covers FR-5.1.
 - **AC-9** The spike of §5 is run and its result is written there before FR-4 is built. Pass, 31 December 2026.
@@ -235,10 +242,36 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 1. Part 6.9: the diagnosis (SRS-25 §7.3).
 2. Part 6.10: the spike (§5).
 3. Part 6.11: FR-1 to FR-4, the test in Penpot, and FR-5 if everything passes.
+4. Part 6.14: the repair of D-E and D-F.
+5. Part 6.15: the smaller promise (FR-4.7), then the test in Penpot and FR-5.
 
 ## 10. Results
 
-### Part 6.14 (1 January 2027): repair of D-E and D-F
+### Part 6.15 (1 January 2027): the smaller promise
+
+**Built, not switched on, not tried in Penpot, not yet reviewed.** D-G and D-H of part 6.14 are closed by not repairing: a turned screen and a resized copy or original count as changed, and nothing is written. Tried on the fake Penpot only.
+
+**Differences from the plan of the part**
+
+- A component that cannot be read at all keeps today's behaviour ("The plugin couldn't check for an interrupted move, so it starts nothing"), not the verdict changed.
+- A layer that a run has not begun and that has left its screen counts as a change of that screen.
+- Continue that could not be checked because another page was opened is not marked; the next look judges it anew.
+- After Go back, in a screen with a layout the original's distance is not compared: its order or cell is its place.
+- `plugin.js` with the switch on grew: 400,399 of 409,600 bytes, against 398,724 before (develop at 10d0f45). The plan expected it to shrink.
+
+**Limits that stay**
+
+1. **L-1** A reload in the 0.1 to 0.3 s after a write and before its check is saved, in a grid whose tracks follow their content, in a screen that sizes itself to its content, or beside a set that left a row, reads as changed: no Continue, though nobody changed anything. So does a copy missing from a flex row, which has closed up.
+2. **L-2** A copy of the run that is not in its screen reads as changed. One that no lock names and that lies loose on the page is not seen.
+3. **L-3** A change inside the original or the copy that alters no size, name or variant is not seen. Continue writes into neither; Go back removes the copy with it.
+4. **L-4** What somebody changes in the 0.1 to 0.2 s between a write and its check in a running move (FR-4.2) ends in a question without Continue.
+5. The version is offered by what the plugin can compare: the screens of the run. A change in the home board or elsewhere is covered only by the two warnings.
+6. After Ignore nothing remembers a missing copy.
+
+**Open:** review; AC-5 to AC-8 in Penpot (first the false alarms on untouched files); `npm run test:all`; the switch and the two bundle limits.
+
+
+### Part 6.14 (1 January 2027): repair of D-E and D-F (lock version 3, replaced by part 6.15)
 
 **Cause of both.** The lock kept places on the page, and the question and the repair each had their own rule for "in its place". Now places are kept inside the parent (lock version 3) and one rule, `verdictsOf` in `src/utils/moveLock.js`, makes the question and checks the repair (FR-4.7). A lock of version 2 is no lock: it is cleared without a question. Moving was never switched on, so no user has one; a half-moved test file of part 6.10 or 6.11 loses its question.
 

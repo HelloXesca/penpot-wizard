@@ -1,9 +1,10 @@
 // SRS-36 FR-1.4: however a run or a repair ends, the design is whole or the question comes, now or after a reload.
-// The table: every ending x what the lock says of the broken component x what is broken x which lock is lost.
+// The table: every ending x what the lock says of the broken component x what is broken x which lock is lost. What is
+// broken is what an interruption leaves (missing, extra, outside, a copy not laid out) and what somebody changed by hand.
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach } from 'vitest'
 import {
-  $dsMove, approve, checkLock, continueMove, makePlan, startRun, stopRun, __setDsMoveTransport, resetDsMoveStoreForTests,
+  $dsMove, approve, checkLock, continueMove, ignoreMove, makePlan, putBack, startRun, stopRun, __setDsMoveTransport, resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
 import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -26,7 +27,7 @@ function reset() {
 afterEach(() => { reset(); delete globalThis.penpot })
 
 // the screen a fault needs; each other fault has a flex screen
-const SCREENS = { tracks: 'grid', slot: 'grid', misplaced: 'plain', 'two at once': 'plain' }
+const SCREENS = { tracks: 'grid', slot: 'grid', misplaced: 'plain', 'two at once': 'plain', 'missing and moved': 'grid' }
 
 /**
  * A screen with two mains and a neighbour; `send` is the transport, which a test may put something before. With
@@ -72,13 +73,19 @@ function scene(kind, { apart = false } = {}) {
 const FAULTS = {
   missing: (s) => s.shape(s.copies()[0]).remove(),
   // Penpot has taken the move back and the copy is still there
-  extra: (s) => { s.shape(s.screen).appendChild(s.shape(s.units[0])); s.shape(s.units[0]).setParentIndex(0) },
+  extra: (s) => { s.shape(s.screen).appendChild(s.shape(s.units[0])); s.shape(s.units[0]).setParentIndex(0); s.f.layout() },
   shifted: (s) => { s.f.record(s.neighbour).width += 60 },
   tracks: (s) => { s.f.record(s.screen).grid.columns.push({ type: 'flex', value: 1 }) },
-  // FR-4.7: the copy stands elsewhere in its screen, or in another cell of it, or the row pushed it
+  // FR-4.7: the copy stands elsewhere in its screen, or in another cell of it, or is not laid out
+  'missing and moved': (s) => { FAULTS.missing(s); s.shape(s.screen).parentX += 500 },
   misplaced: (s) => { s.f.record(s.copies()[0]).x += 40 },
   slot: (s) => { s.f.record(s.copies()[0]).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 } },
-  reflow: (s) => { s.f.record(s.copies()[0]).x += 30 },
+  // Penpot has not placed the copy in its layout yet
+  layout: (s) => {
+    const [copy, screen] = [s.f.record(s.copies()[0]), s.f.record(s.screen)]
+    copy.was = { [s.screen]: [copy.x - screen.x, copy.y - screen.y] }
+    copy.x += 30
+  },
   'two at once': (s) => { FAULTS.misplaced(s); FAULTS.shifted(s) },
   // the component lies outside its board, which has no layout to bring it back
   outside: (s) => {
@@ -99,9 +106,9 @@ const FAULTS = {
 const broken = (st, fault, lost) => {
   if (fault === 'unreadable') return broken(st, 'missing', lost)
   if (st === 'moving') return true
-  if (['misplaced', 'slot', 'reflow', 'two at once', 'outside'].includes(fault)) return st === 'checked' && lost === 'file'
-  if (st === 'checked') return fault === 'extra' || (lost === 'file' && fault === 'missing')
-  return lost === 'file' && fault === 'missing'
+  if (['misplaced', 'slot', 'layout', 'two at once', 'outside'].includes(fault)) return st === 'checked' && lost === 'file'
+  if (st === 'checked') return fault === 'extra' || (lost === 'file' && fault.startsWith('missing'))
+  return lost === 'file' && fault.startsWith('missing')
 }
 
 /** Sets what the lock says of the first component, then loses a lock. */
@@ -166,17 +173,9 @@ const ending = (s, name, at) => {
   }
 }
 
-/** Continue, and whether the question the user answered had said that a layer moved and stays. */
-async function answer() {
-  const said = SAID.test($dsMove.get().notice?.text ?? '')
-  await continueMove()
-  return said
-}
-
-async function holds(s, run, kept = false) {
+async function holds(s, run) {
   await reopen(s)
-  // what the user has read and chosen is not damage (FR-3.2)
-  if (s.whole(kept)) return null
+  if (s.whole()) return null
   const asked = $dsMove.get().notice?.kind === 'interrupted' && (!!readLock(s.f.penpot) || !!readBrowserLock(s.fileId))
   return asked && !endedRuns().includes(run) ? null : 'silent'
 }
@@ -184,13 +183,12 @@ async function holds(s, run, kept = false) {
 const CELLS = ['todo', 'moving', 'checked'].flatMap((st) => Object.keys(FAULTS).flatMap((fault) => ['none', 'file', 'browser']
   .filter((gone) => broken(st, fault, gone)).map((gone) => [st, fault, gone])))
 
-const SAID = /not where (it was|they were) before the move|in another order or cell/
-
 /** A run that was cut after both components were moved, and what was broken then. */
 async function left(st, fault, gone) {
   const s = scene(SCREENS[fault] ?? 'flex')
   const run = (await dispatchClientQuery(T.MOVE_BEGIN, { fromPanel: true, label: 'before', units: s.units.map((id) => ({ id, homeId: s.home })) })).payload.runId
-  for (const id of s.units) {
+  // the component that is broken later is the one the run was cut at: the last one moved
+  for (const id of [...s.units].reverse()) {
     const state = (await dispatchClientQuery(T.READ_DS, { part: 'units', ids: [id], homeIds: [], from: 0 })).payload.units[0]
     await dispatchClientQuery(T.MOVE_UNIT, { fromPanel: true, runId: run, target: { id, type: 'layer' }, expects: { ...state, homeId: s.home, mates: [] } })
   }
@@ -208,8 +206,8 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
       const { s, run } = await left(st, fault, gone)
       s.connect(ending(s, name, (type) => type === (when === 'begin' ? T.MOVE_BEGIN : T.MOVE_MEND)))
       await checkLock()
-      const kept = await answer()
-      const why = await holds(s, run, kept)
+      await continueMove()
+      const why = await holds(s, run)
       if (why) bad.push(`${st} ${fault} lost:${gone} ${why}`)
     }
     expect(bad).toEqual([])
@@ -248,90 +246,43 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
   }, 60000)
 })
 
-// FR-4.7: every fault of the copy, once the design was left as the fault made it: what Continue does to the copy
-describe('SRS-36 FR-4.7 where the copy stands after Continue', () => {
-  it.each([
-    ['missing', 1, 'as before'], ['extra', 1, 'none beside the main'], ['misplaced', 1, 'as before'], ['two at once', 2, 'as before'],
-    ['slot', 1, 'where the user put it'], ['reflow', 1, 'where the row has it'], ['outside', 1, 'as before'], ['shifted', 1, 'as before'],
-  ])('%s: ends with %i clicks, the copy %s', async (fault, clicks, where) => {
+// FR-3.2, FR-3.3, FR-3.4: every fault, once the design was left as the fault made it: what the question offers
+describe('SRS-36 FR-4.7 what the question offers', () => {
+  const ask = async (fault) => {
     const { s } = await left('moving', fault, 'none')
-    const now = () => (s.copies().length ? s.placeOf(s.copies()[0]) : null)
-    const broke = now()
     s.connect((type, payload) => dispatchClientQuery(type, payload))
     await checkLock()
-    let presses = 0
-    while ($dsMove.get().notice?.kind === 'interrupted' && presses < 4) {
-      presses += 1
-      await continueMove()
-    }
-    expect([presses, readLock(s.f.penpot)]).toEqual([clicks, null])
-    expect(s.units.map((id) => s.shape(id).parent.id)).toEqual([s.home, s.home])
-    expect(s.copies()).toHaveLength(1)
-    if (where === 'as before') expect(now()).toBe(s.was)
-    if (where === 'where the user put it' || where === 'where the row has it') {
-      expect(now()).toBe(broke)
-      expect(now()).not.toBe(s.was)
-    }
+    return s
+  }
+  const screenOf = (s) => JSON.stringify(s.kids(s.screen).map((id) => [id, s.shape(id).x, s.shape(id).y, s.shape(id).width]))
+
+  it.each(['missing', 'extra', 'layout', 'outside'])('%s: Continue ends in one click, with the design whole', async (fault) => {
+    const s = await ask(fault)
+    expect($dsMove.get().notice.can).toEqual({ go: true, restore: true, back: false })
+    await continueMove()
+    expect([$dsMove.get().notice?.kind, readLock(s.f.penpot)]).not.toContain('interrupted')
+    expect([readLock(s.f.penpot), s.whole(), s.units.map((id) => s.shape(id).parent.id)]).toEqual([null, true, [s.home, s.home]])
   })
-})
 
-// FR-3.2: the user moved another layer of the screen. Continue finishes: once the question says so, the layer stays
-const MOVED = 'neighbor in Checkout is not where it was before the move. Continue keeps it where it is now.'
-const PARENTS = {
-  grid: {
-    move: (s, id) => { s.f.record(id).layoutCell = { row: 3, column: 2, rowSpan: 1, columnSpan: 1 } },
-    at: (s, id) => JSON.stringify(s.shape(id).layoutCell),
-  },
-  flex: { move: (s, id) => { s.f.record(id).width += 60 }, at: (s, id) => s.shape(id).width },
-  plain: { move: (s, id) => { s.f.record(id).x += 300 }, at: (s, id) => s.shape(id).x },
-}
+  it.each(['shifted', 'tracks', 'misplaced', 'slot', 'two at once', 'missing and moved'])('%s: no Continue; Continue writes nothing; Ignore writes nothing', async (fault) => {
+    const s = await ask(fault)
+    const was = screenOf(s)
+    expect($dsMove.get().notice.can).toMatchObject({ go: false, restore: false })
+    s.f.calls.length = 0
+    await continueMove()
+    expect([screenOf(s), s.f.calls, $dsMove.get().notice.kind]).toEqual([was, [], 'interrupted'])
+    await ignoreMove()
+    expect([screenOf(s), readLock(s.f.penpot), readBrowserLock(s.fileId)]).toEqual([was, null, null])
+  })
 
-describe('SRS-36 FR-3.2 another layer was moved', () => {
-  // what stopped the first component: its copy is missing, its check did not come, or it had not moved yet
-  const cases = Object.keys(PARENTS).flatMap((kind) => [1, 2].flatMap((rest) => ['copy missing', 'unchecked', 'not moved']
-    .map((cut) => [kind, rest, cut])))
-
-  it.each(cases)('SRS-36 FR-3.2, FR-4.2: %s screen, %i left, %s: Continue finishes', async (kind, rest, cut) => {
-    reset()
-    localStorage.clear()
-    const s = moveFile()
-    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
-      JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
-    const screen = s.screen(kind)
-    const units = ['Button / A', 'Button / B', 'Button / C'].slice(0, 1 + rest).map((name) => s.main(screen, name))
-    const other = s.inside(screen, 'rect', { name: 'neighbor', ...(kind === 'plain' && { y: 400 }) })
-    if (kind === 'grid') {
-      s.f.record(screen).grid.rows.push({ type: 'flex', value: 1 })
-      for (const [i, id] of [...units, other].entries()) s.f.record(id).layoutCell = { row: 1 + Math.floor(i / 2), column: 1 + (i % 2), rowSpan: 1, columnSpan: 1 }
-    }
-    s.f.layout()
-    const copies = (i) => s.kids(screen).filter((id) => id !== units[i] && s.shape(id).component?.()?.id === s.componentOf(units[i]).id)
-    const run = (await dispatchClientQuery(T.MOVE_BEGIN, { fromPanel: true, label: 'before', units: units.map((id) => ({ id, homeId: s.home })) })).payload.runId
-    const state = (await dispatchClientQuery(T.READ_DS, { part: 'units', ids: [units[0]], homeIds: [], from: 0 })).payload.units[0]
-    if (cut !== 'not moved') await dispatchClientQuery(T.MOVE_UNIT, { fromPanel: true, runId: run, target: { id: units[0], type: 'layer' }, expects: { ...state, homeId: s.home, mates: [] } })
-    resetMove()
-    const lock = readLock(s.f.penpot)
-    lock.units[0].st = 'moving'
-    writeLock(s.f.penpot, lock)
-    if (cut === 'copy missing') s.shape(copies(0)[0]).remove()
-    PARENTS[kind].move(s, other)
-    s.f.layout()
-    const stands = PARENTS[kind].at(s, other)
-    __setDsMoveTransport((type, payload) => dispatchClientQuery(type, payload))
-    __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
-    await checkLock()
-    let presses = 0
-    const asked = []
-    while ($dsMove.get().notice?.kind === 'interrupted' && presses < 4) {
-      asked.push($dsMove.get().notice.text)
-      presses += 1
-      await continueMove()
-    }
-    expect(presses).toBe(cut === 'copy missing' ? 2 : 1)
-    expect(asked.at(-1)).toContain(MOVED)
-    expect(units.map((id, i) => [s.shape(id).parent.id === s.home, copies(i).length])).toEqual(units.map(() => [true, 1]))
-    expect(PARENTS[kind].at(s, other)).toEqual(stands)
-    expect(readLock(s.f.penpot)).toBeNull()
+  it('a hole in a grid that moved: Go back puts the component back, and what the user moved stays', async () => {
+    const s = await ask('missing and moved')
+    const at = s.shape(s.screen).x
+    expect($dsMove.get().notice.can.back).toBe(true)
+    await putBack()
+    expect([s.shape(s.units[0]).parent.id, s.placeOf(s.units[0]), s.shape(s.screen).x]).toEqual([s.screen, s.was, at])
+    expect([readLock(s.f.penpot), $dsMove.get().notice.kind]).toEqual([null, 'restored'])
+    expect($dsMove.get().notice.text).toBe('Button / A in Checkout is back. 1 of 2 components stay moved.')
     expect(await checkLock()).toBe(false)
   })
 })

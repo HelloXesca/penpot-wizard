@@ -4,13 +4,15 @@
 // Penpot takes a move back and the tab is reloaded while its copy waits, a Continue is refused or stopped before its
 // repair, some screens hold a variant set, and the browser can be ahead of the file. A reload during a unit is the file as Penpot can have saved
 // it: the unit not begun, done but unchecked, the main still in its screen, or the screen without its copy (part 6.9).
-// Part 6.14: screens also without a layout or in a row that closes up, and the user moves a screen or changes a layer
-// before the components; after such a change three Continues may follow with nothing in the way.
+// Part 6.15: screens also without a layout or in a row that closes up. Between an interruption and an answer somebody
+// moves, turns or resizes a screen, widens, deletes or adds a layer, or resizes a copy or an original. Then a question
+// without Continue writes nothing on Continue, Go back puts back for sure or is not offered, and a question with
+// Continue ends in one click.
 import './beautyMemoryStorage'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
-  $dsMove, approve, checkLock, continueMove, ignoreMove, makePlan, startRun, stopRun, takeWayOut, __setDsMoveTransport,
-  resetDsMoveStoreForTests,
+  $dsMove, approve, checkLock, continueMove, ignoreMove, makePlan, putBack, startRun, stopRun, takeWayOut,
+  __setDsMoveTransport, resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
 import { __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -24,51 +26,27 @@ import { setRelocationBuilt } from '../../utils/relocationSwitch.js'
 
 setRelocationBuilt(true)
 
-const sabotage = vi.hoisted(() => ({ browser: false, pagePlaces: false, reflowWrong: false }))
-// the lock keeps places on the page again, as before part 6.14
-vi.mock('../../plugin/moveLockFile.js', async (original) => {
-  const real = await original()
-  const at = (id) => globalThis.penpot.currentFile.pages.map((p) => p.getShapeById(id)).find(Boolean)
-  // a box kept from the corner of `parent`, as one on the page
-  const onPage = (parent) => {
-    const [x, y] = real.origin(parent)
-    return ([dx, dy, w, h]) => [dx + x, dy + y, w, h]
-  }
-  const kids = (parent, list) => list.map(([id, ...box]) => [id, ...onPage(parent)(box)])
-  const bad = (fn, spoilt) => (...args) => (sabotage.pagePlaces ? spoilt(fn(...args), ...args) : fn(...args))
-  const spoilt = {
-    ...real,
-    origin: (parent) => (sabotage.pagePlaces ? [0, 0] : real.origin(parent)),
-    off: bad(real.off, (box, shape, parent = shape.parent) => onPage(parent)(box)),
-    placeOf: bad(real.placeOf, (place, shape) => ({ ...place, box: onPage(shape.parent)(place.box) })),
-    placesOf: bad(real.placesOf, (places, parent) => ({ ...places, kids: kids(parent, places.kids) })),
-    buildLock: bad(real.buildLock, (lock) => ({
-      ...lock,
-      units: lock.units.map((u) => ({ ...u, box: onPage(at(u.p))(u.box) })),
-      rest: Object.fromEntries(Object.entries(lock.rest).map(([p, places]) => [p, { ...places, kids: kids(at(p), places.kids) }])),
-    })),
-    readDesign: bad(real.readDesign, (reads, pp, lock) => Object.fromEntries(lock.units.map((u) => {
-      const read = reads[u.id]
-      const parent = at(u.p)
-      return [u.id, { ...read, copies: read.copies.map((c) => ({ ...c, box: onPage(parent)(c.box) })), kids: kids(parent, read.kids) }]
-    }))),
-  }
-  // the part the panel judges reads the design inside the module
-  spoilt.lockPart = (asked) => {
-    const out = real.lockPart(asked)
-    return out.reads ? { ...out, reads: spoilt.readDesign(globalThis.penpot, asked.lock ?? out.file) } : out
-  }
-  return spoilt
-})
-// the plugin takes a copy that its row pushed along for one that it placed wrong
+const sabotage = vi.hoisted(() => ({ browser: false, alwaysPasses: false, resizes: false }))
+// a check that passes whatever it finds
 vi.mock('../../utils/moveLock.js', async (original) => {
   const real = await original()
   return {
     ...real,
     verdictsOf: (lock, reads, saved, laid) => {
-      if (!sabotage.reflowWrong) return real.verdictsOf(lock, reads, saved, laid)
-      return Object.fromEntries(Object.entries(real.verdictsOf(lock, reads, saved))
-        .map(([id, v]) => [id, { ...v, faults: v.faults.map((f) => (f === 'reflow' ? 'misplaced' : f)) }]))
+      const out = real.verdictsOf(lock, reads, saved, laid)
+      return laid && sabotage.alwaysPasses ? { ...out, [laid]: { state: 'finished', left: [] } } : out
+    },
+  }
+})
+// a Go back that also resizes the original
+vi.mock('../../plugin/moveKind.js', async (original) => {
+  const real = await original()
+  return {
+    ...real,
+    returnMain: (pp, target, made) => {
+      real.returnMain(pp, target, made)
+      const main = sabotage.resizes && pp.currentPage.getShapeById(target.id)
+      if (main) main.resize(main.width + 1, main.height)
     },
   }
 })
@@ -97,7 +75,7 @@ function reset() {
 }
 
 afterEach(() => {
-  Object.assign(sabotage, { browser: false, pagePlaces: false, reflowWrong: false })
+  Object.assign(sabotage, { browser: false, alwaysPasses: false, resizes: false })
   reset()
   delete globalThis.penpot
   vi.restoreAllMocks()
@@ -152,8 +130,6 @@ async function walk(seed, reached, spoil = {}) {
   // the mains the user moved home: they are finished (FR-2.3)
   const byHand = new Set()
   let lostFile = false
-  // the question the user answered with Continue
-  let read = ''
   // a main moved home while the question stands: it is judged anew only at the next look
   let old = false
   // the copies the user placed: no run may take one away
@@ -210,28 +186,49 @@ async function walk(seed, reached, spoil = {}) {
     reached.add('somebody else changed a neighbour')
   }
   const blur = () => { blurred ||= inProgress() || (damaged() && !!(readLock(s.f.penpot) || readBrowserLock(fileId))) }
-  /** FR-4.7: the screen moved, or a layer before the components widened or taken away. */
+  const turn = (id) => {
+    const rec = s.f.record(id)
+    rec.rotation = ((rec.rotation ?? 0) + 15) % 360
+    rec.childIds.forEach(turn)
+  }
+  /** FR-4.7: one change of a screen, of a layer in it, or of a copy or an original of the run. */
+  let frameChanged = false
   const byHandChange = () => {
-    const what = Math.floor(next() * 3)
-    if (what === 0 || !title || !s.shape(title)) {
+    const what = Math.floor(next() * 7)
+    const i = Math.floor(next() * mains.length)
+    blur()
+    frameChanged = what === 0 || what === 3 || what === 4
+    if (what === 1 && title && s.shape(title) && s.f.record(title).width < 200) {
+      s.f.record(title).width += 60
+      put.widths[title] += 60
+      reached.add('a layer before was widened')
+    } else if (what === 2 && title && s.shape(title)) {
+      s.shape(title).remove()
+      reached.add('a layer before was deleted')
+    } else if (what === 3) {
+      turn(screen)
+      reached.add('the user turned a screen')
+    } else if (what === 4) {
+      s.f.record(screen).width += 100
+      reached.add('the user resized a screen')
+    } else if (what === 5) {
+      s.inside(screen, 'rect', { x: 500, y: 500, width: 10, height: 10 })
+      reached.add('the user added a layer')
+    } else if (what === 6 && s.shape(mains[i])) {
+      const id = ours(i)[0] ?? mains[i]
+      s.f.record(id).width += 10
+      reached.add(id === mains[i] ? 'the user resized an original' : 'the user resized a copy')
+    } else {
       s.shape(screen).parentX += 3000
       s.shape(screen).parentY += 100
       put.at = [s.f.record(screen).x, s.f.record(screen).y]
       reached.add('the user moved a screen')
-    } else if (what === 1 && s.f.record(title).width < 200) {
-      blur()
-      s.f.record(title).width += 60
-      put.widths[title] += 60
-      reached.add('a layer before was widened')
-    } else {
-      blur()
-      s.shape(title).remove()
-      reached.add('a layer before was deleted')
     }
     s.f.layout()
   }
-  // after a change by hand the user may click Continue with nothing else in the way
+  // after a change by hand the user may answer with nothing else in the way
   let calm = false
+  const writes = () => s.f.calls.filter((c) => /^(set:|shape\.|component\.|flex\.|grid\.)/.test(c))
 
   const cells = () => Object.assign(s.kids(screen).map((id) => [id, { ...s.f.record(id).layoutCell }]),
     { columns: s.f.record(screen).grid.columns.length })
@@ -281,9 +278,12 @@ async function walk(seed, reached, spoil = {}) {
 
   const transport = async (type, payload) => {
     if (dead) throw new Error('closed')
-    if (calm) {
+    if (calm && !(spoil.noFrame && type === T.READ_DS)) {
       if (type === T.MOVE_MEND && spoil.neighbour) s.f.record(neighbour).width += 1
-      return dispatchClientQuery(type, payload)
+      if (type === T.MOVE_MEND && spoil.keeps && !payload.back) s.f.control.ignore = (name) => name === 'remove'
+      const answer = await dispatchClientQuery(type, payload)
+      s.f.control.ignore = null
+      return answer
     }
     // the id of a run is made of the time, so no two begin at the same one
     if (type === T.MOVE_BEGIN) now += 1
@@ -311,14 +311,10 @@ async function walk(seed, reached, spoil = {}) {
     const cell = type === T.MOVE_UNIT && grid && s.shape(payload.target.id).layoutCell
     const at = cell ? { row: cell.row, column: cell.column } : null
     const others = type === T.MOVE_UNIT && grid ? cells() : []
+    if (type === T.MOVE_MEND && spoil.keeps && !payload.back) s.f.control.ignore = (name) => name === 'remove'
     const reply = await dispatchClientQuery(type, payload)
     if (type === T.MOVE_MEND && spoil.neighbour) s.f.record(neighbour).width += 1
     s.f.control.ignore = null
-    // FR-3.2: a layer stays where it is only after the question has said so
-    if (type === T.MOVE_MEND && payload.accept) {
-      if (!/not where (it was|they were) before the move|in another order or cell/.test(read)) oops.push('accepted_unasked')
-      else if (reply.success) reached.add('a moved layer accepted')
-    }
     if (type === T.MOVE_UNIT && !older && reply.payload.why?.[payload.target.id]?.startsWith('rest')) oops.push('not_ours')
     // Penpot takes the move back and the copy stays; the tab is reloaded before the plugin can remove it
     if (type === T.MOVE_UNIT && reply.payload.fixed?.length && reply.payload.copyId && chance(0.08)) {
@@ -331,8 +327,15 @@ async function walk(seed, reached, spoil = {}) {
       for (const [id, read] of Object.entries(reply.payload.reads)) {
         const u = (payload.lock ?? reply.payload.file).units.find((x) => x.id === id)
         read.copies = read.main?.parent === u.h ? [{ id: u.copy ?? 'any', box: u.box, i: u.i, cell: u.cell }] : []
-        read.kids = []
-        read.count = -1
+        read.kids = (payload.lock ?? reply.payload.file).rest?.[u.p]?.kids ?? reply.payload.file?.rest?.[u.p]?.kids ?? []
+      }
+    }
+    // the panel does not look at where a screen stands
+    if (type === T.READ_DS && spoil.noFrame && reply.payload.reads) {
+      const lock = payload.lock ?? reply.payload.file
+      for (const u of lock.units) {
+        const kept = lock.rest?.[u.p] ?? reply.payload.file?.rest?.[u.p]
+        if (kept && reply.payload.reads[u.id]) reply.payload.reads[u.id].f = kept.f
       }
     }
     if (type === T.MOVE_BEGIN && reply.success) {
@@ -396,7 +399,6 @@ async function walk(seed, reached, spoil = {}) {
       }
     } else if (at < 0.45) {
       const asked = $dsMove.get().notice?.kind === 'interrupted'
-      read = asked ? $dsMove.get().notice.text : ''
       await continueMove()
       if (asked && !damaged()) reached.add('continued')
     } else if (at < 0.52) {
@@ -450,14 +452,28 @@ async function walk(seed, reached, spoil = {}) {
     else if (at < 0.97) {
       byHandChange()
       await checkLock()
-      if (chance(0.7) && $dsMove.get().notice?.kind === 'interrupted') {
+      const notice = () => $dsMove.get().notice
+      // a screen that moved, turned or changed its size is not as it was left, whatever is half done on it
+      if (frameChanged && damaged() && !losses && !lostFile && notice()?.kind === 'interrupted' && notice().can.go) return 'hands_off_changed'
+      if (chance(0.7) && notice()?.kind === 'interrupted') {
         calm = true
-        for (let press = 0; press < 3 && $dsMove.get().notice?.kind === 'interrupted'; press += 1) await continueMove()
+        const { can } = notice()
+        if (can.go) {
+          await continueMove()
+          if (notice()?.kind === 'interrupted') return 'continue_ends'
+          reached.add('continued after a change by hand')
+        } else {
+          s.f.calls.length = 0
+          await continueMove()
+          if (writes().length) return 'hands_off_changed'
+          reached.add('a question without Continue')
+          if (can.back) {
+            await putBack()
+            if (notice()?.kind === 'interrupted' && /can't confirm its place/.test(notice().text)) return 'go_back_sure'
+            reached.add('put back after a change by hand')
+          }
+        }
         calm = false
-        const left = $dsMove.get().notice
-        // what no click takes: a missing or extra copy, something outside, another number of rows or columns
-        if (left?.kind === 'interrupted' && !/is missing|extra copy|lies outside|more row or column/.test(left.text)) return 'continue_ends'
-        reached.add('continued after a change by hand')
       }
     } else if (!noHome) {
       // the user moves a main home by hand that no run has begun
@@ -473,6 +489,7 @@ async function walk(seed, reached, spoil = {}) {
       }
     }
     if (dead) await reload()
+    calm = false
     if (oops.length) return oops[0]
     if ([...users].some((id) => !s.shape(id))) return 'user_copy_kept'
     // what the walk put somewhere is there still
@@ -512,9 +529,11 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     const reached = new Set()
     expect(await first(RUNS, {}, reached)).toBeNull()
     expect([...reached].sort()).toEqual([
-      'a grid screen', 'a home made by the run', 'a moved layer accepted', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
+      'a grid screen', 'a home made by the run', 'a question about damage', 'continued', 'ignored', 'reloaded while a copy waits',
       'reloaded with a unit extra', 'reloaded with a unit missing', 'reloaded with a unit untouched', 'reloaded with a unit whole',
       'somebody else changed a neighbour', 'the browser ahead of the file',
+      'a question without Continue', 'put back after a change by hand', 'the user turned a screen', 'the user resized a screen',
+      'the user added a layer', 'the user resized an original', 'the user resized a copy',
       'a repair refused', 'a variant set', 'the user added a copy', 'the user moved a copy', 'the user moved a main home',
       'a screen without layout', 'a row that closes up', 'the user moved a screen', 'a layer before was widened',
       'a layer before was deleted', 'continued after a change by hand',
@@ -526,8 +545,9 @@ describe('SRS-36 the model of an interrupted move, on the real code', () => {
     ['no lock in the file after a reload', 'never_silent', () => {}, { noFile: true }],
     ['a verdict that does not look at the copy', 'never_silent', () => {}, { noCopy: true }],
     ['locks that go with a unit unchecked', 'cleared_when_checked', () => {}, { early: true }],
-    ['places kept on the page', 'inside_when_done', () => { sabotage.pagePlaces = true }, { blind: true }],
-    ['a pushed copy judged as misplaced', 'continue_ends', () => { sabotage.reflowWrong = true }, {}],
+    ['a verdict that does not see a screen move', 'hands_off_changed', () => {}, { noFrame: true, blind: true }],
+    ['a check that always passes', 'cleared_when_checked', () => { sabotage.alwaysPasses = true }, { keeps: true }],
+    ['a Go back that resizes the original', 'go_back_sure', () => { sabotage.resizes = true }, {}],
     ['a repair that writes a neighbour', 'hands_off', () => {}, { neighbour: true }],
   ])('AC-1: with %s the walks break %s', async (_name, invariant, set, spoil) => {
     set()

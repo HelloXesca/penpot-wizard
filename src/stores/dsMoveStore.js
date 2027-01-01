@@ -7,11 +7,11 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { isFromPluginHost } from '@/utils/messageSource';
 import { HOME, inHome, placeKind, storedOf } from '@/utils/dsHome';
 import { buildPlan, chosen, INITIAL_MOVE, runReducer } from '@/utils/dsMove';
-import { judgeLock, pickLock, sameAsApproved } from '@/utils/moveLock';
+import { answers, judgeLock, pickLock, sameAsApproved } from '@/utils/moveLock';
 import {
   clearBrowserLock, endedRuns, holdTab, pushEnded, readBrowserLock, tabLive, writeBrowserLock,
 } from '@/utils/moveLockStorage';
-import { interruptedText, MOVE_TEXTS, saysMoved } from '@/assets/moveTexts';
+import { interruptedText, MOVE_TEXTS } from '@/assets/moveTexts';
 import { relocationBuilt } from '@/utils/relocationSwitch';
 import { $dsHomeMarks, chooseHome, readHome, WORK_MS } from '@/stores/dsHomeStore';
 import { $fix, $moveRunning } from '@/stores/fixStore';
@@ -26,6 +26,7 @@ const ROLLBACK_MS = 10000; // Penpot tells of an undone change a few seconds aft
 const RETRY_MS = 3000; // a copy that could not be removed yet is tried again
 const CHECK_TRIES = 3;
 const SHOW_MS = 50; // the message box takes the focus back first when a turn ends
+const SECOND_READ_MS = 1000; // a font or a layout can be late after opening
 
 export const $dsMove = atom(INITIAL_MOVE);
 
@@ -45,6 +46,8 @@ let retryTimer = null;
 let found = null; // SRS-36 FR-2: a lock that asks for something: { action, fileId, lock, verdicts, summary }
 let keptRun = null; // the run whose locks stayed for copies that wait after a rollback
 let browserRun = null; // the lock of the run that goes on, as this browser stores it: { fileId, lock, rest }
+let secondReadMs = SECOND_READ_MS;
+let readAgain = false; // SRS-36 FR-2.2: once per opening, before a screen is first called changed
 
 const dispatch = (event) => $dsMove.set(runReducer($dsMove.get(), event));
 const patch = (p) => $dsMove.set({ ...$dsMove.get(), ...p });
@@ -334,13 +337,13 @@ const refused = (reason) => ({ kind: 'refused', text: MOVE_TEXTS.refused[reason]
 
 /** FR-3.2: the interrupted units are set right first, each on its page. The first that fails ends the run. */
 async function mendUnits(runId, mends) {
-  for (const { id, still, accept, missing, name, screen, pageId } of mends) {
+  for (const { id, still, missing, name, screen, pageId } of mends) {
     if (!stateIs('running')) return;
     if (!await openPage(pageId)) {
       dispatch({ type: 'page-changed' });
       return;
     }
-    const res = await send(T.MOVE_MEND, { runId, id, accept });
+    const res = await send(T.MOVE_MEND, { runId, id });
     if (!res.success) {
       dispatch({ type: 'stop' });
       return;
@@ -460,7 +463,10 @@ const dropQuestion = () => {
 };
 
 /** The message of a lock that asks: its parts are read from the design (SRS-36 FR-3.6). */
-const question = (why) => ({ kind: 'interrupted', ...interruptedText(found.summary), why });
+const question = (why) => {
+  const can = answers(found.summary);
+  return { kind: 'interrupted', ...interruptedText(found.summary, can), can, why };
+};
 
 /**
  * Asks the plugin to remove a lock that asks nothing, or that the user answered: `how` is `{ seen }`, the lock as
@@ -493,6 +499,11 @@ async function judgeOnce() {
     await settleLocks(fileId, run, endedRuns().includes(run) ? { clear: true } : { seen: judged.lock });
     return false;
   }
+  if (judged.summary?.changed && !readAgain) {
+    readAgain = true;
+    await new Promise((r) => setTimeout(r, secondReadMs));
+    return judgeOnce();
+  }
   found = { ...judged, fileId };
   noticed(judged.action === 'other' ? { kind: 'other', text: MOVE_TEXTS.someoneElse } : question());
   return true;
@@ -518,7 +529,7 @@ async function judgeLocks() {
   }
 }
 
-const shownAs = () => found?.summary && JSON.stringify([found.lock.run, interruptedText(found.summary)]);
+const shownAs = () => found?.summary && JSON.stringify([found.lock.run, question()]);
 
 /**
  * True when the question still stands as the user read it: it is judged again first, and when the run or the words
@@ -559,12 +570,12 @@ export async function checkLock() {
  * places are set right and the rest is moved. A unit that changed since the first approval is left out and named.
  */
 export async function continueMove() {
-  if (!await stillAsked()) return;
+  if (!await stillAsked() || found.summary.changed) return;
   const { lock, verdicts, summary } = found;
-  const half = lock.units.filter((u) => verdicts[u.id].state === 'half');
+  const half = lock.units.filter((u) => verdicts[u.id].left.length);
   // a main that is still in its screen is moved by the run, after its repair
-  const still = (u) => verdicts[u.id].still || verdicts[u.id].faults.includes('extra');
-  const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' || still(u));
+  const still = (u) => verdicts[u.id].left.includes('extra');
+  const todo = lock.units.filter((u) => verdicts[u.id].state === 'untouched' && (!verdicts[u.id].left.length || still(u)));
   const plan = await readPlan(new Set(todo.map((u) => u.id)));
   // the question stays, with what stood in the way
   if (!plan) {
@@ -582,9 +593,7 @@ export async function continueMove() {
   });
   changed.push(...plan.left.filter((u) => of(u.id)).map((u) => u.name));
   const mends = half.map((u) => ({
-    pageId: u.pg, still: still(u), missing: verdicts[u.id].faults.includes('missing'),
-    // the question has said that a layer moved: Continue keeps it there
-    accept: saysMoved(summary, u.id),
+    pageId: u.pg, still: still(u), missing: verdicts[u.id].left.includes('missing'),
     ...summary.faults.find((f) => f.id === u.id),
   }));
   if (!mends.length && !chosen({ units }).length) {
@@ -608,15 +617,19 @@ export async function continueMove() {
   if (['refused', 'read'].includes(notice?.kind) && found) noticed(question(notice.text));
 }
 
-/** FR-3.3: changes nothing in the design and removes both locks. */
+/** FR-3.3: changes nothing in the design and removes both locks. What stays missing is said once more. */
 export async function ignoreMove() {
   if (!await stillAsked()) return;
-  await settleLocks(found.fileId, found.lock.run, { clear: true });
+  const { fileId, lock, summary } = found;
+  const missing = summary.faults.filter((f) => f.left.includes('missing'));
+  await settleLocks(fileId, lock.run, { clear: true });
+  forgetRun();
+  if (missing.length) noticed({ kind: 'kept', text: missing.map((f) => MOVE_TEXTS.staysMissing(f.name, f.screen)).join(' ') });
 }
 
-/** FR-3.4: the version from before the move. The view asks first. */
+/** FR-3.4: the version from before the move, offered while no screen of the run differs. The view asks first. */
 export async function goBack() {
-  if (!await stillAsked()) return;
+  if (!await stillAsked() || !answers(found.summary).restore) return;
   const { fileId, lock } = found;
   const res = await send(T.RESTORE_VERSION, { createdAt: lock.ver.createdAt, label: lock.ver.label, wait: true });
   if (!res.success) {
@@ -627,6 +640,60 @@ export async function goBack() {
   found = null;
   dispatch({ type: 'new-plan' });
   noticed({ kind: 'restored', text: MOVE_TEXTS.restored });
+}
+
+/** The unfinished components go back one by one, each on its page; the first that does not ends it. */
+async function putBackUnits({ fileId, lock, summary }) {
+  const { openPageId } = await readHomeNow();
+  let page = openPageId;
+  let res;
+  for (const { id } of summary.faults) {
+    const unit = lock.units.find((u) => u.id === id);
+    if (unit.pg !== page) {
+      await send(T.OPEN_PAGE, { pageId: unit.pg });
+      page = unit.pg;
+    }
+    res = await send(T.MOVE_MEND, { runId: lock.run, id, back: true, seen: lock });
+    if (!res.success) {
+      if (res.payload?.reason === 'unsure') {
+        // also in the browser, for when the lock of the file is gone
+        unit.x = 2;
+        const { rest, ...mine } = lock;
+        writeBrowserLock(fileId, mine, rest);
+      }
+      break;
+    }
+  }
+  if (page !== openPageId) await send(T.OPEN_PAGE, { pageId: openPageId });
+  return !!res?.success;
+}
+
+/** FR-3.4: Go back on a screen that changed: only the unfinished components are put back, and nothing else is written. */
+export async function putBack() {
+  if (locked || $isStreaming.get() || $fix.get().running) return;
+  locked = true;
+  let release;
+  try {
+    if (!await stillAsked() || !answers(found.summary).back) return;
+    const asked = found;
+    const { fileId, lock, summary } = asked;
+    ended = new Promise((r) => { release = r; });
+    $moveRunning.set(true);
+    const done = await putBackUnits(asked);
+    if (done) await settleLocks(fileId, lock.run, { seen: lock, left: true });
+    // what is left, or could not be put back, is asked about
+    if (await judgeLocks() || !done) return;
+    dispatch({ type: 'new-plan' });
+    const back = summary.faults.map((f) => MOVE_TEXTS.isBack(f.name, f.screen)).join(' ');
+    noticed({ kind: 'restored', text: `${back} ${MOVE_TEXTS.staysIn(summary.moved, summary.total)}` });
+  } catch {
+    // the question stays as it was
+    await judgeLocks();
+  } finally {
+    locked = false;
+    $moveRunning.set(false);
+    release?.();
+  }
 }
 
 /** The locks stay and the message returns the next time. */
@@ -769,6 +836,7 @@ function onMessage(event) {
     forgetRun();
     held = [];
     found = null;
+    readAgain = false;
     dispatch({ type: 'reload' });
     checkLock();
   }
@@ -795,12 +863,15 @@ $isStreaming.listen((streaming) => {
 
 $openUserTurns.listen((open) => { if (!open) showSoon(); });
 
-export function __setDsMoveTransport(fn) {
+export function __setDsMoveTransport(fn, secondRead = 0) {
   transport = fn;
+  secondReadMs = secondRead;
 }
 
 export function resetDsMoveStoreForTests() {
   transport = null;
+  secondReadMs = SECOND_READ_MS;
+  readAgain = false;
   reading += 1;
   held = [];
   active = null;

@@ -1,6 +1,6 @@
 // SRS-36 FR-1.1, FR-1.3, FR-2.2: the lock in the file and the design read for it (AC-2).
 import { describe, it, expect, afterEach } from 'vitest'
-import { clearLock, mark, placeOf, placesOf, readDesign, readLock, writeLock } from '../moveLockFile.js'
+import { clearLock, mark, placesOf, readDesign, readLock, writeLock } from '../moveLockFile.js'
 import { moveFile } from './moveFixtures.js'
 
 afterEach(() => { delete globalThis.penpot })
@@ -31,7 +31,9 @@ describe('SRS-36 the lock of the file', () => {
   it('keeps the places of the layers in a second key, written once, with the rows and columns of a grid', () => {
     const s = scene()
     expect(JSON.parse(stored(s, 'ds.move'))).not.toHaveProperty('rest')
-    expect(readLock(s.f.penpot).rest[s.screenId]).toEqual({ g: [2, 2], f: [600, 600, 0, 0, 0], kids: [[s.unit, 300, 0, 120, 40]] })
+    expect(readLock(s.f.penpot).rest[s.screenId]).toEqual({
+      g: [2, 2], f: [0, 0, 600, 600, 0, 0, 0], l: expect.any(String), kids: [[s.unit, 300, 0, 120, 40, 0]],
+    })
     s.f.calls.length = 0
     mark(s.f.penpot, s.unit, 'moving', { copy: 'k' })
     expect(s.f.calls).toEqual(['file.setSharedPluginData'])
@@ -53,13 +55,13 @@ describe('SRS-36 the lock of the file', () => {
     s.shape(s.screenId).appendChild(copy)
     s.f.setActivePage(s.p2.id)
     expect(readDesign(s.f.penpot, s.lock)[s.unit]).toMatchObject({
-      main: { parent: s.screenId }, copies: [{ id: copy.id }], count: 2, g: [2, 2],
-      name: 'Secret family / Secret button', screen: 'Secret screen',
+      main: { parent: s.screenId }, copies: [{ id: copy.id }], homeName: 'COMPONENTS', gone: false,
+      name: 'Secret family / Secret button', screen: 'Secret screen', stray: false,
     })
   })
 })
 
-describe('SRS-36 FR-4.7 version 3 of the lock', () => {
+describe('SRS-36 FR-4.7 what the lock and the design keep of a screen', () => {
   const placed = () => {
     const s = moveFile()
     const screenId = s.screen('plain')
@@ -69,21 +71,40 @@ describe('SRS-36 FR-4.7 version 3 of the lock', () => {
     return { ...s, screenId, unit, out, lock: s.lockFor([unit]) }
   }
 
-  it('keeps distances from the corner of the parent, whether the unit lay inside, and the shape of the parent', () => {
+  it('keeps the screen where it stands, and distances and rotation of what is in it', () => {
     const s = placed()
-    expect(s.lock).toMatchObject({ v: 3, units: [{ box: [20, 10, 120, 40], in: true }] })
-    expect(s.lock.rest[s.screenId]).toEqual({ g: null, f: [600, 600, 0, 0, 0], kids: [[s.unit, 20, 10, 120, 40], [s.out, -50, 0, 10, 10]] })
-    expect(placeOf(s.shape(s.out))).toEqual({ box: [-50, 0, 10, 10], in: false })
+    expect(s.lock).toMatchObject({ v: 4, units: [{ box: [20, 10, 120, 40, 0] }] })
+    expect(s.lock.rest[s.screenId]).toEqual({ g: null, f: [70, 30, 600, 600, 0, 0, 0], l: '', kids: [[s.unit, 20, 10, 120, 40, 0], [s.out, -50, 0, 10, 10, 0]] })
     Object.assign(s.f.record(s.screenId), { rotation: 15, flipY: true })
-    expect(placesOf(s.shape(s.screenId)).f).toEqual([600, 600, 15, 0, 1])
+    s.f.record(s.out).rotation = 15
+    const now = placesOf(s.shape(s.screenId))
+    expect([now.f, now.kids[1][5]]).toEqual([[70, 30, 600, 600, 15, 0, 1], 15])
   })
 
   it('measures the page root from the corner of the page, and gives it no shape', () => {
     const s = moveFile()
     const unit = s.main(s.f.penpot.currentPage.root.id, 'Loose', { x: 30, y: 50 })
-    expect(placeOf(s.shape(unit))).toEqual({ box: [30, 50, 120, 40], in: true })
     const root = placesOf(s.f.penpot.currentPage.root)
-    expect([root.f, root.kids.find(([id]) => id === unit)]).toEqual([null, [unit, 30, 50, 120, 40]])
+    expect([root.f, root.l, root.kids.find(([id]) => id === unit)]).toEqual([null, '', [unit, 30, 50, 120, 40, 0]])
+  })
+
+  it('a changed value of a layout or of a track changes what is kept of it', () => {
+    const s = placed()
+    const l = () => placesOf(s.shape(s.screenId)).l
+    const record = s.f.record(s.screenId)
+    const seen = [l()]
+    for (const key of ['dir', 'wrap', 'alignItems', 'justifyContent', 'rowGap', 'columnGap', 'topPadding', 'leftPadding', 'horizontalSizing']) {
+      record.flex = { ...record.flex, [key]: 'x' }
+      seen.push(l())
+    }
+    delete record.flex
+    record.grid = { rows: [{ type: 'flex', value: 1 }], columns: [] }
+    seen.push(l())
+    record.grid.rows[0] = { type: 'fixed', value: 1 }
+    seen.push(l())
+    record.grid.rows[0] = { type: 'fixed', value: 2 }
+    seen.push(l())
+    expect(new Set(seen).size).toBe(seen.length)
   })
 
   it('reads distances, the layout, the shape and what is gone', () => {
@@ -92,12 +113,14 @@ describe('SRS-36 FR-4.7 version 3 of the lock', () => {
     s.shape(s.screenId).appendChild(copy)
     Object.assign(s.f.record(copy.id), { x: 1000, y: 30 })
     const read = () => readDesign(s.f.penpot, s.lock)[s.unit]
-    expect(read()).toMatchObject({ gone: false, lay: false, f: [600, 600, 0, 0, 0], copies: [{ id: copy.id, box: [930, 0, 120, 40], abs: false, in: false }] })
-    expect(read().kids).toContainEqual([s.unit, 20, 10, 120, 40])
+    expect(read()).toMatchObject({ gone: false, lay: false, f: [70, 30, 600, 600, 0, 0, 0], copies: [{ id: copy.id, box: [930, 0, 120, 40, 0], abs: false }] })
+    expect(read().kids).toContainEqual([s.unit, 20, 10, 120, 40, 0])
     s.f.record(s.screenId).flex = { dir: 'row' }
     s.f.record(copy.id).layoutChild = { absolute: true }
     expect(read()).toMatchObject({ lay: true, copies: [{ abs: true }] })
+    s.shape(copy.id).remove()
+    expect(readDesign(s.f.penpot, { units: [{ ...s.lock.units[0], copy: s.out }] })[s.unit].stray).toBe(true)
     s.shape(s.screenId).remove()
-    expect(read()).toMatchObject({ gone: true, lay: false, f: null, copies: [], kids: [] })
+    expect(read()).toMatchObject({ gone: true, lay: false, f: null, l: '', copies: [], kids: [] })
   })
 })

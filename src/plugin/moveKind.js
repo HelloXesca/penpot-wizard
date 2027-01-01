@@ -7,7 +7,7 @@ import { withNaturalOrder } from './beautyTree';
 import { sameValue } from './checkedWrite';
 import { landing } from './dsLanding';
 import { copiesOf, unitState } from './dsReads';
-import { isCopyIn, mark, off, placeOf, placesOf, readLock, writeRest } from './moveLockFile';
+import { isCopyIn, mark, off, placesOf, readLock, writeRest } from './moveLockFile';
 import { dressCopy, layoutLost, layoutOf, writeLayout } from './replaceKind';
 import { appendToCell, placeInParent, putAt } from './utils';
 
@@ -220,7 +220,7 @@ function asBefore(unit, parent, made) {
  * FR-5.7: the main goes back to its parent, place and cell, and the copy goes once the main is there; in a grid the
  * copy has gone a layout earlier (SRS-36 FR-4.6).
  */
-function returnMain(pp, target, made) {
+export function returnMain(pp, target, made) {
   const { unit: was, box: old, copyId, settings } = made;
   const unit = at(pp, target.id);
   const { root } = pp.currentPage;
@@ -360,7 +360,7 @@ export const moveUnit = {
       made.rest = placesBefore(pp, parent, made);
       // the lock says so before the first change of the unit (SRS-36 FR-1.2)
       // FR-4.2: its own place is read just before its move; while a unit of the parent is in progress the older one stays
-      const place = made.unverified ? {} : { ...placeOf(unit), cell: state.cell };
+      const place = made.unverified ? {} : { box: off(unit), cell: state.cell };
       mark(pp, made.lockId, 'moving', { h: expects.homeId, copy: null, i: unit.parentIndex, ...place });
       // a main loose on the page and a variant set leave no copy (FR-5.5); in a grid it comes after a layout
       if (component && !parent.grid) placeCopy(pp, component, parent, made);

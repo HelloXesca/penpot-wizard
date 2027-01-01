@@ -17,7 +17,7 @@ export function hashOf({ name, path, variants }) {
 export function parseLock(text) {
   try {
     const lock = JSON.parse(text);
-    return lock?.v === 3 && Array.isArray(lock.units) ? lock : null;
+    return lock?.v === 4 && Array.isArray(lock.units) ? lock : null;
   } catch {
     return null;
   }
@@ -36,7 +36,7 @@ export function pickLock(file, browser) {
   const units = file.units.map((u) => {
     const b = other.get(u.id);
     if (!b) return u;
-    return { ...u, copy: u.copy ?? b.copy, h: u.h ?? b.h };
+    return { ...u, copy: u.copy ?? b.copy, h: u.h ?? b.h, x: u.x ?? b.x };
   });
   return { ...file, at: Math.max(file.at, browser.at), rest: file.rest ?? browser.rest, units };
 }
@@ -57,101 +57,117 @@ export function ownCopy(u, copies, rest) {
 export const inside = (box, home) => box[0] >= home[0] - 0.5 && box[1] >= home[1] - 0.5
   && box[0] + box[2] <= home[0] + home[2] + 0.5 && box[1] + box[3] <= home[1] + home[3] + 0.5;
 
-/** FR-3.2: what the user is told and what Continue then keeps. */
-export const KEEP = ['shifted', 'slot'];
-export const keepable = (faults) => faults.length > 0 && faults.every((f) => KEEP.includes(f));
-
-/** FR-4.7: a parent that changed its size, rotation or flip. Both hold `f`: [width, height, rotation, flipX, flipY]. */
-export const frameChanged = (rest, read) => !!rest?.f && !!read.f && rest.f.some((v, i) => Math.abs(v - read.f[i]) > 0.5);
-
-/**
- * FR-4.7: what is wrong with where the copy stands, or null: the one rule for the question and for the repair. The boxes
- * are kept inside the parent. Penpot places a child of a layout that is not absolute: only its order or cell says
- * something, and a position that differs asks for one more layout.
- */
-function copyFault(u, copy, read, rest, reflowed, laid) {
-  // the order says something only while nothing was added to the parent or taken from it
-  if (rest && read.count === rest.kids.length && copy.i !== u.i) return 'slot';
-  if (u.cell && (copy.cell ? ['row', 'column', 'rowSpan', 'columnSpan'].some((k) => copy.cell[k] !== u.cell[k]) : read.g)) return 'slot';
-  const off = !reflowed && !sameBox(copy.box, u.box);
-  if (read.lay && !copy.abs) return off && !laid ? 'reflow' : null;
-  // after a resize by hand the kept place says nothing: only a copy that left its parent is wrong
-  if (frameChanged(rest, read)) return u.in && !copy.in ? 'misplaced' : null;
-  return off ? 'misplaced' : null;
-}
-
 /** True when one of the sets that left can have made the parent of `u` lay out again: its own, or one of its screen. */
 export const reflowedBy = (sets, u) => !!u && sets.some((b) => b.p === u.p || (!!b.l && !!u.s && b.s === u.s));
 
 /**
- * The children of a parent that are not where they stood; the copy of the run stands for its main. `kids` and
- * `rest.kids` are [id, dx, dy, width, height], measured from the corner of the parent. A child that is gone says nothing.
+ * FR-4.7: the screen as it was kept. `kids` and `kept.kids` are [id, dx, dy, width, height, rotation] from the corner of
+ * the parent. Pairs of [now, kept] when the ids and their order are the same, else false: the copy of a run stands for
+ * its main, a main that left may be gone, and the ids of `skip` are left out.
  */
-export function shiftedKids(kids, rest, standIns, reflowed) {
-  const now = new Map(kids.map(([id, ...box]) => [id, box]));
-  const from = reflowed ? 2 : 0;
-  return rest.kids.filter(([id, ...was]) => {
-    const box = now.get(standIns.get(id)) ?? now.get(id);
-    return !!box && !sameBox(box.slice(from), was.slice(from));
-  }).map(([id]) => id);
+function pairs(read, kept, { standIns, left, skip }) {
+  const now = read.kids.filter(([id]) => !skip.has(id));
+  const here = new Set(now.map(([id]) => id));
+  const was = kept.kids.flatMap(([id, ...box]) => {
+    const as = here.has(id) ? id : standIns.get(id) ?? id;
+    return !here.has(as) && left.has(id) ? [] : [[as, ...box]];
+  });
+  return was.length === now.length && was.every(([id], i) => id === now[i][0]) && was.map((k, i) => [now[i], k]);
 }
 
-export const shiftedKid = (kids, rest, standIns, reflowed) => shiftedKids(kids, rest, standIns, reflowed)[0];
+const sameFrame = (a, b, from = 0) => (a && b ? sameBox(a.slice(from), b.slice(from)) : a === b);
+
+/** True when the parent and everything in it are as kept. The place of the copy `free` is not compared, only its size. */
+function asKept(read, kept, around, free) {
+  const all = !!kept && sameFrame(read.f, kept.f) && read.l === kept.l && pairs(read, kept, around);
+  return !!all && all.every(([now, was]) => {
+    const from = now[0] === free ? 3 : 1;
+    return sameBox(now.slice(from), was.slice(from));
+  });
+}
+
+const sameCell = (a, b) => !!a && ['row', 'column', 'rowSpan', 'columnSpan'].every((k) => a[k] === b[k]);
 
 /**
- * FR-2.2: 'finished' (nothing is left to do), 'untouched', 'whole' or 'half' with its faults. `read` is what the plugin
- * found of the unit; `context` holds the rest of its parent, the copies that stand for mains, and whether a variant
- * block has left, which moves the layers around it: at any time (`reflowed`), or since the places were read (`since`).
+ * FR-3.4: true when the original can be put back alone: its place is certain. The screen may have moved and other
+ * layers may have moved or changed size (not in a grid); nothing else may differ.
  */
-export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflowed = false, since = reflowed, saved = true, laid = false } = {}) {
-  const finished = { state: 'finished', faults: [] };
-  if (!read?.main) return finished;
-  const inParent = read.main.parent === u.p;
-  const inHome = !!u.h && read.main.parent === u.h;
-  if (!inParent && !inHome) return finished;
-  // FR-2.3: the screen is gone, and no copy can be in it
-  if (read.gone) {
-    if (!inHome) return finished;
-    if (read.home && !inside(read.main.box, read.home)) return { state: 'half', faults: ['outside'] };
-    return { state: 'whole', faults: [] };
-  }
-  const copy = u.bare ? null : ownCopy(u, read.copies, rest);
-  // checked in the file: all was in its place then, so what differs now is the user's doing
+function canGoBack(u, read, kept, around, copies) {
+  const [copy, more] = copies;
+  if (u.x || u.bare || !kept || more || (copy && copy.id !== u.copy) || read.stray) return false;
+  if (!sameBox(read.main.box.slice(2), u.box.slice(2)) || !sameFrame(read.f, kept.f, 2) || read.l !== kept.l) return false;
+  if (copy && u.cell && !sameCell(copy.cell, u.cell)) return false;
+  const all = pairs(read, kept, around);
+  return !!all && all.every(([now, was]) => {
+    const compared = now[0] === copy?.id ? !read.lay : !!kept.g && now[0] !== u.id;
+    return !compared || sameBox(now.slice(1), was.slice(1));
+  });
+}
+
+const GONE = { state: 'gone', left: [] };
+const FINISHED = { state: 'finished', left: [] };
+const UNTOUCHED = { state: 'untouched', left: [] };
+
+/**
+ * FR-2.2, FR-4.7: 'gone' (nothing of it is ours any more), 'finished' (moved, all in place), 'untouched' (the screen is
+ * as the plugin left it; `left` says what is still to do) or 'changed' (it is not, or the plugin cannot tell: nothing is
+ * written). The one rule for the question and for the check after a repair. `around` holds the copies that stand for
+ * mains, the mains that left and the copies beside a main. `laid` says that the parent was just laid out.
+ */
+export function unitVerdict(u, read, { rest: kept = null, around = { standIns: new Map(), left: new Set(), skip: new Set() }, saved = true, laid = false } = {}) {
+  const inParent = read?.main?.parent === u.p;
+  const inHome = !!u.h && read?.main?.parent === u.h;
+  if (!inParent && !inHome) return GONE;
+  if (read.gone) return inHome && !(saved && u.st === 'todo') ? FINISHED : GONE;
+  const own = u.bare ? null : ownCopy(u, read.copies, kept);
+  // checked in the file: all was in its place then, so what differs now is the user's doing; except that Penpot can have
+  // taken the move back and left the copy the lock names
   if (saved && u.st === 'checked') {
-    // except that Penpot can have taken the move back and left the copy the lock names
-    if (inParent && !!copy && copy.id === u.copy) return { state: 'half', faults: ['extra'] };
-    return inHome && (u.bare || copy) ? { state: 'whole', faults: [] } : finished;
+    if (!(inParent && own && own.id === u.copy)) return inHome && (u.bare || own) ? FINISHED : GONE;
+  } else if (saved && u.st === 'todo' && inHome) return GONE;
+  const before = kept && new Set(kept.kids.map(([id]) => id));
+  const copies = !own ? [] : read.copies.filter((c) => c.id === own.id || (own.id !== u.copy && !before?.has(c.id)));
+  const outside = inHome && !!read.home && !inside(read.main.box, read.home);
+  const back = () => canGoBack(u, read, kept, around, copies);
+  const changed = (...left) => ({ state: 'changed', left: outside ? [...left, 'outside'] : left, back: back() });
+  const untouched = (left) => ({ state: 'untouched', left: [left], back: back() });
+  // FR-3.2: a repair that did not pass its check is not tried again
+  if (u.x) return changed((inParent && own && 'extra') || (inHome && !u.bare && !own && 'missing') || 'unchecked');
+  if (inParent && !own) return UNTOUCHED;
+  if (u.bare) return outside ? untouched('outside') : FINISHED;
+  if (inParent) {
+    const ours = own.id === u.copy && copies.length === 1 && !read.stray && asKept(read, kept, around);
+    return ours ? untouched('extra') : changed('extra');
   }
-  // the file says the run never began this unit: who moved it home was the user (FR-2.3)
-  if (saved && u.st === 'todo' && inHome) return finished;
-  const faults = [];
-  let layer;
-  let layers;
-  if (inHome && !u.bare && !copy) faults.push('missing');
-  if (copy) {
-    if (inParent) faults.push('extra');
-    const fault = copyFault(u, copy, read, rest, reflowed, laid);
-    if (fault) faults.push(fault);
-  }
-  if (inHome && read.home && !inside(read.main.box, read.home)) faults.push('outside');
-  if (u.st === 'moving' && rest) {
-    if (rest.g && read.g && (rest.g[0] !== read.g[0] || rest.g[1] !== read.g[1])) faults.push('tracks');
-    // a layout that a set has left places its children anew
-    else if (!(since && u.l)) {
-      // FR-4.7: where the place of the copy says nothing, it is not one of the other layers either
-      const free = !!copy && ((read.lay && !copy.abs) || frameChanged(rest, read));
-      const others = free ? { ...rest, kids: rest.kids.filter(([id]) => id !== u.id) } : rest;
-      const moved = shiftedKids(read.kids, others, standIns, since);
-      if (moved.length) {
-        faults.push('shifted');
-        [layer] = moved;
-        layers = moved.length;
-      }
+  const free = own && read.lay && !own.abs ? own.id : null;
+  const fits = sameBox(read.main.box.slice(2), u.box.slice(2)) && copies.length < 2 && !read.stray
+    && !(own && u.cell && !sameCell(own.cell, u.cell)) && asKept(read, kept, around, free);
+  if (!own) return fits ? untouched('missing') : changed('missing');
+  // FR-4.5: Penpot can still have to place the copy in its layout
+  const stale = fits && !!free && !asKept(read, kept, around);
+  if (!fits || (stale && laid)) return changed('unchecked');
+  if (outside) return untouched('outside');
+  return stale ? untouched('layout') : FINISHED;
+}
+
+/** What the design holds of the run around every component: see `pairs`. */
+function aroundOf(lock, reads) {
+  const around = { standIns: new Map(), left: new Set(), skip: new Set() };
+  for (const u of lock.units) {
+    const read = reads[u.id];
+    if (!read) continue;
+    const copy = !u.bare && ownCopy(u, read.copies, lock.rest?.[u.p]);
+    if (read.main?.parent !== u.p) {
+      // one that no run has begun was taken out by somebody else: its screen is not as it was
+      if (u.st !== 'todo' || u.copy) around.left.add(u.id);
+      if (copy) around.standIns.set(u.id, copy.id);
+    } else if (copy && copy.id === u.copy) {
+      // a screen read after its move holds the copy where Penpot has put the original back
+      around.skip.add(copy.id);
+      around.standIns.set(copy.id, u.id);
     }
   }
-  // `still`: the main is in its screen yet, with no copy beside it, so the run has to move it
-  if (faults.length) return { state: 'half', faults, still: (inParent && !copy) || undefined, layer, layers };
-  return { state: inHome ? 'whole' : 'untouched', faults };
+  return around;
 }
 
 /**
@@ -159,57 +175,97 @@ export function unitVerdict(u, read, { rest = null, standIns = new Map(), reflow
  * is the id of the unit whose parent was just laid out.
  */
 export function verdictsOf(lock, reads, saved, laid) {
-  const standIns = new Map();
-  for (const u of lock.units) {
-    const copy = !u.bare && reads[u.id] && ownCopy(u, reads[u.id].copies, lock.rest?.[u.p]);
-    if (copy) standIns.set(u.id, copy.id);
-  }
-  const left = lock.units.filter((u) => u.bare && reads[u.id]?.main?.parent !== u.p);
-  // the places of a parent are read again before each of its components: only a set in progress is not in them
-  const moving = left.filter((u) => u.st === 'moving');
+  const around = aroundOf(lock, reads);
   return Object.fromEntries(lock.units.map((u) => [u.id, unitVerdict(u, reads[u.id], {
-    rest: lock.rest?.[u.p], standIns, reflowed: reflowedBy(left, u), since: reflowedBy(moving, u), saved, laid: laid === u.id,
+    rest: lock.rest?.[u.p], around, saved, laid: laid === u.id,
   })]));
 }
 
+/** True when something of this unit is not settled. */
+export const unsettled = (verdict) => verdict.state === 'changed' || verdict.left.length > 0;
+
 /**
- * SRS-36 FR-1.4, FR-2.3: the one rule for locks that go without Ignore: never while a unit is broken. At the `end` of a
- * run no unit may be in progress either. With `left` the user has continued, or a rollback is over, and what stays
- * unmoved does not hold them. A lock that is found asks nothing when every unit was moved, or none was.
+ * SRS-36 FR-1.4, FR-2.3: the one rule for locks that go without Ignore: never while a unit is changed or has something
+ * left. At the `end` of a run no unit may be in progress either. With `left` the user has continued, or a rollback is
+ * over, and what stays unmoved does not hold them. A lock that is found asks nothing when every unit was moved, or none
+ * was.
  */
 export function mayGo(lock, verdicts, when = 'found') {
-  const states = lock.units.map((u) => verdicts[u.id].state);
-  if (states.includes('half')) return false;
+  const all = lock.units.map((u) => verdicts[u.id]);
+  if (all.some(unsettled)) return false;
   if (when === 'end') return !lock.units.some((u) => u.st === 'moving');
-  return when === 'left' || states.every((s) => s !== 'untouched') || states.every((s) => s !== 'whole');
+  return when === 'left' || all.every((v) => v.state !== 'untouched') || all.every((v) => v.state !== 'finished');
+}
+
+/**
+ * FR-3.4: true when a screen of the run with nothing unfinished is not as kept: somebody changed it, and restoring the
+ * version would take that back. Where a variant set left, the layout has run since: nobody can tell.
+ */
+function changedElsewhere(lock, reads, verdicts) {
+  const around = aroundOf(lock, reads);
+  const asked = new Set(lock.units.filter((u) => unsettled(verdicts[u.id])).map((u) => u.p));
+  const sets = lock.units.filter((u) => u.bare && around.left.has(u.id));
+  return lock.units.some((u) => {
+    const read = reads[u.id];
+    const kept = lock.rest?.[u.p];
+    return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!read && !!kept && !read.gone && !asKept(read, kept, around);
+  });
+}
+
+// SRS-36 D-3: false leaves Go back after a change out: the question then has only Ignore and says why
+const PUT_BACK = true;
+
+/**
+ * FR-3.2 to FR-3.4: what the question offers besides Ignore. Continue only on screens as the plugin left them; the
+ * version only when no screen of the run differs; else the components are put back alone, where that is certain.
+ */
+export function answers({ changed, elsewhere, faults }) {
+  const restore = !changed && !elsewhere;
+  return { go: !changed, restore, back: PUT_BACK && !restore && faults.length > 0 && faults.every((f) => f.back) };
 }
 
 /**
  * What to do with the locks. `live` is true when a tab may still hold the run: without it a lock that this browser
- * holds too is its own, however young (FR-2.4, FR-1.5).
+ * holds too is its own, however young (FR-2.4, FR-1.5). A lock of a run that ended goes without a question only when
+ * nothing of it is unsettled: undo can bring a half state back.
  * @returns {{ action: 'none'|'clear'|'other'|'ask', lock?: object, verdicts?: object, summary?: object }}
  */
 export function judgeLock({ file, browser, ended = [], session, now, live = true }, reads) {
   const lock = pickLock(file, browser);
   if (!lock) return { action: 'none' };
-  if (ended.includes(lock.run)) return { action: 'clear', lock };
+  const verdicts = verdictsOf(lock, reads ?? {}, !!file);
+  const over = ended.includes(lock.run);
+  if (over && !lock.units.some((u) => unsettled(verdicts[u.id]))) return { action: 'clear', lock };
   // a colleague who continued the run holds its id too: the session of the file says who has it
   const mine = browser?.run === lock.run && !live && (!file || file.by === browser.by);
-  if (!mine && lock.by !== session && now - lock.at < OTHER_MS) return { action: 'other', lock };
-  const verdicts = verdictsOf(lock, reads ?? {}, !!file);
+  if (!over && !mine && lock.by !== session && now - lock.at < OTHER_MS) return { action: 'other', lock };
   if (mayGo(lock, verdicts)) return { action: 'clear', lock };
   const summary = {
     total: lock.units.length,
-    moved: lock.units.filter((u) => verdicts[u.id].state === 'whole' || (verdicts[u.id].state === 'finished' && u.st === 'checked')).length,
-    faults: lock.units.flatMap((u) => verdicts[u.id].faults.length
-      ? [{
-        id: u.id, faults: verdicts[u.id].faults, name: reads[u.id].name, screen: reads[u.id].screen,
-        layer: reads[u.id].names?.[verdicts[u.id].layer], layers: verdicts[u.id].layers,
-      }] : []),
+    moved: lock.units.filter((u) => verdicts[u.id].state === 'finished' || (verdicts[u.id].state === 'gone' && u.st === 'checked')).length,
+    changed: lock.units.some((u) => verdicts[u.id].state === 'changed'),
+    elsewhere: changedElsewhere(lock, reads ?? {}, verdicts),
+    faults: lock.units.filter((u) => unsettled(verdicts[u.id])).map((u) => ({
+      id: u.id, left: verdicts[u.id].left, changed: verdicts[u.id].state === 'changed', back: !!verdicts[u.id].back, x: u.x,
+      name: reads[u.id].name, screen: reads[u.id].screen, home: reads[u.id].homeName,
+    })),
   };
   return { action: 'ask', lock, verdicts, summary };
 }
 
+/**
+ * The first child of a parent that is not where it stood during a run; the copy of the run stands for its main. A child
+ * that is gone says nothing. With `reflowed` only sizes and rotation are compared.
+ */
+export function shiftedKid(kids, rest, standIns, reflowed) {
+  const now = new Map(kids.map(([id, ...box]) => [id, box]));
+  const from = reflowed ? 2 : 0;
+  return rest.kids.find(([id, ...was]) => {
+    const box = now.get(standIns.get(id)) ?? now.get(id);
+    return !!box && !sameBox(box.slice(from), was.slice(from));
+  })?.[0];
+}
+
 /** FR-3.2: a component that is not as it was when the run was approved, or would go to another home, is left out. */
 export const sameAsApproved = (u, state, homeId, approved = u.h) => state.parentId === u.p && hashOf(state) === u.q
-  && sameBox([state.w, state.h], u.box.slice(2)) && (!approved || approved === homeId);
+  && sameBox([state.w, state.h], u.box.slice(2, 4)) && (!approved || approved === homeId);

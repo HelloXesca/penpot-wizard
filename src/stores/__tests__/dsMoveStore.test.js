@@ -3,7 +3,7 @@ import './beautyMemoryStorage'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   $dsMove, makePlan, approve, startRun, stopRun, toggleUnit, continueMove, ignoreMove, goBack, closeNotice,
-  restoreVersion, checkLock, planForAgent, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
+  restoreVersion, checkLock, planForAgent, putBack, takeWayOut, cancelPlan, __setDsMoveTransport, resetDsMoveStoreForTests,
 } from '../dsMoveStore.js'
 import { $dsHome, readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { $dsAudit, runAudit, __setDsAuditTransport, resetDsAuditStoreForTests } from '../dsAuditStore.js'
@@ -349,7 +349,8 @@ describe('dsMoveStore: the locks and the question (SRS-36)', () => {
     await makePlan()
     expect(state()).toMatchObject({ state: 'idle', plan: null })
     expect(state().notice).toMatchObject({
-      kind: 'interrupted', stays: null, text: `${INTERRUPTED} 0 of 1 components were moved. Checkout has an extra copy of Button / A.`,
+      kind: 'interrupted', stays: 'Ignore changes nothing: the extra copy of Button / A stays in Checkout.',
+      text: `${INTERRUPTED} 0 of 1 components were moved. Checkout has an extra copy of Button / A.`,
     })
     expect(moves()).toEqual([])
   })
@@ -382,7 +383,7 @@ describe('dsMoveStore: the locks and the question (SRS-36)', () => {
     await checkLock()
     expect(state().notice).toMatchObject({
       text: `${INTERRUPTED} 0 of 2 components were moved. Button / A in Checkout is missing from its screen.`,
-      stays: 'Button / A stays missing in Checkout.',
+      stays: 'Ignore changes nothing: Button / A stays missing in Checkout. Its original is in COMPONENTS.',
     })
     await continueMove()
     expect(ownCopies(s, s.units[0])).toHaveLength(1)
@@ -459,11 +460,10 @@ describe('dsMoveStore: the locks and the question (SRS-36)', () => {
     await ignoreMove()
     expect(fileOf(s)).toBe(was)
     expect(locks(s)).toEqual([null, null])
-    expect(state().notice).toBeNull()
-    // FR-1.5: undo brings the lock back, and it goes without a question
+    expect(state().notice?.text ?? null).toBe(gone ? 'Button / A stays missing in Checkout.' : null)
+    // FR-1.5: undo brings the lock back: it asks while something is half done, and goes without a question otherwise
     writeLock(s.f.penpot, lock)
-    expect(await checkLock()).toBe(false)
-    expect(locks(s)).toEqual([null, null])
+    expect(await checkLock()).toBe(true)
   })
 
   it.each([['nothing missing', false], ['something missing', true]])('SRS-36 FR-3.4: Go back with %s restores the version from before the move', async (_name, gone) => {
@@ -724,7 +724,7 @@ describe('dsMoveStore: what is not ours, and what must not go silent (SRS-36 rev
     writeLock(s.f.penpot, { ...lock, by: 'old', at: 0 })
   }
 
-  it('SRS-36 FR-4.3: a layer the user moved after an interruption does not fail the Continue', async () => {
+  it('SRS-36 FR-4.7: a layer the user widened in a screen with nothing unfinished: no version, Continue goes on', async () => {
     const s = scene()
     const other = s.inside(s.screenId, 'rect', { name: 'other' })
     const [a] = s.units
@@ -818,62 +818,98 @@ describe('dsMoveStore: changes by hand before Continue (SRS-36 FR-4.7)', () => {
     const rel = (i) => [s.shape(copy(i)).x - s.shape(screenId).x, s.shape(copy(i)).y - s.shape(screenId).y]
     return { ...s, screenId, title, units, copy, rel, was: rel(0) }
   }
-  /** Clicks on Continue until no question stands, three at most; the words of each question. */
-  async function press() {
-    const said = []
-    while (state().notice?.kind === 'interrupted' && said.length < 3) {
-      said.push(state().notice.text)
-      await continueMove()
-    }
-    return said
-  }
+  const ask = () => state().notice
+  const parents = (s) => s.units.map((id) => s.shape(id).parent.id)
 
-  it('D-E: the screen moved 500 px: one click, all moved, the copy in its screen, and no second question', async () => {
+  it('unchanged: Continue and the version; one click ends and moves the rest', async () => {
     const s = await cutRun('plain')
-    s.shape(s.screenId).parentX += 500
-    expect(await checkLock()).toBe(true)
+    s.shape(s.copy(0)).remove()
+    await checkLock()
+    expect(ask().can).toEqual({ go: true, restore: true, back: false })
     await continueMove()
-    expect(text()).toContain('2 of 2 components moved.')
-    expect([s.rel(0), s.units.map((id) => s.shape(id).parent.id)]).toEqual([s.was, [s.home, s.home]])
-    expect(locks(s)).toEqual([null, null])
-    expect(await checkLock()).toBe(false)
+    expect([parents(s), s.rel(0), locks(s)]).toEqual([[s.home, s.home], s.was, [null, null]])
   })
 
-  it('D-F: a layer before the component 60 px wider in a row: at most two clicks, and the next component is moved', async () => {
-    const s = await cutRun('row')
-    s.shape(s.title).resize(160, 40)
+  it.each(['plain', 'row', 'grid'])('%s screen that moved: no Continue; Go back puts the component back and says so', async (kind) => {
+    const s = await cutRun(kind)
+    s.shape(s.screenId).parentX += 500
     s.f.layout()
     expect(await checkLock()).toBe(true)
-    expect((await press()).length).toBe(1)
-    expect(s.units.map((id) => s.shape(id).parent.id)).toEqual([s.home, s.home])
-    expect([s.rel(0), s.shape(s.title).width, locks(s)]).toEqual([[160, 0], 160, [null, null]])
+    expect(ask()).toMatchObject({
+      can: { go: false, restore: false, back: true },
+      note: 'Go back puts Button / A back into Checkout and removes its copy. Nothing else changes.',
+    })
+    s.f.calls.length = 0
+    await continueMove()
+    await goBack()
+    expect([s.f.calls, sent(T.RESTORE_VERSION)]).toEqual([[], []])
+    await putBack()
+    expect([parents(s), s.copy(0), locks(s)]).toEqual([[s.screenId, s.screenId], undefined, [null, null]])
+    expect(ask()).toEqual({ kind: 'restored', text: 'Button / A in Checkout is back. 0 of 2 components stay moved.' })
+    expect(endedRuns()).toHaveLength(1)
+    expect(await checkLock()).toBe(false)
+    // section 5: a new plan lists it like any other, and moving it leaves one copy
+    await makePlan()
+    await run()
+    expect([parents(s), ownCopies(s, s.units[0]).length]).toEqual([[s.home, s.home], 1])
   })
 
   it.each([
-    ['the copy is gone', 'plain', (s) => s.shape(s.copy(0)).remove(), 1],
-    ['the main is back beside its copy', 'plain', (s) => { s.shape(s.screenId).appendChild(s.shape(s.units[0])); Object.assign(s.shape(s.units[0]), { parentX: 20, parentY: 100 }) }, 1],
-    ['the copy was moved 40 px', 'plain', (s) => { s.shape(s.copy(0)).parentX += 40 }, 1],
-    ['another layer was moved', 'plain', (s) => { s.shape(s.title).parentX += 300 }, 1],
-    ['the component itself was moved before its own move', 'plain', (s) => { s.shape(s.units[1]).parentX += 300 }, 1],
-    ['the copy and another layer were moved', 'plain', (s) => { s.shape(s.copy(0)).parentX += 40; s.shape(s.title).parentX += 300 }, 2],
-    ['the copy is in another order', 'flex', (s) => { s.shape(s.copy(0)).setParentIndex(0) }, 1],
-    ['the copy is in another cell', 'grid', (s) => { s.f.record(s.copy(0)).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 } }, 1],
-    ['a layer before it is wider', 'row', (s) => { s.shape(s.title).resize(160, 40) }, 1],
-    ['a layer before it was deleted', 'row', (s) => { s.shape(s.title).remove() }, 1],
-    ['only the row pushed the copy', 'row', (s) => { s.f.record(s.copy(0)).x += 30 }, 1],
-    ['the screen was deleted', 'plain', (s) => { s.shape(s.screenId).remove() }, 0],
-  ])('FR-3.2: %s (%s screen): the question ends with the click that it asks for', async (_name, kind, change, clicks) => {
-    const s = await cutRun(kind)
+    ['turned', (s) => { s.f.record(s.screenId).rotation = 15 }],
+    ['resized', (s) => { s.f.record(s.screenId).width += 100 }],
+    ['given another layer', (s) => { s.shape(s.screenId).appendChild(s.shape(s.inside(s.screenId, 'rect', { name: 'new' }))) }],
+  ])('a screen %s: only Ignore, with the reason; Continue and Go back write nothing', async (_name, change) => {
+    const s = await cutRun('plain')
     change(s)
-    // not `layout()` for the last case: the row has not run yet
-    if (_name !== 'only the row pushed the copy') s.f.layout()
     await checkLock()
-    const said = await press()
-    // one click each; a screen that is gone asks nothing
-    expect(said).toHaveLength(clicks)
-    expect(new Set(said).size).toBe(clicks)
-    expect(state().notice?.kind).not.toBe('interrupted')
-    expect(locks(s)).toEqual([null, null])
+    expect(ask().can).toEqual({ go: false, restore: false, back: false })
+    expect(ask().note).toContain("The plugin can't put it back safely.")
+    const was = fileOf(s)
+    s.f.calls.length = 0
+    await continueMove()
+    await putBack()
+    await goBack()
+    expect([s.f.calls, sent(T.MOVE_MEND), sent(T.RESTORE_VERSION)]).toEqual([[], [], []])
+    await ignoreMove()
+    expect([fileOf(s), locks(s)]).toEqual([was, [null, null]])
+    // section 5: the original is home, so a new plan moves neither it nor its copy again
+    await makePlan()
+    expect(state().plan.units.map((u) => u.id)).toEqual([s.units[1]])
+  })
+
+  it('a Go back that does not pass its check says so, keeps the question, and offers only Ignore', async () => {
+    const s = await cutRun('plain')
+    s.shape(s.screenId).parentX += 500
+    await checkLock()
+    s.f.penpot.waitForLayoutUpdate = async () => { if (s.shape(s.units[0]).parent.id === s.screenId) s.f.record(s.units[0]).x += 7 }
+    await putBack()
+    expect(ask()).toMatchObject({ kind: 'interrupted', can: { go: false, restore: false, back: false } })
+    expect(ask().text).toContain("Button / A is in Checkout again, but the plugin can't confirm its place. Check it. Undo takes this step back.")
+    expect(readBrowserLock(s.f.penpot.currentFile.id).units[0].x).toBe(2)
+    expect(endedRuns()).toEqual([])
+  })
+
+  it('FR-3.2: Continue is not done when the screen changed since the question was shown', async () => {
+    const s = await cutRun('plain')
+    s.shape(s.copy(0)).remove()
+    await checkLock()
+    s.shape(s.screenId).parentX += 500
+    s.f.calls.length = 0
+    await continueMove()
+    expect([s.f.calls, sent(T.MOVE_BEGIN)]).toEqual([[], []])
+    expect(ask().can.go).toBe(false)
+  })
+
+  it('FR-2.2: a screen that reads as changed only at the first look is read once more, and Continue is offered', async () => {
+    const s = await cutRun('plain')
+    s.shape(s.copy(0)).remove()
+    s.shape(s.screenId).parentX += 500
+    let reads = 0
+    hook = async (type, payload) => {
+      if (type === T.READ_DS && payload.part === 'lock' && (reads += 1) === 1) s.shape(s.screenId).parentX -= 500
+    }
+    await checkLock()
+    expect([reads, ask().can.go]).toEqual([2, true])
   })
 })
 

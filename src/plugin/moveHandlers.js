@@ -2,7 +2,7 @@
 // Only the panel sends these, after the user's click. MOVE_BEGIN saves a version, writes the lock of the run (SRS-36
 // FR-1) and gives the id that MOVE_UNIT needs.
 import { ClientQueryType as T } from '../types/types';
-import { OTHER_MS, frameChanged, inside, keepable, ownCopy, sameBox, mayGo, verdictsOf } from '../utils/moveLock';
+import { OTHER_MS, ownCopy, sameBox, mayGo, unsettled, verdictsOf } from '../utils/moveLock';
 import { landing } from './dsLanding';
 import { relocationBuilt } from '../utils/relocationSwitch';
 import { fail, findShapeAnywhere, ok, pp } from './api10/common';
@@ -12,9 +12,9 @@ import { runCheckedWrites } from './checkedWrite';
 import { handleDrawShape } from './drawHandlers/shapeHandlers';
 import { fixRunning, setMoveProbe } from './fixHandlers';
 import { savedRaw, waitForLayout } from './layoutWait';
-import { errorKeys, growsBound, lies, moveUnit, placeCopy, reflowedIn } from './moveKind';
+import { errorKeys, growsBound, lies, moveUnit, placeCopy, reflowedIn, returnMain } from './moveKind';
 import { relayout } from './moveLayout';
-import { buildLock, clearLock, frame, isCopyIn, mark, off, origin, placesOf, readDesign, readLock, writeLock, writeRest } from './moveLockFile';
+import { buildLock, clearLock, isCopyIn, mark, off, origin, placesOf, readDesign, readLock, writeLock } from './moveLockFile';
 import { logged } from './moveLog';
 
 const QUIET_MS = 30000; // a panel that died must not hold the fixes for ever; no timer, a time stamp
@@ -26,7 +26,6 @@ export const resetMove = () => {
 };
 setMoveProbe(moveRunning);
 
-const boxOf = ({ x, y, width, height }) => [x, y, width, height];
 // FR-4.2, FR-4.7: whether somebody moved a unit inside its parent. A layout places its own children. A variant set that
 // left a parent moves the layers around it: then only the sizes are compared
 function movedSince(shape, entry, lock) {
@@ -53,12 +52,17 @@ const switchedOff = () => !relocationBuilt() && 'off';
 // a script run or an open session would put the move into its own undo step
 const busy = (ctx) => (ctx.turn().active && 'turn') || (fixRunning() && 'fix') || (outerUndoOpen() && 'script') || null;
 
-// SRS-36 FR-1.4: a unit that is broken is in progress until its repair is checked, and the lock says so before the
-// save: a run that ends before the repair keeps the locks. One that was in progress and is whole is checked: else the
-// places of its screen would not be read again, and a row that closes up later would read as damage
+// SRS-36 FR-1.4: a unit that is not settled is in progress until its repair is checked, and the lock says so before the
+// save: a run that ends before the repair keeps the locks. One that was in progress and is whole is checked, and one
+// that has not left is to do again: else the places of its screen would not be read again
 function resumed(lock, saved) {
   const verdicts = verdictsOf(lock, readDesign(pp(), lock), saved);
-  const st = (u) => (verdicts[u.id].state === 'half' && 'moving') || (u.st === 'moving' && verdicts[u.id].state === 'whole' && 'checked') || u.st;
+  const st = (u) => {
+    const v = verdicts[u.id];
+    if (unsettled(v)) return 'moving';
+    if (u.st !== 'moving') return u.st;
+    return (v.state === 'finished' && 'checked') || (v.state === 'untouched' && 'todo') || u.st;
+  };
   return { ...lock, units: lock.units.map((u) => ({ ...u, st: st(u) })) };
 }
 
@@ -164,17 +168,8 @@ async function unit({ runId, target, expects }, ctx) {
   return ok('Move', { ...out, copyId: args.copyId ?? null });
 }
 
-// a plain board places nothing itself: the plugin writes a copy that is off its kept place inside its parent
-function settleByHand(main, copy, home, parent, entry, lock, faults) {
-  if (copy && faults.includes('misplaced')) {
-    const [ox, oy] = origin(parent);
-    const [x, y] = [ox + entry.box[0], oy + entry.box[1]];
-    // after a resize by hand the kept place can lie outside the parent: then nothing is written
-    if (!frameChanged(lock.rest?.[entry.p], { f: frame(parent) }) || inside([x, y, entry.box[2], entry.box[3]], boxOf(parent))) {
-      copy.x = x;
-      copy.y = y;
-    }
-  }
+// a home without layout does not bring the main inside itself
+function intoHome(main, home) {
   if (home.flex || home.grid || lies(main, home)) return;
   const { x, y, grow } = landing(home, Array.from(home.children).filter((c) => c.id !== main.id), main, new Set());
   if (grow) home.resize(grow.width, grow.height);
@@ -182,59 +177,102 @@ function settleByHand(main, copy, home, parent, entry, lock, faults) {
   main.y = y;
 }
 
-/**
- * SRS-36 FR-3.2, FR-4.7: the check at the end of a repair, by the same verdict that makes the question. With `accept` the
- * user has read that a layer moved, or that the copy is in another order or cell: when that is all that is off, after a
- * layout that did not time out, this is now what to compare with.
- */
-function settled(penpot, id, pageId, { accept, waited }) {
+/** SRS-36 FR-3.2: the check at the end of a repair, by the same verdict that makes the question. */
+function settled(penpot, id, pageId, waited) {
   if (waited === 'timeout' || penpot.currentPage.id !== pageId) return false;
   const lock = readLock();
-  const entry = lock.units.find((u) => u.id === id);
-  const reads = readDesign(penpot, lock);
-  // beside a main that stays in its screen only the copy of the run was ours: another is the user's
-  if (reads[id].main?.parent === entry.p) reads[id].copies = reads[id].copies.filter((c) => c.id === entry.copy);
-  const { faults } = verdictsOf(lock, reads, true, id)[id];
-  if (!faults.length) return true;
-  if (!accept || !keepable(faults)) return false;
-  writeRest(penpot, lock.run, { ...lock.rest, [entry.p]: placesOf(penpot.currentPage.getShapeById(entry.p)) });
-  const copy = ownCopy(entry, reads[id].copies, lock.rest?.[entry.p]);
-  if (copy) mark(penpot, id, entry.st, { i: copy.i, cell: copy.cell ?? entry.cell });
-  return true;
+  return !unsettled(verdictsOf(lock, readDesign(penpot, lock), true, id)[id]);
+}
+
+const sameCell = (a, b) => ['row', 'column', 'rowSpan', 'columnSpan'].every((k) => a?.[k] === b[k]);
+
+/** SRS-36 FR-3.4: the check after Go back: the original where it was, its copy gone, nothing else written. */
+function isPutBack(penpot, entry, before, copyId) {
+  const main = penpot.currentPage.getShapeById(entry.id);
+  const parent = main?.parent;
+  if (parent?.id !== entry.p || (copyId && findShapeAnywhere(copyId))) return false;
+  const now = placesOf(parent);
+  const others = ({ kids }) => kids.filter(([id]) => id !== entry.id && id !== copyId);
+  const was = others(before);
+  const layout = !!(parent.flex || parent.grid);
+  // a layout places its own children: after a change its order or cell is the place
+  const from = layout && !main.layoutChild?.absolute ? 2 : 0;
+  return main.parentIndex === entry.i && (!entry.cell || sameCell(main.layoutCell, entry.cell))
+    && sameBox(off(main).slice(from), entry.box.slice(from)) && now.l === before.l
+    && others(now).length === was.length
+    && others(now).every(([id, ...box], i) => id === was[i][0] && (layout || sameBox(box, was[i].slice(1))));
 }
 
 /**
- * SRS-36 FR-3.2: sets one interrupted unit right on Continue. A copy beside its main is taken away, and the run then
- * moves the unit; a copy that is missing is placed again in the place the lock holds; layers that are off are laid out
- * again. `only: 'layout'` (FR-4.5) is for a page that is open again, without a click: it writes layout values that are
- * there and nothing else of the design. What is still not right stays as it is, and `moving`.
+ * SRS-36 FR-3.4: one component goes back into its screen, on a screen that has changed too, and nothing else is written.
+ * A check that does not pass marks it, and it is not tried again.
  */
-async function mend({ runId, id, only, accept }, ctx) {
-  const why = switchedOff() || busy(ctx) || (only ? moveRunning() && 'busy' : run?.id !== runId && 'gone');
+async function putBack(penpot, lock, entry) {
+  const errors = new Set(errorKeys(penpot));
+  const parent = penpot.currentPage.getShapeById(entry.p);
+  const before = placesOf(parent);
+  const copy = Array.from(parent.children).find((c) => c.id === entry.copy);
+  const copyId = copy?.id ?? null;
+  // in a grid the copy goes first and the layout runs, else the arriving main gets a new column
+  if (copy && parent.grid) {
+    copy.remove();
+    await waitForLayout(2000);
+    // the original is still home: the next question offers Go back again
+    if (penpot.currentPage.id !== entry.pg) return refuse('stays');
+  }
+  const [dx, dy, width, height] = entry.box;
+  const [ox, oy] = origin(parent);
+  returnMain(penpot, { id: entry.id }, {
+    unit: { parentId: entry.p, index: entry.i, cell: entry.cell }, box: { x: ox + dx, y: oy + dy, width, height },
+    copyId, settings: entry.l, constraints: entry.k,
+  });
+  const waited = await waitForLayout(2000);
+  const done = waited !== 'timeout' && penpot.currentPage.id === entry.pg && isPutBack(penpot, entry, before, copyId)
+    && !errorKeys(penpot).some((key) => !errors.has(key));
+  mark(penpot, entry.id, done ? 'todo' : 'moving', done ? { copy: null } : { x: 2 });
+  return done ? ok('Move', {}) : refuse('unsure');
+}
+
+/**
+ * SRS-36 FR-3.2: sets one interrupted unit right on Continue, and only on a screen that is as the plugin left it. A copy
+ * beside its main is taken away, and the run then moves the unit; a copy that is missing is placed again in the place
+ * the lock holds; a layout is run again. `only: 'layout'` (FR-4.5) is for a page that is open again, without a click: it
+ * writes layout values that are there and nothing else of the design. `back` (FR-3.4) puts the unit back, with the lock
+ * the panel judged (`seen`) when that of the file is gone. A Continue that does not pass its check is not tried again.
+ */
+async function mend({ runId, id, only, back, seen }, ctx) {
+  const why = switchedOff() || busy(ctx) || (only || back ? moveRunning() && 'busy' : run?.id !== runId && 'gone');
   if (why) return refuse(why);
   if (run) run.at = Date.now();
-  const lock = readLock();
+  const filed = readLock();
+  const lock = filed ?? (back ? seen : null);
   const entry = lock?.run === runId && lock.units.find((u) => u.id === id);
   if (!entry) return refuse('gone');
   const penpot = pp();
   // Penpot ignores a write to a page that is not open
   if (penpot.currentPage.id !== entry.pg) return refuse('page');
+  const judged = verdictsOf(lock, readDesign(penpot, lock), !!filed)[id];
+  if (back) return judged.back ? putBack(penpot, lock, entry) : refuse('changed');
+  if (judged.state === 'changed') return refuse('changed');
   const main = findShapeAnywhere(id)?.shape;
   const parent = penpot.currentPage.getShapeById(entry.p);
   if (!main || !parent) return refuse('stays');
   const copies = entry.bare ? [] : Array.from(parent.children).filter((c) => c.id !== id && isCopyIn(c, entry.p, entry.c))
-    .map((c) => ({ id: c.id, box: boxOf(c) }));
+    .map((c) => ({ id: c.id, box: off(c, parent) }));
   const copy = ownCopy(entry, copies, lock.rest?.[entry.p]);
   const errors = run?.errors;
   const newErrors = () => !!errors && errorKeys(penpot).some((key) => !errors.has(key));
+  const failed = () => {
+    // not checked at all when the user opened another page
+    if (!only && penpot.currentPage.id === entry.pg) mark(penpot, id, 'moving', { x: 1 });
+    return refuse('stays');
+  };
   if (main.parent.id === entry.p && !only) {
-    // a copy that no lock names cannot be told from one of the user's: it stays, and so does the question
-    if (copy && copy.id !== entry.copy) return refuse('stays');
     if (copy) penpot.currentPage.getShapeById(copy.id).remove();
     else relayout(parent);
     const waited = await waitForLayout(2000);
     // the lock says `todo` only once all is in its place: else the locks would go while something is off
-    if (!settled(penpot, id, entry.pg, { accept, waited })) return refuse('stays');
+    if (!settled(penpot, id, entry.pg, waited)) return failed();
     mark(penpot, id, 'todo', { copy: null });
     return ok('Move', { rest: readLock().rest });
   }
@@ -261,16 +299,12 @@ async function mend({ runId, id, only, accept }, ctx) {
     copyId = made.copyId;
     reselect(penpot, entry.pg, chosen);
   } else {
-    if (!only) {
-      // judged before anything is written: a copy that stands right in its parent is never moved
-      const { faults } = verdictsOf(lock, readDesign(penpot, lock), true)[id];
-      settleByHand(main, copy && penpot.currentPage.getShapeById(copy.id), home, parent, entry, lock, faults);
-    }
+    if (!only) intoHome(main, home);
     relayout(home);
     relayout(parent);
   }
   const waited = await waitForLayout(2000);
-  if (newErrors() || !settled(penpot, id, entry.pg, { accept: accept && !only, waited })) return refuse('stays');
+  if (newErrors() || !settled(penpot, id, entry.pg, waited)) return failed();
   mark(penpot, id, 'checked', copyId && { copy: copyId });
   // the page came back: the run is over
   const cleared = !!only && mayClear(readLock(), runId);

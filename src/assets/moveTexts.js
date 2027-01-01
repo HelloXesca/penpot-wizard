@@ -1,5 +1,4 @@
 // SRS-25 FR-5.15: every word of a move. Those of the SRS are kept word for word; the others are drafts.
-import { KEEP } from '../utils/moveLock';
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
 const onPage = (here, total) => `${here} of ${count(total, 'component')} ${here === 1 ? 'is' : 'are'} on this page.`;
@@ -104,7 +103,7 @@ export const MOVE_TEXTS = {
   systemUnread: 'The design system could not be read.',
   leftOnly: 'Nothing can be moved',
   saving: 'Saving a version…',
-  // SRS-36 FR-3.6 word for word, up to isBack; what each other fault says is a draft
+  // SRS-36 FR-3.6 word for word, up to isBack; the others are drafts
   interrupted: (moved, total) => `A move was interrupted. ${moved} of ${total} components were moved.`,
   nothingMissing: 'Nothing is missing.',
   missing: (name, screen) => `${name} in ${screen} is missing from its screen.`,
@@ -115,13 +114,23 @@ export const MOVE_TEXTS = {
   goBack: 'Go back to the version from before',
   extra: (name, screen) => `${screen} has an extra copy of ${name}.`,
   outside: (name) => `${name} lies outside its board.`,
-  misplaced: (name, screen) => `${name} in ${screen} is not in its place.`,
-  tracks: (name, screen) => `${screen} has one more row or column than before.`,
-  shifted: (name, screen, layer, more) => (more > 0
-    ? `${layer || 'A layer'} and ${more} more in ${screen} are not where they were before the move. Continue keeps them where they are now.`
-    : `${layer || 'A layer'} in ${screen} is not where it was before the move. Continue keeps it where it is now.`),
-  slot: (name, screen) => `${name} in ${screen} is in another order or cell than before the move. Continue keeps it where it is now.`,
-  reflow: (name, screen) => `The layout around ${name} in ${screen} has changed since the move. Continue lays it out again.`,
+  changedMissing: (name, screen) => `${name} is missing from ${screen}. ${screen} is not as the plugin left it, so the plugin does not repair it.`,
+  changedExtra: (name, screen) => `${screen} has an extra copy of ${name}, and is not as the plugin left it.`,
+  changedThere: (name, screen) => `${name} was moved, but ${screen} is not as the plugin left it, so the plugin could not check it.`,
+  notFinished: (name, screen) => `Continue could not finish ${name} in ${screen}.`,
+  unsure: (name, screen) => `${name} is in ${screen} again, but the plugin can't confirm its place. Check it. Undo takes this step back.`,
+  putBack: 'Go back',
+  putBackDoes: (names, screen, copies) => {
+    const one = names.length === 1;
+    const takes = copies ? ` and removes ${one ? 'its copy' : 'their copies'}` : '';
+    return `Go back puts ${listed(names)} back into ${one ? screen : 'their screens'}${takes}. Nothing else changes.`;
+  },
+  cantPutBack: "The plugin can't put it back safely. The version from before the move is in Penpot's history. Restoring it there also removes every change made since then.",
+  ignoreKeeps: (what) => `Ignore changes nothing: ${what}`,
+  ignoreMissing: (name, screen, home) => `${name} stays missing in ${screen}. Its original is in ${home}.`,
+  ignoreExtra: (name, screen) => `the extra copy of ${name} stays in ${screen}.`,
+  ignoreThere: (name) => `${name} stays moved and unchecked.`,
+  staysIn: (moved, total) => `${moved} of ${total} components stay moved.`,
   andMore: (n) => `And ${n} more.`,
   leftOut: (names) => `Left out, changed since the plan: ${listed(names)}.`,
   restored: 'The version from before the move is restored.',
@@ -130,6 +139,7 @@ export const MOVE_TEXTS = {
   someoneElse: 'Someone else is moving components in this file. Wait until they finish.',
   restore: 'Restore the version from before the move',
   restoreQuestion: 'This also removes every change made since then, by anyone.',
+  restoreAgain: "The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too.",
   // why a run did not start, by the code of the plugin
   refused: {
     turn: 'A move cannot start while the agent is working.',
@@ -144,25 +154,34 @@ export const MOVE_TEXTS = {
   },
 };
 
-const FAULTS = ['missing', 'extra', 'outside', 'misplaced', 'tracks', 'shifted', 'slot', 'reflow'];
+const lines = (list, text) => [...list.slice(0, NAMED).map(text), list.length > NAMED ? MOVE_TEXTS.andMore(list.length - NAMED) : null]
+  .filter(Boolean).join(' ');
 
-/** True when the question says of this component what moved and that Continue keeps it there; a layout is only run again. */
-export const saysMoved = ({ faults }, id) => faults.slice(0, NAMED).some((f) => f.id === id
-  && f.faults.every((k) => KEEP.includes(k) || k === 'reflow') && f.faults.some((k) => KEEP.includes(k)));
+function line({ left, changed, x, name, screen }) {
+  const T = MOVE_TEXTS;
+  if (x === 2) return T.unsure(name, screen);
+  if (changed) {
+    const said = (left[0] === 'missing' && T.changedMissing) || (left[0] === 'extra' && T.changedExtra) || T.changedThere;
+    return [x && T.notFinished(name, screen), said(name, screen)].filter(Boolean).join(' ');
+  }
+  const said = ['missing', 'extra', 'outside'].find((k) => left.includes(k));
+  return said ? T[said](name, screen) : null;
+}
 
-/** SRS-36 FR-3.6: the question, and what stays missing after Ignore. One fault of each unit, three units at most. */
-export function interruptedText({ moved, total, faults }) {
-  const worst = faults.map((f) => ({ ...f, fault: FAULTS.find((k) => f.faults.includes(k)) }));
-  const lines = (list, text) => [...list.slice(0, NAMED).map(text), list.length > NAMED ? MOVE_TEXTS.andMore(list.length - NAMED) : null]
-    .filter(Boolean).join(' ');
-  const gone = worst.filter((f) => f.fault === 'missing');
-  // what one click takes is all said: a unit with a moved layer and a copy in another place has both sentences
-  const said = (f) => [
-    MOVE_TEXTS[f.fault](f.name, f.screen, f.layer, f.layers - 1),
-    ...(f.fault === 'shifted' && f.faults.includes('slot') ? [MOVE_TEXTS.slot(f.name, f.screen)] : []),
-  ].join(' ');
+function kept({ left, name, screen, home }) {
+  const T = MOVE_TEXTS;
+  if (left.includes('missing')) return T.ignoreKeeps(T.ignoreMissing(name, screen, home));
+  return T.ignoreKeeps(left.includes('extra') ? T.ignoreExtra(name, screen) : T.ignoreThere(name));
+}
+
+/** SRS-36 FR-3.6: the question, what Ignore leaves, and what Go back does. Three units at most. */
+export function interruptedText({ moved, total, faults }, can) {
+  const T = MOVE_TEXTS;
+  const said = faults.filter(line);
+  const alone = () => T.putBackDoes(faults.map((f) => f.name), faults[0].screen, faults.some((f) => !f.left.includes('missing')));
   return {
-    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, said) : MOVE_TEXTS.nothingMissing}`,
-    stays: gone.length ? lines(gone, (f) => MOVE_TEXTS.staysMissing(f.name, f.screen)) : null,
+    text: `${T.interrupted(moved, total)} ${said.length ? lines(said, line) : T.nothingMissing}`,
+    stays: faults.length ? lines(faults, kept) : null,
+    note: (can.back && alone()) || (!can.restore && T.cantPutBack) || null,
   };
 }

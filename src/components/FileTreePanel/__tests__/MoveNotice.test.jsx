@@ -11,7 +11,6 @@ import { $isFileTreePanelOpen, closeFileTreePanel } from '@/stores/fileTreePanel
 import { $fileTreeView, setFileTreeView } from '@/stores/fileTreeStore'
 import { $dsMove, checkLock, continueMove, makePlan } from '@/stores/dsMoveStore'
 import { ClientQueryType as T } from '@/types/types'
-import { readLock, writeLock } from '@/plugin/moveLockFile'
 import Footer from '@/components/Chat/Footer/Footer'
 
 // sending a message brings the whole agent with it
@@ -57,7 +56,7 @@ describe('MoveNotice', () => {
     await check()
     expect(document.body.textContent).toContain(MISSING)
     const described = document.getElementById(button('Ignore').getAttribute('aria-describedby'))
-    expect(described.textContent).toBe('Button / A stays missing in Checkout.')
+    expect(described.textContent).toBe('Ignore changes nothing: Button / A stays missing in Checkout. Its original is in COMPONENTS.')
     expect(button('Continue').getAttribute('aria-describedby')).toBeNull()
   })
 
@@ -88,6 +87,11 @@ describe('MoveNotice', () => {
     expect(view.calls.map((c) => c.type)).not.toContain(T.RESTORE_VERSION)
     expect(document.activeElement).toBe(button(GO_BACK))
     await click(button(GO_BACK))
+    await click(button(GO_BACK))
+    // D-2: asked once more, for what the plugin cannot see
+    expect(document.body.textContent).toContain("The plugin can't see what was changed elsewhere in the file since the move stopped. Those changes are removed too.")
+    expect(document.activeElement).toBe(button('Cancel'))
+    expect(view.calls.map((c) => c.type)).not.toContain(T.RESTORE_VERSION)
     await click(button(GO_BACK))
     expect(view.calls.map((c) => c.type)).toContain(T.RESTORE_VERSION)
   })
@@ -234,10 +238,8 @@ describe('MoveNotice', () => {
   it('SRS-36 FR-3: after a Continue that failed there is one Continue and one way back', async () => {
     const s = file()
     halfDone(s)
-    // a copy that the lock does not name is never taken away, so this repair does not help
-    const lock = readLock(s.f.penpot)
-    lock.units[0].copy = null
-    writeLock(s.f.penpot, lock)
+    // the repair does not help: Penpot keeps the copy
+    s.f.control.ignore = (name) => name === 'remove'
     await render()
     await check()
     await click(button('Continue'))
@@ -245,8 +247,31 @@ describe('MoveNotice', () => {
     expect(view.calls.map((c) => c.type)).toContain(T.MOVE_MEND)
     expect(document.body.textContent).toContain('Stopped. 0 of 1 moved.')
     const names = qa('button').map((b) => b.textContent)
-    expect(names.filter((n) => n === 'Continue')).toHaveLength(1)
-    expect(names.filter((n) => /version from before/.test(n))).toEqual([GO_BACK])
+    expect(names).toContain('Ignore')
+    // it is not offered again, and nothing else claims to be safe
+    expect(names.filter((n) => n === 'Continue')).toEqual([])
+    expect(names.filter((n) => /version from before|^Go back/.test(n))).toEqual([])
+    expect(document.body.textContent).toContain('Continue could not finish Button / A in Checkout.')
+  })
+
+  it('SRS-36 FR-3.4, NFR-3: a screen that moved: Go back and Ignore, each with its line; the focus leaves Continue', async () => {
+    const s = file()
+    halfDone(s)
+    await render()
+    await check()
+    button('Continue').focus()
+    s.shape(s.screenId).parentX += 500
+    await click(button('Continue'))
+    await flush()
+    expect([button('Continue'), button(GO_BACK)]).toEqual([undefined, undefined])
+    expect(document.activeElement).toBe(button('Go back'))
+    const line = (name) => document.getElementById(button(name).getAttribute('aria-describedby')).textContent
+    expect(line('Go back')).toBe('Go back puts Button / A back into Checkout and removes its copy. Nothing else changes.')
+    expect(line('Ignore')).toContain('Ignore changes nothing')
+    await click(button('Go back'))
+    await flush()
+    expect(s.record()).toBeNull()
+    expect(s.kids(s.screenId).filter((id) => !s.units.includes(id))).toEqual([])
   })
 
   it('AC-13: the view says those itself, so the message box stays quiet while it is on screen', async () => {
