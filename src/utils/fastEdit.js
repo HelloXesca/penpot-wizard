@@ -5,6 +5,7 @@ import {
 } from '../assets/editQuestions';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { indexTree, scoreOf } from './fixCopy';
+import { standingAt } from './fixGuard';
 import { expectsOf, parentsFirst, protectedWhy } from './fixPlan';
 import { alikeOf, goalResultText } from './goalEdits';
 import { safeName } from './selectionContext';
@@ -191,7 +192,10 @@ const LINE_AT = {
 };
 const NEAR_PX = 24; // NEIGHBOUR_PX of goalEdits.js
 
-/** True when the edge named has another line the user may as well mean: of a neighbour, or of the parent. */
+/**
+ * True when the edge named has another line the user may as well mean: of a neighbour, or of the parent. Not so when the
+ * line reached is the one most shapes alike stand on, two at least.
+ */
 function otherLine(idx, write, edge) {
   const { node, parent } = idx.get(write.id);
   const at = LINE_AT[edge];
@@ -199,7 +203,10 @@ function otherLine(idx, write, edge) {
   const far = (n) => Math.abs(at(node) - at(n));
   const lines = (parent?.children ?? []).filter((c) => c !== node && !c.hidden && far(c) > 0.5 && far(c) <= NEAR_PX);
   if (parent && !parent.isPage && far(parent) <= Math.max(NEAR_PX, Math.abs(at(node) - to))) lines.push(parent);
-  return lines.some((n) => Math.abs(at(n) - to) > 0.5);
+  const others = lines.filter((n) => Math.abs(at(n) - to) > 0.5);
+  const stand = (v) => standingAt(parent, node, at, v);
+  const most = stand(to);
+  return others.length > 0 && !(most >= 2 && others.every((n) => stand(at(n)) < most));
 }
 
 /**

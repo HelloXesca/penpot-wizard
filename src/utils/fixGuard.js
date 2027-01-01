@@ -44,9 +44,13 @@ function shapesOf(tree) {
   });
 }
 
+const ofKind = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
+  (a.type !== 'text' || a.fontSize === b.fontSize);
 /** Siblings of one type and size (texts: of one font size) side by side or one under the other. */
-export const alike = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.height, b.height) &&
-  (a.type !== 'text' || a.fontSize === b.fontSize) && (same(a.x, b.x) || same(a.y, b.y));
+export const alike = (a, b) => ofKind(a, b) && (same(a.x, b.x) || same(a.y, b.y));
+/** How many siblings of the shape's type and size stand at `v` of the line `lineAt`. */
+export const standingAt = (parent, node, lineAt, v) =>
+  (parent?.children ?? []).filter((c) => c !== node && !c.hidden && ofKind(c, node) && same(lineAt(c), v)).length;
 
 const evenly = (places) => places.every((v, i) => i < 2 || Math.abs(v - places[i - 1] - (places[1] - places[0])) <= SLACK);
 
@@ -215,11 +219,20 @@ const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.te
 /** The kinds `damageOf` returns. */
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
 
+// what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
+const asked = ({ kind, id, side }, { ids, axis }) => {
+  if (kind === 'anchor') return ids.includes(id) && AXES[axis].includes(side);
+  if (kind !== 'apart') return false;
+  const [what, other] = side.split(' ');
+  return (what === axis || what === 'gap') && (ids.includes(id) || ids.includes(other));
+};
+
 /**
  * SRS-34 FR-9.4, FR-10.3: the one rule of what counts as harm, for the plan and for the check of the real page: every
- * kind of damage does.
+ * kind of damage does, but one. `meant`: { ids, axis } of a shape that is brought to the line of those alike it; its
+ * `anchor` and `apart` on that axis are what was asked.
  */
-export const harmful = (damage) => damage;
+export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) => !asked(d, meant)) : damage);
 
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move

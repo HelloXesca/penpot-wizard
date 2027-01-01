@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_RULE_IDS } from '../../plugin/beautyLint'
 import { applyWrites, indexTree, scoreOf } from '../fixCopy'
-import { damageOf } from '../fixGuard'
+import { damageOf, harmful } from '../fixGuard'
 import { pickEdit } from '../goalEdits'
 import { screen as deskScreen } from './randomDesk'
 import { screen as drawScreen } from './randomScreens'
@@ -34,7 +34,7 @@ const linedUp = (tree) => [...indexTree(tree).values()]
 /** What the picked edit does that it may not: damage of any kind, or a new layout error or warning. */
 function harmOf(tree, lintOptions, got, before = scoreOf(tree, { lintOptions }).score) {
   const after = applyWrites(tree, got.writes)
-  const damage = damageOf(tree, after, { targets: new Set(got.writes.map((w) => w.id)), meant: got.edit.meant })
+  const damage = harmful(damageOf(tree, after, { targets: new Set(got.writes.map((w) => w.id)) }), got.edit)
   const score = scoreOf(after, { lintOptions }).score
   return [...damage.map((d) => d.kind), ...(score[0] > before[0] || score[1] > before[1] ? ['score'] : [])]
 }

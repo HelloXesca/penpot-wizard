@@ -5,7 +5,7 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { damageOf, guardOf, harmful } from './fixGuard';
+import { damageOf, guardOf, harmful, standingAt } from './fixGuard';
 
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
 
@@ -268,12 +268,12 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
   const spacing = goal === 'more-space' || goal === 'less-space';
 
   if (goal === 'line-up') {
-    const lineEdit = (label, moves, refId, keep) => {
+    const lineEdit = (label, moves, refId, keep, meant) => {
       const px = moves.map((m) => Math.abs((m.x ?? m.y) - idx.get(m.id).node[m.x === undefined ? 'y' : 'x']));
       // SRS-34 FR-11.3: a named edge leaves only its own line
       if (!moves.length || (line && label !== line)) return;
       push({
-        kind: 'line-up', label, name: nameOf(idx.get(refId).node), others: keep,
+        kind: 'line-up', label, name: nameOf(idx.get(refId).node), others: keep, ...(meant ? { meant } : {}),
         writes: moves, change: px.reduce((a, b) => a + b, 0), distance: Math.max(...px),
         measure: (after) => Math.max(0, ...moves.map((m) => Math.abs((m.x ?? m.y) - indexTree(after).get(m.id).node[m.x === undefined ? 'y' : 'x']))),
       });
@@ -298,7 +298,9 @@ export function possibleEdits(tree, { shapeIds = [], goal, amount = 'clearly', a
             const v = lineAt(ref);
             const d = Math.abs(lineAt(node) - v);
             if (d <= 0.5 || (ref !== parent && d > NEIGHBOUR_PX)) continue;
-            lineEdit(label, [{ id: node.id, [axis]: Math.round(posFor(node, v) * 100) / 100 }], ref.id, 0);
+            // a line two shapes alike already share: going to it is what was asked
+            const meant = standingAt(parent, node, lineAt, v) >= 2 ? { ids: [node.id], axis } : null;
+            lineEdit(label, [{ id: node.id, [axis]: Math.round(posFor(node, v) * 100) / 100 }], ref.id, 0, meant);
           }
         }
       }
@@ -469,7 +471,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    const harm = harmful(damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }));
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }), edit);
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
       continue;

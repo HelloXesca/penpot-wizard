@@ -248,9 +248,9 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
 };
 
 // FR-9.6: the real page is better, and nothing on it is harmed
-const judgeOf = (before, targets, opts, helped) => (after) => {
+const judgeOf = (before, targets, opts, helped, meant) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets) })).length > 0;
+  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets) }), { meant }).length > 0;
   return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 
@@ -287,7 +287,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
         extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}), ...(refusedBy ? { refusedBy } : {}) },
         judge: judgeOf(page.tree, picked.writes.map((w) => w.id), { ...planOptions, lintOptions, skipKeys }, (score, after) =>
-          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
+          score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree), change?.meant),
       };
     },
     send, signal, now, runId, fromPanel,
