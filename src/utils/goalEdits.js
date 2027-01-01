@@ -5,12 +5,9 @@ import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { damageOf, guardOf } from './fixGuard';
+import { damageOf, guardOf, harmful } from './fixGuard';
 
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
-
-// what a shape is to its surface; other places, sizes and gaps are what an edit is asked for
-const HARM = new Set(['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'cut']);
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
@@ -472,7 +469,7 @@ function pickOne(tree, request, {
     const next = applyWrites(tree, edit.writes);
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
-    const harm = damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }).filter((d) => HARM.has(d.kind));
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set(edit.writes.map((w) => w.id)) }));
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
       continue;

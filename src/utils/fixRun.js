@@ -5,7 +5,7 @@ import { cleanName } from '../plugin/beautyRules/shared';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
 import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
-import { damageOf } from './fixGuard';
+import { damageOf, harmful } from './fixGuard';
 import { planFixes } from './fixPlan';
 import { pickEdit, wentRightWay } from './goalEdits';
 
@@ -250,7 +250,7 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
 // FR-9.6: the real page is better, and nothing on it is harmed
 const judgeOf = (before, targets, opts, helped) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  const harm = damageOf(before, after.tree, { targets: new Set(targets) }).length > 0;
+  const harm = harmful(damageOf(before, after.tree, { targets: new Set(targets) })).length > 0;
   return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 

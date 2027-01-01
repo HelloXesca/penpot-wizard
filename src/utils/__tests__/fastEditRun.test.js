@@ -238,7 +238,8 @@ describe('SRS-34 AC-25 "all alike" is done for all or not at all', () => {
     for (const start of [equal, widths]) {
       for (const over of [{}, COLOUR]) {
         const got = await about(structuredClone(start), over)
-        expect(got.out).toEqual(refused('alike'))
+        // a text bigger than its equals in line is harm already (FR-10.3)
+        expect(got.out).toEqual(refused(over !== COLOUR && start === equal ? 'nothing-fits' : 'alike'))
         expect(got.written).toEqual([])
       }
     }
@@ -261,7 +262,7 @@ describe('SRS-34 AC-25 "all alike" is done for all or not at all', () => {
   })
 
   it('SRS-34 AC-25: a sibling of the same kind that would be left as it is: nothing written', async () => {
-    const more = () => [label('extra', 30, 40)]
+    const more = () => [{ ...label('extra', 30, 40), width: 120 }]
     const start = () => home(card(0, {}, more()), card(1, {}, [label('other', 30, 140, { fontSize: 24 })]))
     for (const over of [{}, COLOUR]) expect((await about(start(), over)).out).toEqual(refused('alike'))
     // one that has the colour already is done
@@ -275,7 +276,7 @@ describe('SRS-34 AC-25 "all alike" is done for all or not at all', () => {
 
 describe('SRS-34 AC-25 other edits that would be done in part', () => {
   it('SRS-34 AC-25: several selected and one protected: not taken, for a size as for a colour', async () => {
-    const start = () => home(label('t0', 20, 20), label('t1', 20, 60, { tokens: ['fill'] }))
+    const start = () => home(label('t0', 20, 20), { ...label('t1', 20, 60, { tokens: ['fill'] }), width: 120 })
     for (const over of [{}, COLOUR]) {
       const got = await about(start(), over, { alike: 0, selection: select('t0', 't1') })
       expect(got.out).toEqual(refused('protected'))

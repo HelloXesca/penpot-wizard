@@ -155,7 +155,8 @@ describe('SRS-34 AC-23 the goals', () => {
 
 describe('SRS-34 AC-23 shapes alike and several shapes', () => {
   const twins = (gapB) => {
-    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 30, y + 10, 100, 20), rect(`${id}b`, 30, y + 30 + gap, 100, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 10 }))
+    const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 20, y + 10, 200, 20), rect(`${id}b`, 20, y + 30 + gap, 200, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 0 }))
+    // rows as wide as half the screen: the space between them is the layout's, not that of two small things
     const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
     return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
   }
@@ -194,7 +195,7 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
 
 describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
   const screen = (k, extra = []) => board(`s${k}`, 500 * k, 0, 400, 800, [
-    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200, 20, { fontSize: 14 })),
+    ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200 + i, 20, { fontSize: 14 })),
     text(`h${k}`, 500 * k + 20, 300, 200, 30, { fontSize: 18 }), ...extra,
   ])
 
@@ -261,7 +262,9 @@ describe('SRS-34 FR-11.3 a named edge', () => {
     const left = possibleEdits(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' }, values).edits
     expect(left.length).toBeGreaterThan(0)
     expect(new Set(left.map((e) => e.label))).toEqual(new Set(['left']))
-    const picked = pick(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
+    // one under the other: side by side, a common left edge would lay them on each other
+    const column = scr([rect('box', 40, 20, 100, 40), rect('box2', 60, 120, 100, 48), rect('box3', 80, 240, 80, 60)])
+    const picked = pick(column, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
     expect(picked.status === 'ok' ? picked.edit.label : 'none').toBe('left')
   })
 })
@@ -271,5 +274,39 @@ describe('SRS-34 FR-10.3 no edit harms a shape on its surface', () => {
     const sized = (x, w) => scr([rect('card', 40, 100, 300, 120), text('t', x, 130, w, 20, { fontSize: 16, textBounds: { x, y: 130, width: w, height: 20 } }), text('ink', 40, 400, 100, 30, { fontSize: 24 })])
     expect(pick(sized(60, 100), { shapeIds: ['t'], goal: 'bigger' }).status).toBe('ok')
     expect(pick(sized(60, 250), { shapeIds: ['t'], goal: 'bigger' })).toMatchObject({ status: 'nothing', writes: [] })
+  })
+})
+
+describe('SRS-34 FR-10.3 one list of harm for the plan and the check (AC-21, AC-23)', () => {
+  const label = (id, y, fontSize, more = {}) => text(id, 20, y, 200, fontSize * 1.25, {
+    fontSize, lineHeight: 1.25, growType: 'auto-height', fills: [solid('#111111')],
+    textBounds: { x: 20, y, width: 80, height: fontSize * 1.25 }, ...more,
+  })
+  // sizes of the design the edit can take, far from the two lines
+  const far = [17, 19, 24].map((s, i) => label(`s${s}`, 300 + i * 60, s))
+  const screen = (...shapes) => page([board('S', 0, 0, 400, 800, [...shapes, ...far])])
+  const bigger = (tree) => pick(tree, { shapeIds: ['name'], goal: 'bigger', amount: 'clearly' })
+
+  it('SRS-34 AC-23: a text that would close in on the line under it takes the next size', () => {
+    const got = bigger(screen(label('name', 20, 16), label('status', 45, 12)))
+    expect(got.status, got.why).toBe('ok')
+    expect(got.edit.value).toBe(17)
+  })
+
+  it('SRS-34 AC-23: a heading that would lie over what is under it is not made that big', () => {
+    const tree = screen(label('name', 20, 16), rect('card', 20, 45, 200, 60, { fills: [solid('#dddddd')] }))
+    const got = bigger(tree)
+    const under = got.writes.length ? applyWrites(tree, got.writes) : tree
+    const name = findNode(under, 'name')
+    expect(name.y + name.height).toBeLessThanOrEqual(45)
+    expect(got.edit?.value ?? 16).toBeLessThan(24)
+  })
+
+  it('SRS-34 AC-21: no file of src/utils but fixGuard.js names kinds of harm', async () => {
+    const fs = await import('node:fs')
+    const dir = `${new URL(import.meta.url).pathname.replace(/__tests__\/[^/]*$/, '')}`
+    const named = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'fixGuard.js')
+      .filter((f) => /'bleed'|'outside',|'overlap',/.test(fs.readFileSync(dir + f, 'utf8')))
+    expect(named).toEqual([])
   })
 })

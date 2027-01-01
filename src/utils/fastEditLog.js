@@ -2,6 +2,7 @@
 // of fixed lists and numbers, in this browser.
 import { persistentAtom } from '@nanostores/persistent';
 import { EDIT_QUESTIONS } from '../assets/editQuestions';
+import { DAMAGE_KINDS } from './fixGuard';
 
 export const LOG_SIZE = 50;
 const WORDS = {
@@ -13,8 +14,7 @@ const WORDS = {
   judge: ['luna', 'jev'],
   route: ['openai', 'openrouter'],
 };
-// the kinds of fixGuard.js, and 'score' for a new layout error or warning
-const KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind', 'score'];
+const KINDS = [...DAMAGE_KINDS, 'score']; // 'score': a new layout error or warning
 
 export const $fastEditLog = persistentAtom('fastEditLog', [], {
   encode: JSON.stringify,

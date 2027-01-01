@@ -212,6 +212,15 @@ function linesUp(guard, id, axis, to, gain = false) {
 const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.textBounds &&
   (n.textBounds.width > n.width + EPS || n.textBounds.height > n.height + EPS);
 
+/** The kinds `damageOf` returns. */
+export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
+
+/**
+ * SRS-34 FR-9.4, FR-10.3: the one rule of what counts as harm, for the plan and for the check of the real page: every
+ * kind of damage does.
+ */
+export const harmful = (damage) => damage;
+
 /**
  * What a change does, from `base` to `after`, that may not be done. `targets`: the ids of the shapes the findings move
  * themselves. Kinds: `edge`, `outside`, `centre`, `anchor`, `flip`, `bleed` (to the surface); `apart` (a line shared
