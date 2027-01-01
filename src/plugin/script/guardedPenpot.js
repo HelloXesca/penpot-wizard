@@ -267,6 +267,19 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
 
   const st = { revoked: false };
 
+  // SRS-37 FR-10.1: an api.* call sets naturalChildOrdering false until it ends. What the script does on the raw
+  // penpot meanwhile (it did not await the call) must still stack as the rest of it does.
+  const natural = (run) => {
+    const flags = realPenpot.flags;
+    if (flags?.naturalChildOrdering !== false) return run();
+    flags.naturalChildOrdering = true;
+    try {
+      return run();
+    } finally {
+      flags.naturalChildOrdering = false;
+    }
+  };
+
   const tokenActive = () => {
     if (!runToken) return true;
     if (typeof runToken === 'function') return runToken() !== false;
@@ -355,7 +368,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         if (!READ_RE.test(key) && key !== 'clone' && key !== 'instance' && !path.startsWith('penpot.utils')) {
           notify(self === realPenpot ? null : (ownerOf ? ownerOf() : null), key, realArgs, path);
         }
-        result = Reflect.apply(fn, self, realArgs);
+        result = natural(() => Reflect.apply(fn, self, realArgs));
       } catch (err) {
         if (done) done(false);
         throw err;
@@ -428,7 +441,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         }
         assertLive();
         if (isDenied(key)) throw denyError(path, key);
-        const value = Reflect.get(real, key);
+        const value = natural(() => Reflect.get(real, key));
         if (typeof value === 'function') return wrapMethod(value, real, path, key, ownerOf);
         return wrap(value, path + '.' + key, ownerOf);
       },
