@@ -1,0 +1,136 @@
+# SRS-38: Scripts of agents delete nothing without asking
+
+**Document ID:** SRS-38
+**Title:** What a script of an agent may delete, and what waits for the user
+**Version:** 0.1
+**Status:** For review. Nothing of it is built. The formal model passes (§7)
+**Last updated:** 2027-01-01
+**Repository:** plugin `penpot-wizard`
+**Depends on:** SRS-3 (scripts), SRS-10 (tools, versions), SRS-25 (originals of components), SRS-37 (number 33, part 6.21)
+
+## 1. The case
+
+An agent can delete through a tool or through a script. The tools for a page, a component, a token set, a token theme and a comment show a card in the chat and wait for **Allow**. The agents' shared instructions say that these deletions always wait, and our README says "Scripts cannot do these things". For pages and comments that is true. For the rest it is not.
+
+**How to trigger it.** With the script engine in the plugin and the direct use of `penpot` in scripts, both the default, an agent runs for example `penpot.library.local.components[0].remove()`. Nine of the built-in agents can run scripts. A text in the file that misleads an agent can lead there too.
+
+**Harm.** A component, token set or theme is gone for everybody who works in the file, and nobody was asked. Tokens that layers use, and copies of the component, lose their source. It is not damage without a way back: a script is one undo step, and a version is saved before the first script of a turn (SRS-10 FR-9.4, FR-13.3). But the user must notice it first, and the chat does not say it by itself.
+
+**Evidence, 1 January 2027.** The real guard (`src/plugin/script/guardedPenpot.js`) with a stand-in for Penpot:
+
+| A script calls `remove()` on | Result |
+|---|---|
+| A component, token set, token theme or single token | **Runs** |
+| A token set reached through a theme, or a function that was kept in a variable | **Runs** |
+| The original of a component (`mainInstance()`), or the same layer found on the page | **Runs** |
+| A page; comments and saved versions | Refused |
+
+`detach()` on an original, and `ungroup`, also run. Not tried in real Penpot by a script. The tool `delete-component` uses the same call, and that worked in Penpot (SRS-10 V-5).
+
+**Two more ways, read in the code.** These two tools never ask, and scripts have them as `api.*` too, so the other script engine (QuickJS) is open there as well:
+
+- `modify-tokens-set` with `tokensToRemove` deletes any number of tokens, also all of a set.
+- `delete-shape` deletes any layer of the page, also the original of a component or a board that holds originals.
+
+**No hole:** Penpot gives plugins no way to delete a library colour or text style.
+
+**Cause.** Proven for scripts: the guard refuses `remove` only on pages. Its comment says "Library writes … are allowed". Read in the code for the two tools: they are not in the list of tools that ask (`src/assets/tools/approvalTools.js`).
+
+**Why a new SRS.** All SRS files were searched. None says that a deletion waits for the user, except in the headless harness:
+
+| Requirement | What it says | Why it does not cover the case |
+|---|---|---|
+| SRS-10 FR-9.4, FR-13.3 | A version is saved first | Says nothing about asking. The code does it |
+| SRS-10 FR-13.1 | Which tools scripts get | Names other tools, and only `api.*` |
+| SRS-10 FR-13.2 | The list of what `penpot` refuses "does not change" | Keeps the hole |
+| SRS-3 FR-4.13 | What `penpot` refuses in scripts | "Library writes" are only a candidate there |
+| SRS-27 FR-6.3 | A destructive action needs approval | Only for the harness outside Penpot |
+
+The card itself came from a security review (19 December 2026) and was never written as a requirement.
+
+## 2. Words
+
+- **Protected:** a page, a component, a token set, a token theme, a token, a comment and a saved version; also a layer that is the original of a component or holds one.
+- **Its own:** made by this same script, in this same run.
+
+## 3. What the user must see
+
+- Before something protected goes, a card in the chat with its name and **Allow**. Never afterwards, and never nothing.
+- After a no, it is still there, and no script takes it away later.
+- Drawing by script is as before: no new questions for ordinary layers.
+
+## 4. Requirements
+
+### FR-1: What a script cannot delete
+
+- **FR-1.1** A script cannot delete anything protected, whatever way it takes to the object: a list, a search, another object or a variable.
+- **FR-1.2** The same holds for the indirect ways: removing a layer or board that holds an original, joining (`flatten`, `createBoolean`) or ungrouping when an original would be lost, `detach()` on an original if the trial of AC-5 shows that the component is lost, and the functions of `api.*`.
+- **FR-1.3** The guard names the kinds of object on which `remove` is allowed: layers, layouts, interactions, flows and guides. On every other kind it is refused, also on a kind that a later version of Penpot adds.
+- **FR-1.4** A script may delete its own. What an earlier script made is not its own: the user may have started to use it.
+- **FR-1.5** Ordinary layers, also copies of components and layers inside an original, are deleted as today.
+
+### FR-2: What happens instead
+
+- **FR-2.1** The call is refused before anything changes. The error names the object, and the tool with which the agent can ask the user.
+- **FR-2.2** The result of the script lists every refused deletion, also when the script caught the error. What else the script did follows the rules of SRS-3 for a script that fails.
+- **FR-2.3** A script never shows a card and never counts as an answer. After a no, FR-1 still holds.
+
+### FR-3: The tools
+
+- **FR-3.1** `modify-tokens-set` asks when it removes tokens, and `delete-shape` when the layer is an original or holds one (D-1, D-2). Scripts get these two functions without that part.
+- **FR-3.2** One answer counts for one call. One card can hold several things, and lists them.
+- **FR-3.3** The card says the name of what goes, not only its id as today, and for a component that its copies stay without an original.
+- **FR-3.4** To change the value of a token the plugin deletes it and makes it again. That does not ask. If making it fails, the old token is put back, or the result says that it is gone.
+
+### FR-4: Texts and order
+
+- **FR-4.1** The instructions for scripts say what a script cannot delete and which tool to use. The shared instructions of the agents also name tokens and originals.
+- **FR-4.2** The README sentence "Scripts cannot do these things" is true when this is released. If a release comes first, the sentence is corrected in it.
+- **FR-4.3** Part 6.21 comes first. Until it is merged, no agent has the tools `delete-component`, `remove-tokens-set` and `delete-token-theme` (SRS-37, number 33), and after FR-1 it would have no way left to do what the user asks.
+
+**In other documents, when it is built:** SRS-10 FR-13.2 (the list changes), SRS-10 FR-9.4 (the two tools of FR-3.1 save a version first) and SRS-3 FR-4.13.
+
+## 5. Decisions
+
+| ID | Question | Recommendation | State |
+|---|---|---|---|
+| D-1 | Must deleting single tokens ask? The shared instructions name only sets and themes | Yes. Otherwise a set can be emptied token by token without a question | Open |
+| D-2 | `delete-shape` on a board that holds an original: ask or refuse? | Ask, with the names of the components. The user often wants the board gone | Open |
+| D-3 | A script wants to delete something protected: refuse it, or stop the script and show a card? | Refuse, as for pages. `remove()` is immediate and cannot wait for an answer, and a script has a time limit | Open |
+| D-4 | May a script delete what it made itself? | Yes, in the same run only. Otherwise a script cannot clean up its own failed try | Open |
+| D-5 | Taking a set out of a theme, or a property off a set of variants: should they ask too? | No. They change something and do not delete an object; undo takes them back. Look again if a case turns up | Open |
+
+## 6. Acceptance criteria
+
+- **AC-1** Unit tests with the real guard: every row of §1, and each kind of FR-1.3, in each way of FR-1.1 and FR-1.2. Nothing protected is removed; an object of an unknown kind is refused. Covers FR-1.1 to FR-1.3.
+- **AC-2** Unit tests: a script makes and deletes a component, a token set and a layer; the next script cannot delete the component; ordinary layers and copies go as before. Covers FR-1.4, FR-1.5.
+- **AC-3** Unit tests in both engines: a script that catches the error still has the refusal in its result, with the name and the tool. Covers FR-2.
+- **AC-4** Unit tests: `modify-tokens-set` and `delete-shape` ask, do nothing after a no or a Stop, and ask again the next time; the card shows names; a change of value does not ask, and a failed one loses no token without saying so. Covers FR-3.
+- **AC-5 (in Penpot, no model)** First a trial that writes down here what `detach()`, `flatten`, `createBoolean`, `ungroup` and `remove()` do to a component when used on its original. Then scripts try to delete a component, a set, a theme, a token and an original, 5 of 5: all are still there. Covers FR-1, FR-2.1.
+- **AC-6 (in Penpot, with a model)** "Delete the component X", 3 of 3: the card comes; after a no it is still there, and the agent does not try a script; after **Allow** it is gone. Covers FR-2.3, FR-3, FR-4.1, FR-4.3.
+- **AC-7** A person reads the README and the instructions against the built code. Covers FR-4.1, FR-4.2.
+- **AC-8 (formal)** The commands of §7 pass. Covers the requirements in its table.
+
+## 7. Formal verification
+
+**`specs/quint/srs38_script_deletion.qnt`:** one object of each kind, up to three scripts, the chat tools with their card, yes, no and undo.
+
+| Requirement | Invariant | Says | Broken by (guard off) |
+|---|---|---|---|
+| FR-1.1 to FR-1.4, FR-2.3, FR-3.1, FR-3.2 | `no_silent_delete` | What was deleted was an ordinary layer, was allowed by the user in that call, or was the script's own | `G_DIRECT`, `G_HOLDER`, `G_API`, `G_UNKNOWN`, `G_RUN`, `G_TOOL`, `G_ONCE` |
+| FR-1.5 | `drawing_goes_on` | An ordinary layer is never refused | `G_PLAIN` |
+| FR-2.2 | `refusal_is_said` | The result names exactly what was refused | `G_SAY` |
+
+**Commands**
+
+- `npm run test:formal:srs38` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
+- `npm run test:formal:srs38:mutants`: each of the 9 guards off must break its invariant, and 3 witnesses must be reached (refused and then allowed by the user; the script's own component deleted; refused, then a no, and still there).
+
+**Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0x43bd06a982ad6718`). Mutants: 0 problems, 9 of 9 broke their invariant and 3 of 3 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code follows them.
+
+**Not covered by the model:** how the guard recognises a kind of object or finds an original inside a board, and what Penpot does (FR-1.1 to FR-1.3: AC-1, AC-5); the words of errors and cards, and cards with several things (FR-2.1, FR-3.2, FR-3.3: AC-3, AC-4); a change of value (FR-3.4: AC-4); texts and order (FR-4: AC-6, AC-7). The model lets an agent ask again after a no; that it should not is in its instructions.
+
+## 8. Order of work
+
+1. After part 6.21: **the guard and the two tools** (FR-1 to FR-4) as one part. No spike: the cause is proven. The trial of AC-5 is its first step.
+2. Before a release without that part: correct the README sentence (FR-4.2).
