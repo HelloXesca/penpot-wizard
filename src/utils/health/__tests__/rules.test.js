@@ -351,7 +351,7 @@ describe('SRS-25 FR-6.2 H-2 wrong folder or set', () => {
   })
 
   it('AC-15 (H-2, W-5): a composite value that points to tokens is a reference, also with spaces in the braces', () => {
-    const roles = Array.from({ length: 5 }, (_, i) => token(`role.${i}`, `{ base.${i} }`))
+    const roles = Array.from({ length: 15 }, (_, i) => token(`role.${i}`, `{ base.${i} }`))
     const composite = [token('type', { fontFamily: '{base.1}' }, 'typography'), token('sh', [{ color: '{ base.2 }', blur: 4 }], 'shadow'),
       token('mixed', [{ color: '{base.2}', blur: '4' }], 'shadow')]
     expect(of({ sets: [set('light', [...roles, ...composite])] }, 'H-2')).toEqual([])
