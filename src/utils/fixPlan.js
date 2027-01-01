@@ -420,7 +420,7 @@ export function planFixes(tree, {
         let child = null;
         if (next.unmodelled) state.unmodelled.add(c.identity);
         // FR-9.4: a veto, not a score: an error fixed could otherwise pay for it
-        else if (damageOf(tree, next, { guard, targets, writes: c.writes, pageBackground: lintOptions?.pageBackground }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes))) state.harm.add(c.identity);
+        else if (damageOf(tree, next, { guard, targets, pageBackground: lintOptions?.pageBackground }).length || (c.finding.fix.action === 'margin' && spreadsLefts(state.tree, next, c.writes))) state.harm.add(c.identity);
         else {
           const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
           const scored = state.regions.map((r) => changed.get(r.id) ?? r);

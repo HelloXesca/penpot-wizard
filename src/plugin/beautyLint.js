@@ -31,7 +31,7 @@ export function textContrasts(root, pageBackground = null, { every = false } = {
   const all = mergeTolerances();
   const tol = { ...all, b4: { ...all.b4, maxTexts: Infinity, ...(every ? { normal: 22, large: 22 } : {}) } };
   const out = new Map();
-  b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
+  b4.run({ tol, pageBackground, index: buildIndex(root, { tolerances: tol, maxNodes: Infinity, maxDepth: Infinity }), skip() {}, report: (d) => out.set(d.shapes[0].node.id, d.measured.ratio) });
   return out;
 }
 

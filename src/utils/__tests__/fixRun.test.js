@@ -262,6 +262,19 @@ describe('SRS-34 FR-10.5 a goal edit on the real page', () => {
     expect(w.tree).toEqual(goalScreen())
   })
 
+  // the card of the real page turns darker under a text that no top shape of the card holds
+  const card = () => rect('card', 500, 100, 300, 200, { fills: [solid('#dddddd')] })
+  const label = () => text('label', 520, 120, 120, 20, { fills: [solid('#888888')] })
+  it.each([
+    ['loose', () => [card(), label()]],
+    ['in another board', () => [board('A', 450, 50, 400, 300, [card()]), board('B', 510, 110, 200, 100, [label()], { fills: [] })]],
+  ])('SRS-34 AC-21: a goal edit is put back when a text, card %s, reads worse on the real page', async (name, more) => {
+    const start = () => page([...goalScreen().children, ...more()])
+    const w = world(start(), { brk: (tree) => { findNode(tree, 'card').fills[0].color = '#bbbbbb' } })
+    const result = await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })
+    expect(result).toMatchObject({ status: 'unchanged', why: 'harm' })
+  })
+
   it('SRS-34 FR-10.5: an edit that did not go the asked way is put back; nothing fitting writes nothing', async () => {
     const w = world(goalScreen(), { brk: (tree) => { findNode(tree, 'sub1').fontSize = 16 } })
     expect(await adjust(w, { shapeIds: ['sub1'], goal: 'bigger' })).toMatchObject({ status: 'unchanged', why: 'not-better' })

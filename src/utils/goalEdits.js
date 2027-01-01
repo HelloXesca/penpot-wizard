@@ -502,7 +502,7 @@ function pickOne(tree, request, {
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
     const { meant } = spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit;
-    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground, meant, writes: edit.writes }), { meant });
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground, meant }), { meant });
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
       continue;
