@@ -239,6 +239,22 @@ Added on 1 January 2027 by the rule in section 4. Each starts with the data we h
 - **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
 - **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
 
+### Cases that no SRS covered, and older faults (parts 6.21 to 6.27)
+
+Added on 1 January 2027 by the two rules in section 4. The undo and saving spike comes first, because its faults can lose work. The others run beside what else is open.
+
+| Part | What | SRS |
+|---|---|---|
+| 6.21 | Four tools that delete (page, component, token set, token theme) reach the agents. Each asks first and shows the real name | SRS-10 FR-14.1, SRS-37 row 33 |
+| 6.22 | Spike on undo and saving: one undo that removes too much, undo that does nothing after closing the plugin, work that is saved late; then the shortcuts after reopening | SRS-37 U-1, U-3, U-11, U-2 |
+| 6.23 | The end of an agent's turn: late answers, the user's page, a silent stop at the step limit | SRS-37 U-4, U-6, U-10, row 31 |
+| 6.24 | Small spike: donut chart, page check that misses what was asked, hidden shapes, **Change home** | SRS-37 U-5, U-7, U-8, U-9 |
+| 6.25 | An agent reads at most 24,000 characters of a page at a time | SRS-37 U-12 |
+| 6.26 | A script of an agent deletes nothing without asking. After 6.21 | SRS-38 |
+| 6.27 | Spike: find texts that lost the link to their library style | SRS-39 |
+
+What a spike proves gets one repair part.
+
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
 Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.
