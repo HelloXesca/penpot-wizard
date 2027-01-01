@@ -26,6 +26,7 @@ const { $fix, $moveRunning } = await import('@/stores/fixStore')
 const { setFixNowBuilt } = await import('@/utils/fixNowSwitch')
 const { SWITCHES } = await import('@/utils/switches')
 const { fixNowText } = await import('@/assets/reviewTexts')
+const { withLevelSwitch } = await import('@/utils/guardrailSettings')
 const { default: BeautyList } = await import('../BeautyList')
 
 const F = (key, action = 'move') => ({
@@ -33,12 +34,12 @@ const F = (key, action = 'move') => ({
   owner: { id: 'u1', name: 'Pricing', role: 'section', path: ['Home'] }, measured: {}, excess: 1,
   message: `${key} is off centre`, fix: { text: 'Move it 4 px left', ...(action ? { action } : {}) },
 })
-const setLint = (findings, scope = {}) => act(() => {
+const setLint = (findings, scope = {}, more = {}) => act(() => {
   store.$beautyLint.set({
     status: 'idle', old: false, notice: null,
     result: {
       requestId: 'r', at: 1, signature: String(Math.random()), scope: { kind: 'page', pageId: 'p', pageName: 'Home', shapeIds: [], ...scope },
-      checked: 3, findings, units: [], truncated: false, dropped: 0, rules: ['B-1'],
+      checked: 3, findings, units: [], truncated: false, dropped: 0, rules: ['B-1'], ...more,
     },
   })
 })
@@ -73,7 +74,8 @@ afterAll(() => new Promise((r) => setTimeout(r, 1100)))
 describe('SRS-34 FR-9.1: the button Fix now', () => {
   it('is there only when built and an open finding has a fix that code knows', () => {
     render()
-    setLint([F('a', 'use-value'), F('b', null)])
+    // 'radius' is a fix action that code knows and does not make on its own
+    setLint([F('a', 'use-value'), F('b', null), F('r', 'radius')])
     expect(button()).toBeUndefined()
     setLint([F('a')])
     expect(button().textContent).toBe('Fix now')
@@ -96,6 +98,42 @@ describe('SRS-34 FR-9.1: the button Fix now', () => {
     expect(request.rules).toContain('B-1')
     expect(line()).toBe('Fixed 2 findings. 1 is left for you or the agent. Undo with Ctrl+Z (Cmd+Z on Mac).')
     expect($fix.get().running).toBeNull()
+  })
+
+  it('SRS-34 FR-9.1: findings of a level the user hid are skipped, by key', async () => {
+    render()
+    act(() => settings.$guardrailsV2.set(withLevelSwitch(settings.$guardrailsV2.get(), 'B-6', 'hint', 'show', false)))
+    setLint([F('a'), { ...F('h'), rule: 'B-6', level: 'hint' }], {}, { cut: [{ key: 'h2', rule: 'B-6', level: 'hint' }] })
+    await press()
+    expect([...runFix.mock.calls[0][0].skipKeys].sort()).toEqual(['h', 'h2'])
+  })
+
+  it('SRS-34 FR-9.1: the line goes when a later check lists a repaired finding again, as after an undo', async () => {
+    runFix.mockImplementation(async () => { setLint([F('b')]); return applied })
+    render()
+    setLint([F('a'), F('b')])
+    await press()
+    expect(line()).toContain('Fixed 2 findings.')
+    setLint([F('b'), F('new')])
+    expect(line()).toContain('Fixed 2 findings.')
+    setLint([F('a'), F('b')])
+    expect(line()).toBe('')
+  })
+
+  it.each([
+    ['another page is opened', () => store.$beautyPage.set({ pageId: 'p2', name: 'Other' })],
+    ['another file is opened', () => store.$beautyFile.set({ fileId: 'f2', ignored: {}, dismissed: {}, saveFailed: false })],
+  ])('SRS-34 FR-9.8: it stops when %s', async (_name, change) => {
+    let finish
+    let signal
+    runFix.mockImplementation((request) => new Promise((resolve) => { signal = request.signal; finish = resolve }))
+    render()
+    setLint([F('a')])
+    await press()
+    expect(signal.aborted).toBe(false)
+    act(change)
+    expect(signal.aborted).toBe(true)
+    await act(async () => { finish({ status: 'stopped' }) })
   })
 
   it('a list of the selection fixes those shapes only', async () => {
@@ -147,6 +185,7 @@ describe('SRS-34 FR-9.1: the button Fix now', () => {
     for (const why of ['page', 'changed']) expect(say('unchanged', { why })).toBe('The page changed meanwhile. Try again.')
     expect(say('unchanged', { why: 'too-large' })).toBe('The page is too large to fix at once.')
     expect(say('kept', { why: 'user-changed' })).toContain('You changed the page')
+    expect(say('kept', { why: 'gone' })).toBe('The fix did not help and could not be undone by the plugin.')
     expect(say('busy')).toContain('Try again')
     expect(say('failed')).toContain('nothing was changed')
     expect(say('failed', { outcomeUnknown: true })).toContain('may be on the page')

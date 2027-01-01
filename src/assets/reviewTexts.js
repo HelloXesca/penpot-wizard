@@ -205,6 +205,7 @@ export const FIX_NOW = Object.freeze({
   stopped: 'Stopped. Nothing was changed.',
   unknown: 'The fix may be on the page. Look at it before you go on.',
   unchecked: 'The fix could not be checked.',
+  gone: 'The fix did not help and could not be undone by the plugin.',
 });
 
 const WHY = {
@@ -220,7 +221,7 @@ export function fixNowText({ status, why, unchecked, outcomeUnknown, edit }) {
       ? ` ${edit.findingsLeft} ${edit.findingsLeft === 1 ? 'is' : 'are'} left for you or the agent.` : '';
     return `Fixed ${findings(edit.findingsFixed)}.${left} ${unchecked ? `${FIX_NOW.unchecked} ` : ''}${FIX_NOW.undo}`;
   }
-  if (status === 'kept') return why === 'user-changed' ? FIX_NOW.yours : `${FIX_NOW.unchecked} ${FIX_NOW.undo}`;
+  if (status === 'kept') return why === 'user-changed' ? FIX_NOW.yours : FIX_NOW.gone;
   if (status === 'busy') return FIX_NOW.busy;
   if (status === 'stopped') return FIX_NOW.stopped;
   if (status === 'failed') return outcomeUnknown ? `${FIX_NOW.unknown} ${FIX_NOW.undo}` : FIX_NOW.failed;

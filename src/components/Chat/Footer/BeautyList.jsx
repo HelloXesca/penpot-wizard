@@ -5,7 +5,7 @@ import { Section, IgnoredGroups, Collapsible } from './FindingSections'
 import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
 import { $fix, $moveRunning, FIX_NOW_ID, clearFixResult, fixNow, refusalOf, refusalOfText } from '@/stores/fixStore'
 import { fixNowBuilt } from '@/utils/fixNowSwitch'
-import { FIX_ACTIONS } from '@/utils/fixPlan'
+import { madeByCode } from '@/utils/fixPlan'
 import { notComparedText } from '@/utils/reuseAssets'
 import { routeShow } from '@/utils/guardrailRouting'
 import { $isStreaming } from '@/stores/streamingMessageStore'
@@ -45,8 +45,8 @@ const BeautyList = forwardRef(function BeautyList({ onClose, onKeyDown, onAsk, o
   const request = fixRequest([...requestCards(view), ...view.health.warnings], 'page')
   const health = [...view.health.warnings, ...view.health.hints]
 
-  // SRS-34 FR-9.1: offered when an open finding names a fix that code knows
-  const fixable = fixNowBuilt() && [...view.issues, ...view.warnings, ...view.hints].some((f) => FIX_ACTIONS.includes(f.fix?.action))
+  // SRS-34 FR-9.1: offered when code makes the fix of an open finding
+  const fixable = fixNowBuilt() && [...view.issues, ...view.warnings, ...view.hints].some(madeByCode)
   const fixing = fix.running === FIX_NOW_ID
   const refused = fixing ? null : refusalOf({ pageId: null }, { streaming, running: fix.running, moving })
   const refusedText = refused ? refusalOfText({}, refused) : undefined

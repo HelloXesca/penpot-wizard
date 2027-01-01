@@ -113,13 +113,25 @@ describe('SRS-34 AC-21 the write of a plan', () => {
       Object.defineProperty(library, 'local', { value: { id: library.local.id, typographies: [] }, configurable: true })
       Object.defineProperty(library, 'connected', { value: [{ id: 'other', typographies: [values] }], configurable: true })
     }
-    expect(fake.record(t.id).typographyRefId).toBeUndefined()
+    expect(t.typographyRefId).toBeUndefined()
     const free = shape({}, 'createText')
     const before = setters()
     for (const key of [{ fontSize: '20' }, { fontWeight: '700' }]) {
       const old = Object.fromEntries(Object.keys(key).map((k) => [k, t[k]]))
       expect(await write(message([moveX(free, 40), [{ id: t.id, ...key }, { ...box(t), ...old }]]))).toMatchObject({ status: 'refused', locked: [t.id], changed: [] })
     }
+    expect(setters()).toBe(before)
+  })
+
+  it.each(['fontStyle', 'textTransform', 'fontFamily', 'letterSpacing', 'every property'])('SRS-34 FR-9.3: a text with "mixed" for %s cannot be told apart, so it is left alone', async (name) => {
+    const style = fake.penpot.library.local.createTypography()
+    const t = shape({}, 'createText')
+    style.applyToText(t)
+    const mixed = name === 'every property' ? ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform'] : [name]
+    Object.assign(fake.record(t.id), Object.fromEntries(mixed.map((k) => [k, 'mixed'])))
+    const before = setters()
+    const old = { fontSize: t.fontSize }
+    expect(await write(message([[{ id: t.id, fontSize: '20' }, { ...box(t), ...old }]]))).toMatchObject({ status: 'refused', locked: [t.id] })
     expect(setters()).toBe(before)
   })
 
