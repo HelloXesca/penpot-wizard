@@ -1,0 +1,29 @@
+// Part 6.16: everything built is on in develop. One line turns a feature off. Before a release to main the
+// product owner decides each one again (release-decisions.json, npm run check:release). No imports: the plugin
+// bundle and the build configuration read this file too.
+export const SWITCHES = Object.freeze({
+  // Moving components (SRS-25, SRS-36). Known faults: after an interrupted move and a change by hand on a screen
+  // without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized;
+  // Ignore ends it). SRS-36 §10. Part 6.15 narrows it.
+  relocation: true,
+  // Several screens at once (SRS-34 FR-8). Known faults: 47% dearer and the total time is not reliably lower,
+  // though the average wait is shorter. The cause, the long check-and-polish loop of each drawer, is worked on in
+  // part 6.17. One small fault is kept with the test notes until the blind look. SRS-34 §10.
+  buildScreens: true,
+  // Fast edits (SRS-34 FR-11). Known faults: labels of S-6 not checked by the owner (AC-26), D-11 provisional;
+  // large boards often fail because a reading stops at 150 ms; "much bigger" took a text from size 13 to 14;
+  // "all alike" looks only at siblings.
+  fastEdits: false,
+  // Fixes by code (SRS-34 phase 5). Known faults: repairs about 23% of the findings; on one real screen one of
+  // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
+  // minute. SRS-34 §10.
+  fixNow: false,
+  // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper); opens another
+  // page and does not come back (older fault).
+  scriptsComponentBuilder: false,
+  // Scripts for the Modifier. Known faults: left one violet shape in 2 of 2 tries of "change all violet".
+  scriptsModifier: false,
+  // Drawing helpers. Known faults: screens took longer with the helpers (140 s against 79 s); the smaller sets
+  // U1 to U3 are not decided.
+  drawingHelpers: false,
+});

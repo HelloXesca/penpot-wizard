@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1h8xclh';
+const PINNED_VERSION = '1.1oqu3m0';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));

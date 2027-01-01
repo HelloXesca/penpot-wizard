@@ -3,7 +3,7 @@
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
 **Version:** 0.4
-**Status:** Built and **switched off**. Part 6.14, the last repair approved by the product owner, cures the two faults of part 6.11 as they were reproduced (D-E and D-F), but its review found two more of the same kind (D-G and D-H, §10). So it did not pass, and no further repair is made without a decision of the product owner. Formal model checked (§7). The details marked as proposals (§6) are built as proposed and still open
+**Status:** Built and **on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main.** It was merged switched off: Part 6.14, the last repair approved by the product owner, cures the two faults of part 6.11 as they were reproduced (D-E and D-F), but its review found two more of the same kind (D-G and D-H, §10). So it did not pass, and no further repair is made without a decision of the product owner. Formal model checked (§7). The details marked as proposals (§6) are built as proposed and still open
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
@@ -237,6 +237,8 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 3. Part 6.11: FR-1 to FR-4, the test in Penpot, and FR-5 if everything passes.
 
 ## 10. Results
+
+**On in develop (1 January 2027).** Moving components is on in develop since 1 January 2027 by the product owner's order (part 6.16), with the known faults listed in [the test guide](../../../docs/testing.md#before-a-release-to-main); the product owner decides again before a release to main. Faults D-G and D-H below are not repaired: after an interrupted move and a change by hand on a screen without layout, Continue can put a copy in a wrong place (screen turned) or ask without end (copy resized; Ignore ends it). Part 6.15 narrows it.
 
 ### Part 6.14 (1 January 2027): repair of D-E and D-F
 

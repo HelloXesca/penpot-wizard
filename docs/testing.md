@@ -52,6 +52,24 @@ Some parts of the plugin are state machines or small pieces of maths where a mis
 
 `npm run test:formal` checks all of them. A passing bounded check is evidence, not proof: it says no rule broke in the runs and steps we explored, not that none ever can.
 
+## Before a release to main
+
+In `develop` everything built is on, including what missed a check, so that it can be tried by hand. Each feature has one line in `src/utils/switches.js`; setting it to `false` turns it off. Before a release to `main` the product owner decides about each one again: write `"on"` or `"off"` in `release-decisions.json`, make the code say the same and run `npm run check:release`. The check is also part of `npm run test:all` on `main`, on `release/*` or with `RELEASE=1`. No CI runs it, so run it by hand.
+
+Try the features on a copy of a design file.
+
+| Feature | State in develop | How to try it in Penpot | Known faults |
+|---|---|---|---|
+| Moving components | On | Open **Diagnosis**, then **Design system**, and press **Plan the move**. Check the list and approve it. To try the interrupted move, close the plugin while it moves and open it again | After an interrupted move and a change by hand on a screen without layout, **Continue** can put a copy in a wrong place (if the screen was turned) or ask without end (if the copy was resized; **Ignore** ends it). The plugin can't move a component to another page: it shows the steps by hand |
+| Several screens at once | On | Ask PenpotWizard for two to eight screens in one message, for example "Design four screens of a banking app: login, home, transfer and profile" | 47% dearer. The total time is not reliably lower, but you wait less on average for a screen. The cause, the long check-and-polish loop of each drawer, is being worked on. One small fault is kept with the test notes |
+| Fast edits | Off | Not offered yet | Labels not checked by the owner. Large boards often fail because a reading stops at 150 ms. "Much bigger" took a text from size 13 to 14. "All alike" looks only at siblings |
+| Fix now (fixes by code) | Off | Not offered yet | Repairs about 23% of the findings. On one real screen one of four equal texts becomes 15 px. The plugin closed during a fix can leave undo dead for about a minute |
+| Scripts for the Component Builder | Off | Not offered yet | Missed its 20% mark (18% faster, 41% cheaper). Opens another page and does not come back |
+| Scripts for the Modifier | Off | Not offered yet | Left one violet shape in 2 of 2 tries of "change all violet" |
+| Drawing helpers | Off | Not offered yet | Screens took longer with them (140 s against 79 s) |
+
+The locks and the question of a move, the approval before it, undo, the sandbox and the size limits are not behind any switch.
+
 ## Run it yourself
 
 ```bash

@@ -1,0 +1,9 @@
+{
+  "relocation": { "main": null, "date": null, "faults": "SRS-36 §10; docs/testing.md" },
+  "buildScreens": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" },
+  "fastEdits": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" },
+  "fixNow": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" },
+  "scriptsComponentBuilder": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" },
+  "scriptsModifier": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" },
+  "drawingHelpers": { "main": null, "date": null, "faults": "SRS-34 §10; docs/testing.md" }
+}

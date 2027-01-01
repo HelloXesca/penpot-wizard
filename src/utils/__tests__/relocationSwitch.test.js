@@ -1,5 +1,5 @@
 // SRS-25 §9.4: relocation is built and switched off.
-import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeAll, afterAll, vi } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -9,10 +9,12 @@ vi.mock('@/utils/agentUtils', () => ({ queryAgent: vi.fn() }))
 
 const { relocationBuilt, setRelocationBuilt } = await import('../relocationSwitch')
 const { probe } = await import('./relocationProbe')
+const { SWITCHES } = await import('../switches')
+const { BUILD_SCREENS_AGENT_IDS } = await import('../screenBuild')
 const { loadBuiltinSkill } = await import('@/skills/builtinSkills')
 const { getToolById } = await import('@/stores/toolsStore')
 
-afterEach(() => setRelocationBuilt(false))
+afterEach(() => setRelocationBuilt(SWITCHES.relocation))
 
 const SRC = join(process.cwd(), 'src')
 const sources = (dir) =>
@@ -28,11 +30,12 @@ const BY_HAND = 'Move it into the home by hand.'
 const words = (list) => list.split(' ')
 
 describe('SRS-25 AC-11 the build switch of relocation', () => {
-  it('AC-11: relocation is not built for users', () => {
-    expect(relocationBuilt()).toBe(false)
+  it('AC-11: relocation is built for users (part 6.16: on in develop)', () => {
+    expect(relocationBuilt()).toBe(true)
   })
 
   it('AC-11: it is on only for true', () => {
+    setRelocationBuilt(false)
     for (const value of ['true', 1, {}, undefined]) {
       setRelocationBuilt(value)
       expect(relocationBuilt()).toBe(false)
@@ -49,7 +52,14 @@ describe('SRS-25 AC-11 the build switch of relocation', () => {
 
 describe('SRS-25 AC-11 what a user and an agent meet', () => {
   let off
-  beforeAll(async () => { off = await probe() })
+  let screens
+  beforeAll(async () => {
+    setRelocationBuilt(false)
+    // the file is also that of the version without build-screens, which part 6.16 switches on
+    screens = BUILD_SCREENS_AGENT_IDS.splice(0)
+    off = await probe()
+  })
+  afterAll(() => { BUILD_SCREENS_AGENT_IDS.push(...screens) })
 
   // The file holds what relocationProbe.js gives on origin/develop before SRS-25 parts 3 and 4: it was made there, not
   // on this code. A change of a prompt, a tool or a skill made on purpose updates it (vitest -u) while the switch exists.

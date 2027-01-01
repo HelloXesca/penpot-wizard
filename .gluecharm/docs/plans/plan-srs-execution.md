@@ -219,6 +219,7 @@ Added on 1 January 2027. The product owner wants to try everything that is built
 - **Size:** if not everything fits in the user's plugin file (400 KB, not raised), the order is moving components, fixes by code, fast edits, several screens. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.
 - **When a switch stops:** only for a fault that loses or silently damages a design outside the known, listed cases.
 - **Gate before `main`:** nothing of this list goes to `main` by itself. Before a release the product owner decides about each switch again. The test guide lists them with their known faults.
+- **The check:** `npm run check:release` (`scripts/checkRelease.js`) fails while a switch of `src/utils/switches.js` has no decision "on" or "off" in `release-decisions.json`, or the code differs. It is part of `test:all` on `main`, `release/*` or with `RELEASE=1`. There is no CI workflow, so it runs by hand.
 
 ### Spike on several screens at once (part 6.17)
 

@@ -106,9 +106,11 @@ describe('the Drawer message and the result', () => {
     expect(left.message).toBe('1 of 1 screens built. 2 empty boards were left on the page.')
   })
 
-  it('FR-8.1: shipped switched off; only the listed directors get the tool, never a leaf', () => {
+  it('FR-8.1: on in develop (part 6.16); only the listed directors get the tool, never a leaf', () => {
+    expect(BUILD_SCREENS_AGENT_IDS).toEqual(['web-projects-director', 'penpot-wizard'])
+    const shipped = BUILD_SCREENS_AGENT_IDS.splice(0)
     expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(false)
-    BUILD_SCREENS_AGENT_IDS.push('web-projects-director', 'penpot-wizard')
+    BUILD_SCREENS_AGENT_IDS.push(...shipped)
     try {
       expect(getsBuildScreens({ id: 'penpot-wizard' })).toBe(true)
       expect(getsBuildScreens({ id: 'web-projects-director' })).toBe(true)
@@ -116,7 +118,7 @@ describe('the Drawer message and the result', () => {
       expect(getsBuildScreens({ id: 'penpot-wizard', delegates: false })).toBe(false)
       expect(getsBuildScreens(undefined)).toBe(false)
     } finally {
-      BUILD_SCREENS_AGENT_IDS.splice(0)
+      BUILD_SCREENS_AGENT_IDS.splice(0, Infinity, ...shipped)
     }
   })
 })
