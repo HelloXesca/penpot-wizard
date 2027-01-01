@@ -237,7 +237,7 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 Added on 1 January 2027 by the rule in section 4. Each starts with the data we have and costs at most $1.
 
 - **6.19, drawing helpers and scripts for the Modifier:** why did the helpers make scripts longer and slower, and why are scripts for the Modifier not good enough yet (details wait until the pictures are compared)? If the measurements of 4.5 and 6.8 already prove a cause, it is written down and the spike is closed.
-- **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why is "much bigger" only 13 to 14 px, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes.
+- **6.20, fast edits:** they work, so the questions are: why too slow above about 400 shapes, why does "much bigger" take a text only from size 13 to 14, why did 5 of 12 tries go to the agent, and which model should be the default. The 50 test sentences become a short table that the product owner can check in a few minutes. **Closed on 1 January 2027:** the causes are found and written in SRS-34 §10, "Spike 6.20"; the repair is 6.29, and four questions wait for the product owner.
 
 ### Cases that no SRS covered, and older faults (parts 6.21 to 6.30)
 
@@ -260,10 +260,10 @@ What a spike proves gets one repair part.
 
 - **6.28, in one part, no spike:** the trial (SRS-40 AC-5) says what Penpot does with a growing box after `resize`, and how long the measuring takes. Then `modify-text`, the result that names a text that does not fit, the line in the chat and the guide for scripts. Provisional until the product owner decides (SRS-40 D-1): after a script the plugin only reports such a text and does not repair it.
 - **6.29, a fault inside SRS-34, so no new SRS:**
-  1. The limit of 150 ms for reading a board is too short above about 400 shapes. It becomes 350 ms, and a reading is used again where that is possible. There are two readings before the request (the selected shapes, to find their board; then the whole board), with 400 ms together (`READ_MS`), and the engine reads again when it carries out the edit. The repair names which reading is used again, and keeps or changes the 400 ms with a measured reason. The limit of 800 ms for the answer (FR-11.6) stays. The 350 ms and the 400 shapes come from spike 6.20, which is written into SRS-34 when it is closed.
+  1. The limit of 150 ms for reading a board is too short above about 270 to 380 shapes (estimate of spike 6.20). It becomes 350 ms, and a reading is used again where that is possible. There are two readings before the request (the selected shapes, to find their board; then the whole board), with 400 ms together (`READ_MS`), and the engine reads again when it carries out the edit. The repair names which reading is used again, and keeps or changes the 400 ms with a measured reason. The limit of 800 ms for the answer (FR-11.6) stays. The 350 ms come from spike 6.20 (SRS-34 §10).
   2. When a request goes to the agent, the reason is stored, so that the share of each reason can be counted.
-  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). The cause is not proven; the fixed text box is not it. It is found first. If it is not found, nothing is changed on a guess.
-  - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model.
+  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). **The cause is found (spike 6.20, SRS-34 §10):** the safety check and the page check refuse the bigger sizes, and the fixed text box is one of the causes. Proposed repair: the plan counts the same kinds of harm as the check after writing.
+  - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model; the limit of 800 ms.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
