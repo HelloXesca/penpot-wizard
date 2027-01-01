@@ -9,7 +9,7 @@ export const PAGE_READ_LIMIT = 24000
 
 const ROOT_ID = '00000000-0000-0000-0000-000000000000'
 const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape, or api.getShape in a script (return a long text in slices).'
-export const OMITTED = 'box is [x, y, width, height]; fill is fills [{fillColor}]; stroke "colour width" is strokes [{strokeColor, strokeWidth}]; font is "fontFamily fontWeight fontSize" (tools take the long names). "children" stand back to front in place of parentId. parentX, parentY: x, y minus the parent\'s. Not listed means the default or none: opacity 1, normal blend, rotation 0, visible, unlocked, not flipped, constraints left and top, radius 0, growType fixed, text left and top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, no fill, stroke, shadow or token. Path data: get-shape. Never write a value only because it is not listed.'
+export const OMITTED = 'box is [x, y, width, height]; fill is fills [{fillColor}]; stroke "colour width" is strokes [{strokeColor, strokeWidth}]; font is "fontFamily fontWeight fontSize" (tools take the long names). "children" stand back to front in place of parentId and parentIndex; elsewhere parentIndex says the order, 0 at the back. Numbers are rounded to 2 decimals (opacity and gradients 3). parentX, parentY: x, y minus the parent\'s. Not listed means the default or none: opacity 1, normal blend, rotation 0, visible, unlocked, not flipped, constraints left and top, radius 0, growType fixed, text left and top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, no fill, stroke, shadow or token. Path data: get-shape. Never write a value only because it is not listed.'
 const size = (x) => JSON.stringify(x).length
 const isBoard = (s) => (s?.type === 'board' || s?.type === 'frame') && s.id !== ROOT_ID
 const name80 = (name) => (typeof name === 'string' ? name.slice(0, 80) : name)
@@ -24,14 +24,15 @@ const DEFAULTS = {
 const CORNERS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft']
 const SIDES = ['strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft']
 
-/** Without nulls and empty lists and objects, numbers with two decimals, defaults of fills and strokes left out. */
-function tidy(value) {
-  if (typeof value === 'number') return Math.round(value * 100) / 100
-  if (Array.isArray(value)) return value.map(tidy)
+/** Without nulls and empty lists and objects, numbers with two decimals (opacity and gradients three), defaults of fills and strokes left out. */
+function tidy(value, places = 100) {
+  if (typeof value === 'number') return Math.round(value * places) / places
+  if (Array.isArray(value)) return value.map((v) => tidy(v, places))
   if (!value || typeof value !== 'object') return value
   const out = {}
   for (const [key, raw] of Object.entries(value)) {
-    const v = tidy(raw)
+    // opacity and the points of a gradient run from 0 to 1: one place more
+    const v = tidy(raw, /opacity|gradient/i.test(key) ? 1000 : places)
     if (v === null || v === undefined) continue
     if (typeof v === 'object' && !Object.keys(v).length) continue
     if (key in DEFAULTS && v === DEFAULTS[key]) continue
@@ -39,7 +40,8 @@ function tidy(value) {
   }
   for (const [all, parts] of [['borderRadius', CORNERS], ['strokeWidth', SIDES]]) {
     const same = value[all] === undefined || value[all] === null ? 0 : tidy(value[all])
-    for (const k of parts) if (out[k] === same) delete out[k]
+    // only all four together: one of them left out would read as 0
+    if (parts.every((k) => out[k] === undefined || out[k] === same)) for (const k of parts) delete out[k]
   }
   // a shadow as the tools take it: offset-x, not also offsetX
   for (const [tool, penpot] of [['offset-x', 'offsetX'], ['offset-y', 'offsetY']]) if (tool in out) delete out[penpot]
@@ -58,7 +60,7 @@ function brief({ x, y, width, height, fills, strokes, fontFamily, fontWeight, fo
   const [line] = strokes ?? []
   if (strokes?.length === 1 && line.strokeColor && only(line, ['strokeColor', 'strokeWidth'])) out.stroke = [line.strokeColor, line.strokeWidth].filter((v) => v !== undefined).join(' ')
   else if (strokes) out.strokes = strokes
-  if (fontFamily && fontWeight && fontSize) out.font = `${fontFamily} ${fontWeight} ${fontSize}`
+  if ([fontFamily, fontWeight, fontSize].every((v) => v && v !== 'mixed')) out.font = `${fontFamily} ${fontWeight} ${fontSize}`
   else Object.assign(out, tidy({ fontFamily, fontWeight, fontSize }))
   return out
 }
@@ -81,12 +83,13 @@ function nest(layers) {
     const node = byId.get(item.id)
     // the page itself holds no "children": every layer at its top would go one level down
     const parent = item.parentId === ROOT_ID ? undefined : byId.get(item.parentId)
-    delete node.parentIndex
     if (!parent || parent === node) {
       if (node.parentId === ROOT_ID) delete node.parentId
       out.push(node)
       continue
     }
+    // the place among its siblings is said by the order under "children"
+    delete node.parentIndex
     delete node.parentId
     ;(parent.children ??= []).push(node)
   }
@@ -129,7 +132,7 @@ function inOrder(layers, byId) {
 
 const short = (x) => {
   const out = { short: true }
-  for (const k of ['id', 'parentId', 'name', 'type', 'box', 'x', 'y', 'width', 'height', 'color']) if (x[k] !== undefined) out[k] = x[k]
+  for (const k of ['id', 'parentId', 'parentIndex', 'name', 'type', 'box', 'x', 'y', 'width', 'height', 'color']) if (x[k] !== undefined) out[k] = x[k]
   if (out.name !== undefined) out.name = name80(out.name)
   return out
 }

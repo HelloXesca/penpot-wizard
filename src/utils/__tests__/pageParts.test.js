@@ -168,6 +168,40 @@ describe('a layer as it goes to a model', () => {
     expect(top.children[1]).toEqual({ id: read(3).id, type: 'text', name: 'Recipient label 3', box: [1015.67, 179, 56, 18], fill: '#a8b2cc', characters: 'Sam Rivera', font: 'Inter 500 11' })
   })
 
+  it('says the order of layers that are not under "children": at the top and where a group is cut', () => {
+    const loose = cutPage(result({ shapes: [read(4, 'rectangle'), read(1, 'rectangle')] })).payload.shapes
+    expect(loose.map((s) => s.parentIndex)).toEqual([4, 1])
+    const group = read(0, 'group')
+    const shapes = [group, ...many(200, (i) => read(i + 1, 'text', { parentId: group.id, parentIndex: i }))]
+    const first = cutPage(result({ shapes }))
+    expect(first.payload.shapes[0].children[0]).not.toHaveProperty('parentIndex')
+    const next = cutPage(result({ shapes }), { from: first.payload.next }).payload.shapes
+    expect(next[0]).toMatchObject({ parentId: group.id, parentIndex: first.payload.next - 2 })
+  })
+
+  it('leaves corners and sides out only all four together', () => {
+    const corners = { borderRadius: 8, borderRadiusTopLeft: 8, borderRadiusTopRight: 8, borderRadiusBottomRight: 0, borderRadiusBottomLeft: 0 }
+    const side = { strokeColor: '#333333', strokeWidth: 1, strokeWidthType: 'individual', strokeWidthTop: 1, strokeWidthRight: 0, strokeWidthBottom: 0, strokeWidthLeft: 0 }
+    const [mixed, even] = cutPage(result({ shapes: [read(1, 'rectangle', { ...corners, strokes: [side] }), read(2, 'rectangle', { borderRadius: 8, borderRadiusTopLeft: 8, borderRadiusTopRight: 8, borderRadiusBottomRight: 8, borderRadiusBottomLeft: 8 })] })).payload.shapes
+    expect(mixed).toMatchObject(corners)
+    expect(mixed.strokes[0]).toEqual(side)
+    expect(even).toMatchObject({ borderRadius: 8 })
+    expect(Object.keys(even).filter((k) => k.startsWith('borderRadius'))).toEqual(['borderRadius'])
+  })
+
+  it('rounds to 2 decimals, opacity and gradients to 3', () => {
+    const fillColorGradient = { type: 'linear', startX: 0.12345, startY: 0, endX: 1, endY: 1, width: 1, stops: [{ color: '#000000', offset: 0.33333, opacity: 0.12345 }] }
+    const [one] = cutPage(result({ shapes: [read(1, 'rectangle', { opacity: 0.125, x: 1.23456, fills: [{ fillColorGradient }] })] })).payload.shapes
+    expect(one).toMatchObject({ opacity: 0.125, box: [1.23, 179, 56, 18] })
+    expect(one.fills[0].fillColorGradient).toMatchObject({ startX: 0.123, stops: [{ offset: 0.333, opacity: 0.123 }] })
+  })
+
+  it('a text of several families keeps the long fields', () => {
+    const [one] = cutPage(result({ shapes: [read(1, 'text', { fontFamily: 'mixed' })] })).payload.shapes
+    expect(one).toMatchObject({ fontFamily: 'mixed', fontWeight: '500', fontSize: '11' })
+    expect(one).not.toHaveProperty('font')
+  })
+
   it('keeps every value that is not the default', () => {
     const extra = {
       visible: false, blocked: true, opacity: 0.5, rotation: 38, flipX: true, constraintsHorizontal: 'center', borderRadius: 0, borderRadiusTopLeft: 8,
@@ -183,7 +217,7 @@ describe('a layer as it goes to a model', () => {
       fontStyle: 'italic', align: 'center', lineHeight: '1.5', growType: 'auto-height', fontVariantId: '500italic',
       tokens: { fill: 'color.primary' }, layoutChild: { absolute: true, leftMargin: 0 },
       fills: [{ fillColor: '#111111', fillOpacity: 0.4 }, { fillColor: '#222222', fillColorRefId: 'lib-1', fillColorRefFile: 'file-1' }],
-      strokes: [{ strokeColor: '#333333', strokeWidth: 2, strokeAlignment: 'inner', strokeWidthTop: 4 }],
+      strokes: [{ strokeColor: '#333333', strokeWidth: 2, strokeAlignment: 'inner', strokeWidthTop: 4, strokeWidthLeft: 2 }],
       shadows: [{ style: 'drop-shadow', 'offset-x': 0, 'offset-y': 4, blur: 12, color: { color: '#000000', opacity: 0.1 } }],
     })
     expect(layer1).not.toHaveProperty('fill')

@@ -277,7 +277,7 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
 - FR-7.1: the model has one call or build at a time, and each opens one page. Several calls at once and a script that opens more than one page are covered by unit tests only.
-- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`. FR-13.4 is not in the model: it is text and size, checked by unit tests. FR-13.4 (the short form of a layer) is not in the model: it is text and size, checked by unit tests.
+- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`. FR-13.4 is not in the model: it is text and size, checked by unit tests.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 
 ## 9. Acceptance criteria
@@ -306,17 +306,17 @@ Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` an
 
 | Page read (layers) | Before: characters for a layer | Before: layers in one result | After: characters for a layer | After: layers in one result |
 |---|---|---|---|---|
-| 412 | 1,099 | 21 | 189 | 123 |
-| 439 | 943 | 25 | 170 | 136 |
-| 379 | 1,039 | 23 | 190 | 119 |
-| 407 | 1,051 | 22 | 178 | 125 |
-| 378 | 1,002 | 23 | 177 | 127 |
-| 332 | 999 | 24 | 191 | 117 |
-| 75 | 975 | 24 | 188 | all 75 |
+| 412 | 1,099 | 21 | 190 | 121 |
+| 439 | 943 | 25 | 170 | 134 |
+| 379 | 1,039 | 23 | 190 | 118 |
+| 407 | 1,051 | 22 | 179 | 123 |
+| 378 | 1,002 | 23 | 177 | 126 |
+| 332 | 999 | 24 | 192 | 117 |
+| 75 | 975 | 24 | 190 | all 75 |
 
-All 26 screens of these pages (36 to 132 layers) come whole with `boardId`; the largest takes 23,350 characters. A page of four screens takes 4 parts in place of about 17 to 19. A screen with gradients, shadows, layouts or long texts takes more for a layer, so it can still need two parts.
+All 26 screens of these pages (36 to 132 layers) come whole with `boardId`; the largest takes 23,524 characters. The three real screens of 122, 124 and 132 layers, each read as a page of its own, take 23,524, 23,449 and 23,496 characters: one result (123,000 to 133,000 before). A page of four screens takes 4 parts in place of about 17 to 19. A screen with gradients, shadows, layouts or long texts takes more for a layer, so it can still need two parts.
 
-`src/utils/__tests__/pageParts.test.js` (19 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-01: `npm run test:formal:srs37` and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
+`src/utils/__tests__/pageParts.test.js` (23 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-01: `npm run test:formal:srs37` and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
 
 ## 10. Order of work
 
