@@ -252,14 +252,15 @@ export function clippedMarks(root, labelIds = new Set()) {
     let seen = 0;
     let hull = [Infinity, Infinity, Infinity, Infinity];
     for (const s of mark.shown) {
-      const own = e.node.clip ? meet(edges(s.rect), mark.box) : edges(s.rect);
+      // only what lies in the mark's own box: a mask or a board inside it hides the rest
+      const own = meet(edges(s.rect), mark.box);
       if (!size(own)) continue;
       hull = hull.map((v, k) => Math.min(v, own[k]));
       whole += size(own);
       seen += size(clips.reduce((r, c) => meet(r, edges(c.rect)), own));
     }
-    // FR-1.3: something is seen, and less than 90%
-    const by = seen && seen * 10 < whole * 9 && clips.find((c) => !within(hull, edges(c.rect)));
+    // FR-1.3: something is seen (rounding leaves a sliver of a flush mark), and less than 90%
+    const by = seen > 1 && seen * 10 < whole * 9 && clips.find((c) => !within(hull, edges(c.rect)));
     if (!by) return [];
     const board = edges(by.rect);
     const out = board.map((v, k) => v - hull[k]);
@@ -278,7 +279,7 @@ export function clippedMarks(root, labelIds = new Set()) {
       side: ['left', 'top', 'right', 'bottom'][k],
       missing: Math.round(out[k]),
       visible: round2(seen / whole),
-      fix: `Move it inside "${by.node.name}" or enlarge that board, unless meant.`,
+      fix: `Move "${e.node.name}" inside "${by.node.name}" or enlarge that board, unless meant.`,
     }];
   });
 }

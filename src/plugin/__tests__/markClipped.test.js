@@ -26,7 +26,7 @@ describe('SRS-41 FR-1: a cut-off mark is reported', () => {
     expect(issue).toEqual({
       type: 'mark-clipped', severity: 'warning', shape: { id: 'bell', name: 'bell' }, by: { id: 'Row', name: 'Row' },
       side: 'top', missing: 17, visible: 0.67,
-      fix: 'Move it inside "Row" or enlarge that board, unless meant.',
+      fix: 'Move "bell" inside "Row" or enlarge that board, unless meant.',
     })
   })
 
@@ -83,6 +83,23 @@ describe('SRS-41 FR-2: what is not reported, and the partner that is', () => {
   it('SRS-41 FR-2.2: a shadow or an empty margin over the edge is quiet', () => {
     const margin = (inner) => group('g', 360, 300, 40, 40, [shape('empty', 360, 300, 40, 40, { painted: false }), path('a', inner, 310, 20, 20), path('b', 365, 310, 5, 5)])
     expect([cutAt(margin(368)), cutAt(margin(378))]).toEqual([0, 1])
+  })
+
+  it('SRS-41 FR-1.3: only what lies in the box of the mark counts: a mask or a board inside hides the rest', () => {
+    const card = (mark) => screen(board('Card', 20, 100, 350, 100, [title(30, 110), mark]))
+    const avatar = group('avatar', 40, 140, 48, 48, [shape('mask', 40, 140, 48, 48, { type: 'ellipse' }), path('art', 40, 140, 48, 90)])
+    expect(found(card(avatar))).toEqual([])
+    const button = group('Buy', 40, 150, 120, 40, [
+      shape('bg', 40, 150, 120, 40), board('ic', 48, 158, 24, 24, [path('big', 48, 158, 24, 82)]), text('Label', 80, 162, 60, 16),
+    ])
+    expect(found(card(button))).toEqual([])
+    expect(found(card(group('cut', 40, 170, 48, 48, avatar.children.map((c) => ({ ...c, y: 170 })))))).toHaveLength(1)
+  })
+
+  it('SRS-41 FR-1.3: wholly outside and flush with the edge is quiet, also when rounding leaves a sliver', () => {
+    const flush = (x) => found(screen(title(), bell(x, 300.4)))
+    expect([flush(390), flush(390 - 1e-9), flush(389.99)]).toEqual([[], [], []])
+    expect(flush(388)).toHaveLength(1)
   })
 
   it('SRS-41 FR-2.3: sizes: 16 px and 64 px sides, and a mark inside a larger group', () => {
