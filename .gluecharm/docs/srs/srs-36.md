@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
-**Version:** 0.2
-**Status:** For review. Formal model written and checked (§7). The product owner asked for the double lock, the question and the spike on 31 December 2026; the details marked as proposals (§6) are open. The spike of §5 is run (part 6.10) and its result is written there; version 0.2 corrects what §1, FR-4 and §5 presumed about D-A. The repair is not built
-**Last updated:** 2026-12-31
+**Version:** 0.3
+**Status:** Built (1 January 2027) and **switched off**. The double lock, the question and the move in two steps are built and work when nobody changes the design by hand between the interruption and Continue. Two big faults are left (§10), and the three big repairs of part 6.11 are used, so moving components stays switched off until the product owner decides on a further repair. Formal model written and checked (§7). The details marked as proposals (§6) are built as proposed and still open
+**Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
 
@@ -213,3 +213,34 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 1. Part 6.9: the diagnosis (SRS-25 §7.3).
 2. Part 6.10: the spike (§5).
 3. Part 6.11: FR-1 to FR-4, the test in Penpot, and FR-5 if everything passes.
+
+## 10. Result of part 6.11 (1 January 2027)
+
+Code: `src/utils/moveLock.js`, `src/utils/moveLockStorage.js`, `src/plugin/moveLockFile.js`, `src/plugin/moveLayout.js`, `src/plugin/moveKind.js`, `src/plugin/moveHandlers.js`, `src/stores/dsMoveStore.js`, `src/components/Chat/Footer/MoveNotice.jsx`. While `src/utils/relocationSwitch.js` is off, the plugin for users holds none of it (`src/plugin/moveOff.js` takes its place).
+
+**Why it is switched off.** Both faults need an interrupted move *and* a change by hand in the same screen before Continue. Both were found in review and then seen in Penpot.
+
+| Fault | What happens | Direction for a repair |
+|---|---|---|
+| **D-E** | The user moves the whole screen, then clicks Continue. The copy is put back at its old place on the page, outside the screen. A second click accepts that as the user's wish, removes both locks and says nothing more | Keep places relative to the parent. Never move a copy that stands right in its parent |
+| **D-F** | In a flex screen, the user changes a layer before the component, and the row pushes the copy along, as it should. Continue then always says "is not in its place" and never finishes. Ignore gets out and nothing is damaged | Judge the copy in a flex or grid layout by its order or cell, not by its place on the page |
+
+Smaller, also open: the question names one layer, but Continue accepts all that stand elsewhere; `moveLock.endings.test.js` does not try `misplaced`, `outside` and two faults at once; the count in the last message can be one too low when the user changed a layer; the check that the bundle for users holds no move code misses a part of it.
+
+**Before switching on:** with the switch on, the unminified test bundles are over their limits (738,346 of 737,280 characters, and 657,965 of 655,360). The product owner approved that limit, so a higher one is the product owner's decision. The shipped `plugin.js` would be about 391,000 of 409,600 bytes.
+
+**Results.** Penpot 2.20 in Chrome, test build of 8e10013, screens of the laptop off (the page drew at 96 to 101 pictures per second). Half-saved states were made with a pause of 8 s between the steps and a reload after 5 s; at normal speed a reload left nothing half saved in 6 tries.
+
+| AC | Result |
+|---|---|
+| AC-1 | Pass: §7 |
+| AC-2, AC-3, AC-4 | Pass in unit tests |
+| AC-5 | Pass: by keyboard alone at 320 px; the question is shown once in the chat, on the start page, over Settings, over the history and in the Design system view |
+| AC-6 | **Fail.** Every order out of a grid, full, with holes and with spans, and flex and plain screens: 120 of 120 cases in 4 files (a fifth file was not finished). Page change 5 of 5, reload then Continue 5 of 5, reload then Ignore 5 of 5, each with nothing changed by hand. With a layer moved by hand before Continue: grid 2 of 2 and plain 1 of 1 finish, flex 0 of 3 (D-F). With the whole screen moved: 0 of 1 (D-E) |
+| AC-7 | Not measured against the file of SRS-25 part 3. Median per component, with other tests running: 164 to 281 ms |
+| AC-8 | Not run again: the part stays off |
+| AC-9 | Pass (part 6.10) |
+
+One undo takes back one component (3 of 3 runs); one step before the run and one after it change nothing that can be seen.
+
+Not tested: a second tab, a full browser storage during a whole run, a second account, real mouse clicks on the buttons of the question.
