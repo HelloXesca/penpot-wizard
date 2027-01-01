@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-41
 **Title:** What `check-layout` says about small marks that a board cuts off
-**Version:** 0.1
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Version:** 0.2
+**Status:** For review. Built and unit tested (§8). Not yet tried in Penpot (AC-6, AC-7)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-5 (`check-layout`), SRS-10 (FR-10.6, comments from issues), SRS-15 (waiting for the layout), SRS-34 (fixes by code use the same analysis)
@@ -16,7 +16,7 @@
 
 **Evidence, 1 January 2027:**
 
-- One picture of a screen drawn in Penpot. The cut is about 19 px inside the edge of the screen, so it is probably a board inside the screen, such as the header row, that cuts, not the screen itself. The layers of that screen were not read.
+- One picture of a screen drawn in Penpot. The cut is about 19 px inside the edge of the screen, so it is probably a board inside the screen, such as the header row, that cuts, not the screen itself. The layers were read later that day: the board that cuts is "Header" (x 20 to 370, y 24 to 82, clips, no layout). In it: a loose ellipse "Notifications button" (x 342 to 388) and a group "icon-bell" (a rectangle "base-background" and two paths, x 353 to 377). The group is a mark (FR-1). The ellipse alone is not (FR-2.4).
 - Two saved pages in the repository hold the same fault: `real-dashboard.json` and its rebuilt copy `dashboard-rebuilt.json` (`src/utils/__tests__/fixScreens`). A round 48 px button starts 17 px above its header row, and the row cuts that part off. 65% of it is left.
 
 **Cause, read in the code.** `toLayoutNode` in `src/plugin/layoutCheck.js` counts only texts and image fills as content, and only content is checked. An icon of paths and a circle is neither.
@@ -81,7 +81,7 @@
 | D-3 | Report a mark that is wholly outside its board? | No. It may be parked there, or wait in a scroll area, and a picture shows no fault. Texts and images that are wholly outside stay an error (SRS-5) | Open |
 | D-4 | The sizes (64 px, 240 px, 90%, 50%, three in a row) | Keep them as proposed; they fit the saved pages. Change them only with a page that shows why | Open |
 
-**Known misses, accepted with D-2:** an icon whose shapes lie loose, not in a group or board; a bar with icons only and no text; the fourth of four equal buttons in a header; a mark in a header that is itself cut; an icon larger than 64 px.
+**Known misses, accepted with D-2:** an icon whose shapes lie loose, not in a group or board; a bar or a header with icons only and no text; a mark in a larger group that does not clip and itself goes past the board (the rule for cards takes it); when one shape is checked, a cut by a board around that shape is not seen; the fourth of four equal buttons in a header; a mark in a header that is itself cut; an icon larger than 64 px.
 
 ## 5. Acceptance criteria
 
@@ -123,3 +123,22 @@
 ## 7. Order of work
 
 One part, no spike: the cause is read in the code. First the reading of AC-6, then the check beside `analyzeLayout` with AC-1 to AC-5, then the two sentences for the agents, then Penpot.
+
+## 8. Results, 1 January 2027 (code and unit tests; no Penpot, no model)
+
+**How it is built.** `clippedMarks` and `painted` in `src/plugin/layoutCheck.js`, called only by `handleCheckLayout`. At most 10 `mark-clipped` issues are listed after those of SRS-5; all are counted. The text of `fix` names the mark and the board; side, px and the share are fields of the issue (FR-1.4). The Drawer and the Modifier have the sentence of FR-3.4.
+
+**Measured:**
+
+- Saved pages (AC-3): exactly the two issues of FR-2.7, on `real-dashboard.json` and `dashboard-rebuilt.json`: "group1" cut by "board3", 16 px at the top, 65% seen. It is 16 px and not 17, because only painted shapes count (FR-2.2); the 17th px is an empty rectangle.
+- The header of §1 (AC-6, as a unit test; the boxes of the two paths are assumed): with a text in the header, one issue for "icon-bell", at the right: 7 px and 75% seen when "base-background" has a visible fill; 3 px and 84% when it has none. The share is summed over the painted shapes, so it is not the 71% of the group's box.
+- **The header of §1 without a text in it is quiet (FR-2.5).** Whether the real header holds a text has to be confirmed in AC-6.
+- `analyzeLayout` gives the same result on all 21 pages as before this change (AC-4).
+- Time (NFR-1): `clippedMarks` on 4,000 shapes takes about 10 to 15 ms in the unit test (999 of them marks that are cut). Strokes are read only for a shape of at most 64 x 64 px without a visible fill.
+- **Size (NFR-2): 2,665 bytes more, which is 617 over the 2 KB of this part.** The limit of 409,600 bytes holds: 382,217 with moving components off (was 379,552), 401,956 with it on (was 399,291). Test build 430,952 (was 428,287; limit 450,560). Unminified 720,747 with moving off (was 716,222; limit 737,280). The texts were shortened first: `fix` and the added sentence of the message. No rule was dropped to get lower.
+- Request sizes: Designer 59,815 (unchanged), Drawer 34,069, Modifier 27,278.
+- Formal (AC-8): `npm run test:formal:srs41`, 20,000 traces of 30 steps, no violation (seed `0xc9f78d7149c71fe4`); `npm run test:formal:srs41:mutants`, 0 problems, 13 of 13 mutants and 4 of 4 witnesses. Quint 0.33.0. Tests in `markClipped.test.js` have a scene for each witness.
+
+**Acceptance criteria:** AC-1 to AC-4 and AC-8 pass in the files that belong to the change; AC-5 passes except for the 2 KB above. The full suite was not run. AC-6 and AC-7 are open.
+
+**Left as it is:** `build-screens` tells the Drawer to go on only while `check-layout` reports errors, so a cut-off mark is repaired in its one round but does not start another.

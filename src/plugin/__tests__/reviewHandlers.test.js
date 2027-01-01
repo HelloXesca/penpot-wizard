@@ -63,6 +63,46 @@ describe('handleCheckLayout (CHECK_LAYOUT)', () => {
   })
 })
 
+describe('SRS-41 check-layout with a cut-off mark', () => {
+  const path = (id, x) => ({ id, name: id, type: 'path', x, y: 100, width: 24, height: 24, fills: solid })
+  const icon = { id: 'icon', name: 'icon', type: 'group', x: 388, y: 100, width: 24, height: 24, children: [path('p', 388)] }
+  const label = (id, x, y) => ({ id, name: id, type: 'text', x, y, width: 40, height: 10, fills: [{ fillColor: '#000' }] })
+  const check = async (kids) => {
+    globalThis.penpot = fakePenpot(page([view(kids)]))
+    return handleCheckLayout({ shapeId: 'view' })
+  }
+  const LOOK = ' Repair each mark-clipped unless meant.'
+  const NOTE = ' In this Penpot version, whether the layout was finished is unknown.'
+
+  it('SRS-41 FR-3.1, FR-3.4: a warning, and the message says to look at it, with and without errors', async () => {
+    const r = await check([label('t', 10, 10), icon])
+    expect(r.payload.counts).toEqual({ errors: 0, warnings: 1 })
+    expect(r.payload.issues).toEqual([expect.objectContaining({ type: 'mark-clipped', severity: 'warning', side: 'right', missing: 12 })])
+    expect(r.message).toBe(`0 error(s) and 1 warning(s) in "View". Fix the errors, then check again.${LOOK}${NOTE}`)
+    const bad = await check([label('t', 10, 10), bg, icon])
+    expect(bad.message).toBe(`1 error(s) and 1 warning(s) in "View". Fix the errors, then check again.${LOOK}${NOTE}`)
+  })
+
+  it('SRS-41 FR-3.3: the issues of SRS-5 stay first with their 40 places', async () => {
+    const texts = Array.from({ length: 45 }, (_, i) => label(`t${i}`, (i % 5) * 50, Math.floor(i / 5) * 12))
+    const cover = { ...bg, width: 300, height: 200 }
+    const without = await check([...texts, cover])
+    const with_ = await check([...texts, cover, icon])
+    expect(with_.payload.issues.slice(0, 40)).toEqual(without.payload.issues)
+    expect(with_.payload.issues.slice(40).map((i) => i.type)).toEqual(['mark-clipped'])
+    expect(with_.payload.counts).toEqual({ errors: 45, warnings: 1 })
+  })
+
+  it('SRS-41 FR-3.5: without a mark, the result and the message of before', async () => {
+    const r = await check([bg, label('t', 10, 10)])
+    expect(r).toEqual({
+      success: true,
+      message: `No layout issues found in "View" (3 shapes checked). Missing parts are not checked.${NOTE}`,
+      payload: { shapeId: 'view', name: 'View', checked: 3, counts: { errors: 0, warnings: 0 }, issues: [], truncated: false, layoutSettled: 'unknown' },
+    })
+  })
+})
+
 describe('handleRenderPreview (RENDER_PREVIEW)', () => {
   it('previewScale keeps the longest side near maxSize, between 0.05x and 2x', () => {
     expect(previewScale(1440, 1770, 1024)).toBeCloseTo(1024 / 1770)

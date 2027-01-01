@@ -102,6 +102,7 @@ Playfair Display).`,
       - clipped: content cut off or hidden by a clipping board
       - outside-parent: content sticking out of its parent board
       - text-overlap: two texts on top of each other
+      - mark-clipped: an icon or button cut off by a clipping board
       Each issue has the shape ids and a suggested fix. Run it after building or changing a view,
       fix the errors, then run it again. Omit shapeId to check the whole page.
       Uses bounding boxes, so rotated shapes, ellipses and paths are approximate.

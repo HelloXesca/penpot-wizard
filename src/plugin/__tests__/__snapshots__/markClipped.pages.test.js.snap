@@ -1,0 +1,43 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on button-low 1`] = `"{"checked":4,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on cards 1`] = `"{"checked":17,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on dashboard-rebuilt 1`] = `"{"checked":98,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on label-low 1`] = `"{"checked":4,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on legend 1`] = `"{"checked":16,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on panels-a 1`] = `"{"checked":13,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on panels-b 1`] = `"{"checked":13,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-agent-hotel 1`] = `"{"checked":100,"counts":{"errors":1,"warnings":2},"issues":[{"type":"covered","severity":"error","shape":{"id":"n98","name":"rectangle41"},"coveredBy":[{"id":"n101","name":"board4"}],"coverage":1,"fix":"Move \\"rectangle41\\" above \\"board4\\" (bring-to-front-shape / bring-forward-shape), or send the covering shape back."},{"type":"covered","severity":"warning","shape":{"id":"n99","name":"rectangle42"},"coveredBy":[{"id":"n101","name":"board4"}],"coverage":0.75,"fix":"Move \\"rectangle42\\" above \\"board4\\" (bring-to-front-shape / bring-forward-shape), or send the covering shape back."},{"type":"text-overlap","severity":"warning","shape":{"id":"n5","name":"text1"},"other":{"id":"n6","name":"text2"},"overlap":0.25,"fix":"Texts \\"text1\\" and \\"text2\\" overlap: move one, or put them in a flex layout."}],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-agent-stay 1`] = `"{"checked":68,"counts":{"errors":1,"warnings":1},"issues":[{"type":"covered","severity":"error","shape":{"id":"n5","name":"rectangle1"},"coveredBy":[{"id":"n8","name":"board4"},{"id":"n16","name":"board6"},{"id":"n9","name":"board5"}],"coverage":1,"fix":"Move \\"rectangle1\\" above \\"board4\\", \\"board6\\", \\"board5\\" (bring-to-front-shape / bring-forward-shape), or send the covering shape back."},{"type":"covered","severity":"warning","shape":{"id":"n6","name":"rectangle2"},"coveredBy":[{"id":"n8","name":"board4"},{"id":"n16","name":"board6"},{"id":"n20","name":"ellipse2"}],"coverage":0.75,"fix":"Move \\"rectangle2\\" above \\"board4\\", \\"board6\\", \\"ellipse2\\" (bring-to-front-shape / bring-forward-shape), or send the covering shape back."}],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-agent-zine 1`] = `"{"checked":70,"counts":{"errors":0,"warnings":1},"issues":[{"type":"text-overlap","severity":"warning","shape":{"id":"n4","name":"text1"},"other":{"id":"n5","name":"text2"},"overlap":0.31,"fix":"Texts \\"text1\\" and \\"text2\\" overlap: move one, or put them in a flex layout."}],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-cards 1`] = `"{"checked":37,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-dashboard 1`] = `"{"checked":107,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-panels 1`] = `"{"checked":33,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-s7-1 1`] = `"{"checked":35,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-s7-3 1`] = `"{"checked":33,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-s7-6 1`] = `"{"checked":35,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-s7-8 1`] = `"{"checked":33,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on real-s7-9 1`] = `"{"checked":33,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on rows-centred 1`] = `"{"checked":10,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on rows-trailing 1`] = `"{"checked":14,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;
+
+exports[`SRS-41 AC-4: what the fixes by code read does not change > SRS-41 FR-3.5: analyzeLayout on tiles-badge 1`] = `"{"checked":15,"counts":{"errors":0,"warnings":0},"issues":[],"truncated":false}"`;

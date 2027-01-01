@@ -3,13 +3,14 @@
 //
 // PUBLIC API
 //   analyzeLayout(root, options?) -> { checked, issues[], counts, truncated }
+//   clippedMarks(root, labelIds?, options?) -> mark-clipped warnings (SRS-41), for check-layout only
 //     root     plain node tree (see Node below), children ordered bottom -> top (paint order)
 //     options  { maxIssues = 40 }
 //
 // Node: { id, name, type, x, y, width, height, hidden?, opacity?, opaque?, content?, clip?, children? }
 //   x/y are absolute (page) coordinates. `opaque`: the shape paints a solid area that hides what is
 //   under it. `content`: something the user must see (text, image fill). `clip`: a board that clips
-//   its children.
+//   its children. `painted`: a fill or a stroke can be seen. `path`: a path or boolean shape.
 //
 // Issues (severity 'error' | 'warning'):
 //   covered        content painted under an opaque shape (wrong layer order)
@@ -56,18 +57,19 @@ const label = (n) => ({ id: n.id, name: n.name || n.type || 'shape' });
 function flatten(root, limit) {
   const out = [];
   let truncated = false;
-  const walk = (node, clipRect, opacity, ancestors, board) => {
+  const walk = (node, clipRect, opacity, ancestors, board, parent) => {
     if (out.length >= limit) { truncated = true; return; }
     if (!node || node.hidden || !finite(node)) return;
     const op = opacity * (Number.isFinite(node.opacity) ? node.opacity : 1);
     if (op <= 0.01) return;
     const rect = rectOf(node);
-    const entry = { node, rect, clipRect, opacity: op, ancestors, board, index: out.length };
+    const entry = { node, rect, clipRect, opacity: op, ancestors, board, parent, index: out.length };
     out.push(entry);
     const childClip = node.type === 'board' && node.clip ? (clipRect ? intersect(clipRect, rect) : rect) : clipRect;
     const childBoard = node.type === 'board' ? entry : board;
     const nextAncestors = new Set(ancestors).add(node.id);
-    for (const child of node.children || []) walk(child, childClip, op, nextAncestors, childBoard);
+    for (const child of node.children || []) walk(child, childClip, op, nextAncestors, childBoard, entry);
+    entry.end = out.length;
   };
   walk(root, null, 1, new Set(), null);
   return { entries: out, truncated };
@@ -189,6 +191,102 @@ export function analyzeLayout(root, { maxIssues = 40, maxNodes = 4000 } = {}) {
   };
 }
 
+// ---------- SRS-41: an icon or a button that a board cuts off ----------
+
+const ICON = 64; // largest side of an icon, and the largest height of a button
+
+// A box as four lower bounds, one per side: an overlap is the max of each, a hull the min, and `a` is past side k of
+// `b` when a[k] < b[k]. The opposite side of k is k ^ 2.
+const edges = (r) => [r.x, r.y, -r.x - r.w, -r.y - r.h];
+const meet = (a, b) => a.map((v, k) => Math.max(v, b[k]));
+const size = (a) => Math.max(0, -a[2] - a[0]) * Math.max(0, -a[3] - a[1]);
+const within = (a, b) => a.every((v, k) => v >= b[k] - EPS);
+const near = (a, b) => Math.abs(a - b) <= 2; // px by which equal marks of a row may differ
+const isText = (e) => e.node.type === 'text';
+
+/** The mark that `e` is, or null. `inner` are the shapes inside it. */
+function markOf(e, inner) {
+  const { type } = e.node;
+  const { w, h } = e.rect;
+  if ((type !== 'board' && type !== 'group') || w < 16 || h < 16 || h > ICON || w > 240 || e.opacity < 0.5) return null;
+  const all = [e, ...inner];
+  if (all.some((s) => s.node.content && !isText(s))) return null; // an image
+  const texts = inner.filter(isText);
+  const shown = all.filter((s) => s.node.painted && s.node.type !== 'group');
+  const is = texts.length
+    // a button: one text, and a painted shape behind most of it
+    ? texts.length === 1 && shown.some((s) => !isText(s) && size(meet(edges(s.rect), edges(e.rect))) > area(e.rect) / 2)
+    // an icon: a path, or two painted shapes
+    : w <= ICON && (inner.some((s) => s.node.path) || shown.filter((s) => s !== e).length > 1);
+  return is ? { e, inner, shown, text: texts[0], box: edges(e.rect) } : null;
+}
+
+/** FR-2.6: at least three whole marks of the same size stand before it, on its line, with the same gap. */
+function endsRow({ box }, marks, k) {
+  const s = k ^ 2;
+  const row = marks.filter((m) => m.whole && m.box[s] < box[s] && near(m.box[s] + m.box[k], box[s] + box[k])
+    && near(m.box[k ^ 1], box[k ^ 1]) && near(m.box[k ^ 3], box[k ^ 3])).sort((a, b) => b.box[s] - a.box[s]);
+  return row.length > 2 && [box, row[0].box, row[1].box]
+    .every((next, i) => near(next[s] + row[i].box[k], box[s] + row[0].box[k]));
+}
+
+export function clippedMarks(root, labelIds = new Set()) {
+  const { entries } = flatten(root, 4000);
+  const inside = (e) => entries.slice(e.index + 1, e.end);
+
+  const marks = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const e = entries[i];
+    const mark = e.rect.w <= 240 && e.rect.h <= ICON && markOf(e, inside(e));
+    if (!mark) continue;
+    mark.clips = []; // the clipping boards around it, the nearest first
+    for (let a = e.parent; a; a = a.parent) if (a.node.clip && a.node.type === 'board') mark.clips.push(a);
+    mark.whole = mark.clips.every((c) => within(mark.box, edges(c.rect)));
+    marks.push(mark);
+    i = e.end - 1; // only the outermost mark
+  }
+
+  return marks.flatMap((mark) => {
+    const { e, clips, inner, text } = mark;
+    let whole = 0;
+    let seen = 0;
+    let hull = [Infinity, Infinity, Infinity, Infinity];
+    for (const s of mark.shown) {
+      const own = e.node.clip ? meet(edges(s.rect), mark.box) : edges(s.rect);
+      if (!size(own)) continue;
+      hull = hull.map((v, k) => Math.min(v, own[k]));
+      whole += size(own);
+      seen += size(clips.reduce((r, c) => meet(r, edges(c.rect)), own));
+    }
+    // FR-1.3: something is seen, and less than 90%
+    const by = seen && seen * 10 < whole * 9 && clips.find((c) => !within(hull, edges(c.rect)));
+    if (!by) return [];
+    const board = edges(by.rect);
+    const out = board.map((v, k) => v - hull[k]);
+    const k = out.indexOf(Math.max(...out));
+    // FR-2.5: a drawing in a clipped board
+    by.texts ??= inside(by).filter(isText);
+    if ((by.rect.w <= ICON && by.rect.h <= ICON) || by.texts.every((s) => inner.includes(s))) return [];
+    // FR-2.6: a card or group that is cut itself, or the end of a row. FR-3.2: a label that is reported already
+    for (let a = e.parent; a !== by; a = a.parent) if (area(a.rect) > area(e.rect) && !within(edges(a.rect), board)) return [];
+    if (endsRow(mark, marks, k) || labelIds.has(text?.node.id)) return [];
+    return [{
+      type: 'mark-clipped',
+      severity: 'warning',
+      shape: label(e.node),
+      by: label(by.node),
+      side: ['left', 'top', 'right', 'bottom'][k],
+      missing: Math.round(out[k]),
+      visible: round2(seen / whole),
+      fix: `Move it inside "${by.node.name}" or enlarge that board, unless meant.`,
+    }];
+  });
+}
+
+/** True when a fill or a stroke can be seen. Exported for the tests. */
+export const painted = (...lists) => lists.some((list) => Array.isArray(list)
+  && list.some((p) => p.strokeStyle !== 'none' && (p.fillOpacity ?? p.strokeOpacity ?? 1) > 0.01));
+
 /** Plain node for one Penpot shape (no children). Exported for tests with fake shapes. */
 export function toLayoutNode(shape) {
   const fills = Array.isArray(shape.fills) ? shape.fills : [];
@@ -196,6 +294,9 @@ export function toLayoutNode(shape) {
     && !!(f?.fillColor || f?.fillImage || f?.fillColorGradient);
   const hasImage = shape.type === 'image' || fills.some((f) => f?.fillImage);
   const type = shape.type;
+  // strokes are one more read from Penpot: only for a small shape that no fill shows (SRS-41 NFR-1)
+  const shown = type === 'text' || hasImage || painted(fills)
+    || (type !== 'group' && shape.width <= ICON && shape.height <= ICON && painted(shape.strokes));
   return {
     id: shape.id,
     name: shape.name,
@@ -209,5 +310,7 @@ export function toLayoutNode(shape) {
     opaque: type !== 'text' && type !== 'group' && (hasImage || fills.some(solid)),
     content: type === 'text' || hasImage,
     clip: type === 'board' ? shape.clipContent !== false : false,
+    painted: shown,
+    path: /^(path|bool)/.test(type),
   };
 }
