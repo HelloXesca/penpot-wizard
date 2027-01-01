@@ -10,6 +10,7 @@ import { beginRun, endRun } from '../textFit'
 import { resetTurnState } from '../api10/turnState'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
+import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
 import { runScript, createMutex } from '@/codeMode/runScript'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
 import { ClientQueryType as T } from '@/types/types'
@@ -136,6 +137,25 @@ describe('SRS-40 AC-2 the script of the QuickJS engine', () => {
     expect(r.textFitNote).toContain('44 px too tall')
     expect(JSON.stringify(r.result)).not.toContain('do not fit') // the run measures at its end, not the tool inside it
   }, 30000)
+})
+
+describe('SRS-40 AC-2 the result of run-script with the plugin engine', () => {
+  it('holds the report of the run', async () => {
+    const t = text({ growType: 'fixed' })
+    const runner = createScriptRunner({ tools: [] })
+    const send = async (type, payload) => (type === 'SCRIPT_RUN' ? runner.handleScriptRun(payload) : { success: true, payload: { evaluator: 'function' } })
+    const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+    registry.register(createPluginEngine({ send }))
+    const r = await runScript({
+      code: byId(t.id) + 's.fontSize = "28"; return 1',
+      agentCodeMode: { engine: 'plugin', limits: { timeoutMs: 5000, maxSyncSliceMs: 500 } },
+      deps: { registry, mutex: createMutex(), debug() {} },
+    })
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.engine).toBe('plugin')
+    expect(r.textFit).toEqual([{ id: t.id, name: 'Title', overH: 44 }])
+    expect(r.textFitNote).toContain('44 px too tall')
+  })
 })
 
 // the bounds of real letters, measured in Penpot (AC-5), on the real measuring
