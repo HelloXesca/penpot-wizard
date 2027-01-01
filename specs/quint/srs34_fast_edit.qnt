@@ -25,6 +25,7 @@ module srs34_fast_edit {
   val G_FRESH   = true  // FR-9.5: nothing is written when the page changed since it was read -> inv_fresh
   val G_REAL    = true  // FR-9.6: a write that did not help on the real page is put back -> inv_real
   val G_MINE    = true  // FR-9.6: but never over a change the user made meanwhile -> inv_mine
+  val G_SAFE    = true  // FR-9.4, FR-9.6: no shape is harmed, on the copy and on the real page -> inv_safe
   val G_UNDO    = true  // FR-9.5: all of it is one undo step, closed at the end -> inv_undo
   val G_STOP    = true  // FR-9.8, FR-11.6: after Stop nothing is written -> inv_stop
   val G_BUILT   = true  // FR-11 as built: nothing is sent while fast edits are not built in -> inv_consent
@@ -61,12 +62,15 @@ module srs34_fast_edit {
   var staleWrite: bool
   var overwrote: bool
   var lateWrite: bool
+  var harmKept: bool       // ghost: a step that harms a shape on the copy was kept
+  var harmed: bool         // the write left a shape of the real page harmed (brought to an edge, off centre)
 
   action initWith(k: str, on: bool, b: bool, s: int): bool = all {
     kind' = k, setting' = on, built' = b, phase' = "idle", outcome' = "", requests' = 0, pending' = false, good' = false,
     base' = s, sim' = s, steps' = 0, planRev' = 0, retried' = false, score' = s, before' = s, writeRev' = 0,
     changed' = false, undoOpen' = false, undoSteps' = 0, stopped' = false, userRev' = 0,
     badWrite' = false, protectedHit' = false, staleWrite' = false, overwrote' = false, lateWrite' = false,
+    harmKept' = false, harmed' = false,
   }
 
   action init = {
@@ -79,11 +83,11 @@ module srs34_fast_edit {
 
   action keepGhosts = all {
     badWrite' = badWrite, protectedHit' = protectedHit, staleWrite' = staleWrite, overwrote' = overwrote,
-    lateWrite' = lateWrite,
+    lateWrite' = lateWrite, harmKept' = harmKept,
   }
   action keepPage = all {
     score' = score, before' = before, writeRev' = writeRev, changed' = changed, undoOpen' = undoOpen,
-    undoSteps' = undoSteps,
+    undoSteps' = undoSteps, harmed' = harmed,
   }
   action keepPlan = all { base' = base, sim' = sim, steps' = steps, planRev' = planRev, retried' = retried }
   action keepAsk = all { requests' = requests, pending' = pending, good' = good }
@@ -143,11 +147,14 @@ module srs34_fast_edit {
   action improve = {
     nondet s = 0.to(MAX_SCORE).oneOf()
     nondet prot = Set(true, false).oneOf()
+    nondet harm = Set(true, false).oneOf()
     all {
       phase == "planning",
       not(G_BETTER) or s < sim,
       steps < (if (G_BOUND) MAX_STEPS else MAX_STEPS + 1),
       not(G_PROTECT) or not(prot),
+      not(G_SAFE) or not(harm),
+      harmKept' = (harmKept or harm),
       sim' = s, steps' = steps + 1, base' = base, planRev' = planRev, retried' = retried,
       protectedHit' = (protectedHit or prot),
       badWrite' = badWrite, staleWrite' = staleWrite, overwrote' = overwrote, lateWrite' = lateWrite,
@@ -157,6 +164,7 @@ module srs34_fast_edit {
 
   action write = {
     nondet real = 0.to(MAX_SCORE).oneOf()
+    nondet harm = Set(true, false).oneOf()
     val stale = planRev != userRev
     all {
       phase == "planning", steps > 0,
@@ -170,6 +178,7 @@ module srs34_fast_edit {
         phase' = "checking", outcome' = outcome, keepPlan,
         before' = score, score' = real, writeRev' = userRev, changed' = true, undoOpen' = true,
         undoSteps' = if (G_UNDO) 1 else steps,
+        harmed' = harm, harmKept' = harmKept,
         badWrite' = (badWrite or (kind == "edit" and not(good))),
         staleWrite' = (staleWrite or stale),
         lateWrite' = (lateWrite or stopped),
@@ -188,7 +197,7 @@ module srs34_fast_edit {
 
   // The real page is read and checked.
   action check = {
-    val helped = score < before
+    val helped = score < before and (not(G_SAFE) or not(harmed))
     val mine = writeRev == userRev
     val putBack = G_REAL and not(helped) and (mine or not(G_MINE))
     all {
@@ -197,6 +206,7 @@ module srs34_fast_edit {
       outcome' = if (putBack) (if (stopped and kind == "edit" and G_QUIET) "stopped" else handOver(kind)) else if (helped or not(G_REAL)) "applied" else "kept",
       score' = if (putBack) before else score,
       changed' = not(putBack),
+      harmed' = (harmed and not(putBack)), harmKept' = harmKept,
       overwrote' = (overwrote or (putBack and not(mine))),
       undoOpen' = false, undoSteps' = undoSteps, before' = before, writeRev' = writeRev,
       badWrite' = badWrite, protectedHit' = protectedHit, staleWrite' = staleWrite, lateWrite' = lateWrite,
@@ -210,6 +220,7 @@ module srs34_fast_edit {
       phase != "ended", userRev < MAX_USER,
       userRev' = userRev + 1, score' = s,
       before' = before, writeRev' = writeRev, changed' = changed, undoOpen' = undoOpen, undoSteps' = undoSteps,
+      harmed' = harmed,
       kind' = kind, setting' = setting, built' = built, stopped' = stopped, phase' = phase, outcome' = outcome,
       keepAsk, keepPlan, keepGhosts,
     }
@@ -245,10 +256,14 @@ module srs34_fast_edit {
   val inv_undo = and { undoSteps <= 1, phase == "ended" implies not(undoOpen) }
   val inv_stop = not(lateWrite)
   val inv_stop_quiet = stopped implies outcome != "agent"
+  val inv_safe = and {
+    not(harmKept),
+    (phase == "ended" and changed and writeRev == userRev) implies not(harmed),
+  }
 
   val all_inv = and {
     inv_consent, inv_one_request, inv_sure, inv_one_path, inv_better, inv_bounded, inv_protected, inv_fresh, inv_real,
-    inv_mine, inv_undo, inv_stop, inv_stop_quiet,
+    inv_mine, inv_undo, inv_stop, inv_stop_quiet, inv_safe,
   }
 
   // Witnesses: each must be violated.
@@ -259,6 +274,7 @@ module srs34_fast_edit {
   val w_agent_after_timeout = not(outcome == "agent" and pending)
   val w_late_ignored = not(outcome == "agent" and requests == 1 and not(pending) and good)
   val w_user_change_kept = outcome != "kept"
+  val w_harm_left_by_user = not(phase == "ended" and changed and harmed)
   val w_full_plan = steps < MAX_STEPS
   val w_stopped_while_deciding = not(outcome == "stopped" and pending)
   val w_built_off = not(not(built) and setting and outcome == "agent" and requests == 0)
