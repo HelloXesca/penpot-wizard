@@ -1,6 +1,6 @@
 // SRS-36 FR-1: the lock of a run in the Penpot file, and the design as FR-2.2 reads it. Ids, places and a hash: no
 // name of a person, a file or a component is stored.
-import { hashOf, parseLock } from '../utils/moveLock';
+import { hashOf, inside, parseLock } from '../utils/moveLock';
 import { findShapeAnywhere, pageById, pp as penpotNow } from './api10/common';
 import { withNaturalOrder } from './beautyTree';
 import { cellOf, unitState } from './dsReads';
@@ -12,8 +12,19 @@ const set = (pp, key, value) => pp.currentFile.setSharedPluginData(SKILLS_NAMESP
 
 const box = ({ x, y, width, height }) => [x, y, width, height];
 const tracks = (shape) => (shape.grid ? [shape.grid.rows.length, shape.grid.columns.length] : null);
+// FR-4.7: places are kept from the corner of the parent, so that a screen that moves changes none. The root has no corner
+export const origin = (parent) => (parent?.parent ? [parent.x, parent.y] : [0, 0]);
+export const off = (shape, parent = shape.parent) => {
+  const [x, y] = origin(parent);
+  return [shape.x - x, shape.y - y, shape.width, shape.height];
+};
+// the size, rotation and flip of a parent: when one changes, the kept places say nothing
+const frame = (p) => (p?.parent ? [p.width, p.height, p.rotation ?? 0, +!!p.flipX, +!!p.flipY] : null);
+const liesIn = (shape, parent) => !parent.parent || inside(box(shape), box(parent));
+/** The place of one unit: `in` is true when it lies inside the box of its parent. */
+export const placeOf = (shape) => ({ box: off(shape), in: liesIn(shape, shape.parent) });
 /** The places of the children of a parent, as the lock keeps them. */
-export const placesOf = (parent) => ({ g: tracks(parent), kids: Array.from(parent.children, (c) => [c.id, ...box(c)]) });
+export const placesOf = (parent) => ({ g: tracks(parent), f: frame(parent), kids: Array.from(parent.children, (c) => [c.id, ...off(c, parent)]) });
 // the root of a page is not found by getShapeById everywhere
 const parentOn = (page, id) => (page.root.id === id ? page.root : page.getShapeById(id));
 
@@ -73,13 +84,13 @@ export function buildLock(pp, { run, ver, units }) {
       }
       return [{
         id, c: state.componentId, h: homeId ?? null, s: state.top, p: parent.id, pg: page.id, i: shape.parentIndex,
-        box: box(shape), cell: state.cell,
+        ...placeOf(shape), cell: state.cell,
         l: parent.flex || parent.grid ? layoutOf(shape) : null,
         k: [shape.constraintsHorizontal, shape.constraintsVertical],
         q: hashOf(state), copy: null, st: 'todo', bare: state.kind !== 'plain',
       }];
     });
-    return { v: 2, run, ver, by: pp.currentUser?.sessionId ?? null, at: Date.now(), units: list, rest };
+    return { v: 3, run, ver, by: pp.currentUser?.sessionId ?? null, at: Date.now(), units: list, rest };
   });
 }
 
@@ -99,10 +110,15 @@ function readUnit(u) {
   return {
     main: present ? { parent: main.parent.id, box: box(main) } : null,
     home: home ? box(home) : null,
-    copies: children.filter((c) => c.id !== u.id && isCopyIn(c, u.p, u.c))
-      .map((c) => ({ id: c.id, box: box(c), i: c.parentIndex, cell: parent.grid && c.layoutCell?.row ? cellOf(c.layoutCell) : null })),
+    gone: !parent,
+    lay: !!(parent?.flex || parent?.grid),
+    f: frame(parent),
+    copies: children.filter((c) => c.id !== u.id && isCopyIn(c, u.p, u.c)).map((c) => ({
+      id: c.id, box: off(c, parent), i: c.parentIndex, cell: parent.grid && c.layoutCell?.row ? cellOf(c.layoutCell) : null,
+      abs: !!c.layoutChild?.absolute, in: liesIn(c, parent),
+    })),
     // the layers of the page root are not compared
-    kids: u.s ? children.map((c) => [c.id, ...box(c)]) : [],
+    kids: u.s ? children.map((c) => [c.id, ...off(c, parent)]) : [],
     // for the message only: the lock keeps no name
     names: u.s ? Object.fromEntries(children.map((c) => [c.id, c.name])) : {},
     count: children.length,
