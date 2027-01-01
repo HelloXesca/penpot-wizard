@@ -3,6 +3,8 @@ const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
 const onPage = (here, total) => `${here} of ${count(total, 'component')} ${here === 1 ? 'is' : 'are'} on this page.`;
 const paste = 'Ctrl+V, or Cmd+V on a Mac.';
+const NAMED = 3;
+const listed = (names) => (names.length > NAMED ? `${names.slice(0, NAMED).join(', ')} and ${names.length - NAMED} more` : names.join(', '));
 const where = ({ pageName, topName }) => (topName ? `board ${topName} on page ${pageName}` : `page ${pageName}`);
 
 export const MOVE_TEXTS = {
@@ -34,16 +36,14 @@ export const MOVE_TEXTS = {
     'second-board': "It is in a second COMPONENTS board. The plugin can't move it.",
   },
   rollbackPending: (name) => `Penpot undid a move. ${name} has an extra copy, which will be removed as soon as possible.`,
-  copyMoved: (name, screen) => `The copy of ${name} is no longer in ${screen}, so it was not removed. To keep it, choose Finish the move: it stays where it is and a new copy is placed in ${screen}. If you do not want it, delete it and choose Remove the copy.`,
   copyKept: (name) => `The copy of ${name} is not where it was placed, so it was not removed. Delete it yourself if you do not want it.`,
   unchecked: "The plugin couldn't check that Penpot kept every move. Look at your screens for extra copies.",
-  cannotFinish: (reason) => `The move can't be finished. ${reason}`,
   restoreFailed: "The version could not be restored. Restore it in Penpot's version history.",
   close: 'Close',
   closeMessage: 'Close message',
   readingStart: 'Reading the pages…',
   otherFiles: "Other files may use these components. The plugin can't see them.",
-  undoStep: 'Each component is one undo step.',
+  undoStep: 'Each component is one undo step, with one step before and one after that change nothing you can see.',
   reading: (i, n) => `Reading page ${i} of ${n}`,
   readFailed: (page) => `Could not read page ${page}, so nothing can be moved yet.`,
   tryAgain: 'Try again',
@@ -51,7 +51,7 @@ export const MOVE_TEXTS = {
   stop: 'Stop',
   done: (n) => `${count(n, 'component')} moved. All copies in this file are still linked. A version from before the move is saved.`,
   partly: (moved, total) => `${moved} of ${total} moved.`,
-  skipped: (n) => `${n} changed since the plan and ${n === 1 ? 'was' : 'were'} skipped.`,
+  skipped: (n, names = []) => `${n} changed since the plan and ${n === 1 ? 'was' : 'were'} skipped${names.length ? `: ${listed(names)}` : ''}.`,
   boundLeft: (n) => `${n} left in place: the home board has to grow, and a layer in it would move with it.`,
   // one sentence for each reason of `left`, in the partly done text
   leftRun: {
@@ -103,9 +103,25 @@ export const MOVE_TEXTS = {
   systemUnread: 'The design system could not be read.',
   leftOnly: 'Nothing can be moved',
   saving: 'Saving a version…',
-  interrupted: (screen, name) => `A move was interrupted. ${screen} has an extra copy of ${name}.`,
-  finish: 'Finish the move',
-  removeCopy: 'Remove the copy',
+  // SRS-36 FR-3.6 word for word, up to isBack; what each other fault says is a draft
+  interrupted: (moved, total) => `A move was interrupted. ${moved} of ${total} components were moved.`,
+  nothingMissing: 'Nothing is missing.',
+  missing: (name, screen) => `${name} in ${screen} is missing from its screen.`,
+  staysMissing: (name, screen) => `${name} stays missing in ${screen}.`,
+  continued: (moved, total) => `${moved} of ${total} components moved.`,
+  isBack: (name, screen) => `${name} in ${screen} is back.`,
+  ignore: 'Ignore',
+  goBack: 'Go back to the version from before',
+  extra: (name, screen) => `${screen} has an extra copy of ${name}.`,
+  outside: (name) => `${name} lies outside its board.`,
+  misplaced: (name, screen) => `${name} in ${screen} is not in its place.`,
+  tracks: (name, screen) => `${screen} has one more row or column than before.`,
+  shifted: (name, screen, layer) => `${layer || 'A layer'} in ${screen} is not where it was before the move. Continue keeps it where it is now.`,
+  andMore: (n) => `And ${n} more.`,
+  leftOut: (names) => `Left out, changed since the plan: ${listed(names)}.`,
+  restored: 'The version from before the move is restored.',
+  lockUnread: "The plugin couldn't check for an interrupted move, so it starts nothing.",
+  answerFirst: 'A move was interrupted. The user has to answer in the plugin.',
   someoneElse: 'Someone else is moving components in this file. Wait until they finish.',
   restore: 'Restore the version from before the move',
   restoreQuestion: 'This also removes every change made since then, by anyone.',
@@ -116,8 +132,26 @@ export const MOVE_TEXTS = {
     script: 'A move cannot start while a script is running.',
     busy: 'A move is already running.',
     other: 'Someone else is moving components in this file. Wait until they finish.',
-    record: 'A move was interrupted. Finish it or remove the copy first.',
+    record: 'A move was interrupted. Answer the question first.',
+    save: 'The move could not be made safe, so nothing was moved.',
     version: 'The version could not be saved, so nothing was moved.',
     lost: 'The move could not start.',
   },
 };
+
+const FAULTS = ['missing', 'extra', 'outside', 'misplaced', 'tracks', 'shifted'];
+
+/** True when the question says of this component that a layer moved and that Continue keeps it there. */
+export const saysMoved = ({ faults }, id) => faults.slice(0, NAMED).some((f) => f.id === id && f.faults.join() === 'shifted');
+
+/** SRS-36 FR-3.6: the question, and what stays missing after Ignore. One fault of each unit, three units at most. */
+export function interruptedText({ moved, total, faults }) {
+  const worst = faults.map((f) => ({ ...f, fault: FAULTS.find((k) => f.faults.includes(k)) }));
+  const lines = (list, text) => [...list.slice(0, NAMED).map(text), list.length > NAMED ? MOVE_TEXTS.andMore(list.length - NAMED) : null]
+    .filter(Boolean).join(' ');
+  const gone = worst.filter((f) => f.fault === 'missing');
+  return {
+    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, (f) => MOVE_TEXTS[f.fault](f.name, f.screen, f.layer)) : MOVE_TEXTS.nothingMissing}`,
+    stays: gone.length ? lines(gone, (f) => MOVE_TEXTS.staysMissing(f.name, f.screen)) : null,
+  };
+}

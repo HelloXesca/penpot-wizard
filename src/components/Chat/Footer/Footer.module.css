@@ -248,6 +248,27 @@
   position: absolute;
 }
 
+/* SRS-36 FR-3.1: on the start page and on top of a header panel, which have no footer; empty it takes no room */
+.startNotice > div,
+.barNotice > div {
+  margin: 6px 10px 0;
+}
+
+.startNotice > div:last-of-type,
+.barNotice > div:last-of-type {
+  margin-bottom: 6px;
+}
+
+/* read by a screen reader, shown by the message beside it */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .skillNotice {
   display: flex;
   flex-wrap: wrap;
@@ -276,6 +297,12 @@
 .noticeButton:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
+}
+
+/* SRS-36 FR-3.4: the less prominent answer */
+.noticeQuiet {
+  font-weight: 400;
+  font-size: 0.9em;
 }
 
 /* SRS-12 FR-3: the selection in Penpot, under the message box. The row keeps its height when

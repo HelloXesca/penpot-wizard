@@ -178,6 +178,7 @@ Added on 31 December 2026 at the request of the product owner, so that parts 5.3
 - **6.11, repair:** right after 6.10. The lock of a move in the file and in the browser, the question **Continue** or **Ignore** after an interruption, and the way of waiting that the spike chose. The open details follow the proposals of SRS-36 §6.
 - **Switched on only if** every acceptance criterion of SRS-36 passes, those in Penpot 5 of 5. Then 5.3 and 5.4 are on together. Otherwise they stay off, with the reason on `/off`.
 - **Repair limit:** 6.11 is a new part with its own count, as in `CLAUDE.md`.
+- **Result, 1 January 2027:** merged switched off. After three big repairs the last review still found two big faults, both only when the user changes the screen by hand between an interruption and Continue (SRS-36 §10). 6.11 was already the repair part of this problem, so no second spike is added: the product owner decides on a further repair.
 
 ### Extra repair round for SRS-34 phases 2, 3 and 5
 

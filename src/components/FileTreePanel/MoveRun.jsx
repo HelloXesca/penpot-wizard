@@ -1,10 +1,11 @@
 // SRS-25 FR-5.8 to FR-5.10, FR-5.15: where a run stands. Progress and results are said politely, a failure at once.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { $dsMove, restoreVersion, stopRun } from '@/stores/dsMoveStore';
-import { movable, resultText } from '@/utils/dsMove';
+import { canContinue, resultText } from '@/utils/dsMove';
 import { MOVE_TEXTS as T } from '@/assets/moveTexts';
 import { planTheMove } from './planTheMove';
+import RestoreAsk from './RestoreAsk';
 import panel from './FileTreePanel.module.css';
 import styles from './DesignSystemView.module.css';
 
@@ -21,37 +22,6 @@ function StopButton({ next }) {
   return <button ref={button} type="button" className={panel.textBtn} onClick={stopRun}>{T.stop}</button>;
 }
 
-/** FR-5.9: the question comes first. */
-function Restore({ next }) {
-  const [asking, setAsking] = useState(false);
-  const opener = useRef(null);
-  const no = useRef(null);
-  const id = useId();
-  useEffect(() => { if (asking) no.current.focus(); }, [asking]);
-  const cancel = () => {
-    setAsking(false);
-    requestAnimationFrame(() => opener.current?.focus());
-  };
-  const yes = async () => {
-    setAsking(false);
-    await restoreVersion();
-    next()?.focus();
-  };
-  const onKeyDown = (e) => {
-    if (e.key !== 'Escape') return;
-    e.stopPropagation();
-    cancel();
-  };
-  if (!asking) return <button ref={opener} type="button" className={panel.textBtn} onClick={() => setAsking(true)}>{T.restore}</button>;
-  return (
-    <div role="group" aria-labelledby={id} className={styles.actions} onKeyDown={onKeyDown}>
-      <p id={id}>{T.restoreQuestion}</p>
-      <button type="button" className={panel.textBtn} onClick={yes}>{T.restore}</button>
-      <button ref={no} type="button" className={panel.textBtn} onClick={cancel}>{T.cancel}</button>
-    </div>
-  );
-}
-
 export default function MoveRun({ fallback }) {
   const move = useStore($dsMove);
   const { state, run, plan, progress, notice, version } = move;
@@ -61,12 +31,14 @@ export default function MoveRun({ fallback }) {
   const reading = state === 'reading';
   const ended = ENDED.includes(state);
   const result = ended || (state === 'planned' && !plan.quiet) ? resultText(move) : null;
-  // the notice of a record is MoveNotice's
+  // the notice of a lock is MoveNotice's
   const failure = ['read', 'refused', 'restore'].includes(notice?.kind) && state !== 'planned' && state !== 'approved' ? notice.text : null;
-  const note = ['rollback', 'kept', 'unchecked'].includes(notice?.kind) ? notice.text : null;
+  const note = ['rollback', 'kept', 'unchecked', 'restored'].includes(notice?.kind) ? notice.text : null;
   const again = (label) => <button type="button" className={panel.textBtn} onClick={(e) => planTheMove(e.currentTarget)}>{label}</button>;
   // the regions stay, so that what they get is said; while empty they take no room
   const idle = !reading && !running && !result && !failure && !note;
+  // SRS-36 FR-3: while the question is on screen, it holds the one Continue and the one way back
+  const asked = notice?.kind === 'interrupted';
 
   return (
     <div ref={root} tabIndex={-1} className={idle ? styles.idle : undefined}>
@@ -83,8 +55,8 @@ export default function MoveRun({ fallback }) {
       <div className={styles.actions}>
         {(running || reading) && <StopButton next={next} />}
         {notice?.kind === 'read' && again(T.tryAgain)}
-        {ended && (state !== 'done' || movable(run)) && again(T.continue)}
-        {ended && version && <Restore next={next} />}
+        {ended && !asked && (state !== 'done' || canContinue(run)) && again(T.continue)}
+        {ended && !asked && version && <RestoreAsk label={T.restore} onRestore={restoreVersion} next={next} />}
       </div>
     </div>
   );

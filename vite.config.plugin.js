@@ -3,6 +3,7 @@ import { resolve } from 'path'
 import { findForbiddenTokens } from './scripts/checkPluginBundle.js'
 import { stripToolTextsPlugin } from './scripts/stripToolTexts.js'
 import { stubJsonSchemaPlugin } from './scripts/stubJsonSchema.js'
+import { relocationBuilt } from './src/utils/relocationSwitch.js'
 
 // Fail fast (also in watch mode) if the bundle has tokens SES rejects.
 function sesTokenGuard() {
@@ -23,11 +24,18 @@ function sesTokenGuard() {
   }
 }
 
+// SRS-25 §9.4: while relocation is switched off, the move code is not in the users' plugin.js. The switch is the one of
+// relocationSwitch.js; the test build turns it on at run time, so it always has the code.
+const moveOff = (mode) => (relocationBuilt() || mode === 'e2e' ? [] : [
+  { find: /^\.\.?\/(moveHandlers|moveLockPart)$/, replacement: resolve(__dirname, 'src/plugin/moveOff.js') }
+])
+
 // Plugin-specific Vite configuration
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   resolve: {
     // Order matters: the specific alias must come before the generic `@`.
     alias: [
+      ...moveOff(mode),
       { find: '@/utils/pluginUtils', replacement: resolve(__dirname, 'src/plugin/inRealmPluginUtils.js') },
       { find: '@', replacement: resolve(__dirname, 'src') }
     ]
@@ -55,5 +63,5 @@ export default defineConfig({
   define: {
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development')
   }
-})
+}))
 

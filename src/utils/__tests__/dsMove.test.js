@@ -1,7 +1,7 @@
 // SRS-25 part 3: the plan of a move and the run as a state machine (FR-5.1 to FR-5.4, FR-5.7, FR-5.15 to FR-5.17).
 import { describe, it, expect } from 'vitest'
 import {
-  buildPlan, chosen, toggleUnit, planLines, runReducer, resultText, recordAction, INITIAL_MOVE, OTHER_MS, cantMove, waysOut,
+  buildPlan, chosen, toggleUnit, planLines, runReducer, resultText, canContinue, INITIAL_MOVE, cantMove, waysOut,
   byHandSteps, planTitle, T2_PASSED, T3_PASSED,
 } from '../dsMove.js'
 import { MOVE_TEXTS } from '../../assets/moveTexts.js'
@@ -147,18 +147,22 @@ describe('SRS-25 the run', () => {
       expect(runReducer(failed, { type, index: 2, name: 'y' })).toBe(failed)
     }
   })
+})
 
-  it('AC-13 (FR-5.16): the four answers for a record', () => {
-    const record = { by: 'me', at: 1000, s: 'screen' }
-    const read = { unit: { top: 'screen' }, copy: true }
-    const at = { session: 'me', now: 2000, inHome: false }
-    expect(recordAction(null, read, at)).toBe('none')
-    expect(recordAction(record, read, at)).toBe('ask')
-    expect(recordAction(record, { ...read, copy: false }, at)).toBe('clear')
-    expect(recordAction(record, read, { ...at, inHome: true })).toBe('clear')
-    expect(recordAction(record, { unit: null, copy: false }, at)).toBe('clear')
-    expect(recordAction({ ...record, by: 'them' }, read, at)).toBe('other')
-    expect(recordAction({ ...record, by: 'them' }, read, { ...at, now: 1000 + OTHER_MS })).toBe('ask')
+describe('SRS-36 a continued run', () => {
+  it('SRS-36 FR-3.6: counts from the lock and says what is back and what was left out', () => {
+    const plan = { id: 'p', resume: true, units: [], left: [], pages: [] }
+    let s = { ...INITIAL_MOVE, state: 'planned', plan }
+    const resume = { total: 10, moved: 9, leftOut: ['Chip'] }
+    for (const event of [{ type: 'approve' }, { type: 'begin-ok', planId: 'p', resume }, { type: 'mended', name: 'Button', screen: 'Login' }, { type: 'end' }]) {
+      s = runReducer(s, event)
+    }
+    expect(resultText(s)).toBe('10 of 10 components moved. Button in Login is back. Left out, changed since the plan: Chip.')
+  })
+
+  it('SRS-25 9.3: Continue is offered only when a unit did not move', () => {
+    expect([{ moved: 2, total: 2, skipped: 0 }, { moved: 1, total: 2, skipped: 0 }, { moved: 2, total: 2, skipped: 1 }].map(canContinue))
+      .toEqual([false, true, true])
   })
 })
 

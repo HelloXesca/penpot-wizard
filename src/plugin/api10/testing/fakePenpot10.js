@@ -18,6 +18,11 @@
 //
 // `control.ignore(name, id)` true: that move of a shape does nothing, as Penpot can ignore a write.
 //
+// `options.realGrid` (SRS-36 part 6.10): places come with the layout. Until then a grid counts the cell of a child that
+// left as taken; a child that was pushed on is drawn in that cell whatever its cell says later; a push past the last
+// cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
+// its place again, and brings a new one inside. A saved version is laid out too.
+//
 // createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
 
 const SHAPE_PROPS = [
@@ -48,7 +53,8 @@ export function createFakePenpot10(options = {}) {
   const messages = [];
   const listeners = new Map();
   const listenerIds = new Map(); // id returned by on() to { event, cb }
-  const history = { begun: 0, finished: 0, open: 0 };
+  // `options.undo`: `stack` holds the file as it was before each undo step, and `undo()` takes one back
+  const history = { begun: 0, finished: 0, open: 0, stack: [] };
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
@@ -112,6 +118,7 @@ export function createFakePenpot10(options = {}) {
     if (child.parentId && records.has(child.parentId)) {
       const old = records.get(child.parentId);
       old.childIds = old.childIds.filter((c) => c !== child.id);
+      if (options.realGrid && old !== parent) (child.was ??= {})[old.id] = [child.x, child.y];
       // a grid's cell keeps the id of a shape that leaves it
       if (old.grid && old !== parent && child.layoutCell?.row) (old.grid.stale ??= []).push({ ...child.layoutCell });
     }
@@ -129,6 +136,7 @@ export function createFakePenpot10(options = {}) {
     if (rec.parentId && records.has(rec.parentId)) {
       const p = records.get(rec.parentId);
       p.childIds = p.childIds.filter((c) => c !== rec.id);
+      if (options.realGrid && p.grid && rec.layoutCell?.row) (p.grid.stale ??= []).push({ ...rec.layoutCell });
     }
     const drop = (r) => {
       r.removed = true;
@@ -320,6 +328,11 @@ export function createFakePenpot10(options = {}) {
       for (const [method, tracks] of [['addRow', 'rows'], ['addColumn', 'columns']]) {
         Object.defineProperty(layout, method, { configurable: true, value: (type, value) => { note(`grid.${method}`); layout[tracks].push({ type, value: value ?? null }); } });
       }
+      if (options.realGrid) {
+        for (const [method, tracks] of [['setRow', 'rows'], ['setColumn', 'columns']]) {
+          Object.defineProperty(layout, method, { configurable: true, value: (i, type, value) => { note(`grid.${method}`); layout[tracks][i] = { type, value }; } });
+        }
+      }
     }
     if (!layout.appendChild) {
       Object.defineProperty(layout, 'appendChild', {
@@ -353,12 +366,41 @@ export function createFakePenpot10(options = {}) {
     if (!inside) while (taken.has(n)) n += 1;
     let end = n;
     while (taken.has(end)) end += 1;
+    let wider = false;
     for (let i = end - 1; i >= n; i -= 1) {
       const r = taken.get(i);
-      if (r) r.layoutCell = { ...r.layoutCell, ...cellOf(i + 1) };
+      if (!r) continue;
+      const past = options.realGrid && i + 1 >= rec.grid.rows.length * columns;
+      wider ||= past;
+      const cell = past ? { row: rec.grid.rows.length, column: columns + 1 } : cellOf(i + 1);
+      r.layoutCell = { ...r.layoutCell, ...cell };
+      if (options.realGrid) r.drawn = cell;
     }
     child.layoutCell = { ...child.layoutCell, ...cellOf(n) };
+    delete child.drawn;
+    if (wider) rec.grid.columns.push({ type: 'flex', value: 1 });
     rec.grid.stale = [];
+  }
+
+  function layout() {
+    for (const board of records.values()) {
+      if (board.removed || !(board.flex || board.grid)) continue;
+      const { grid } = board;
+      if (grid) grid.stale = [];
+      for (const c of board.childIds.map((id) => records.get(id))) {
+        if (c.layoutChild?.absolute) continue;
+        const cell = grid && (c.drawn ?? c.layoutCell);
+        const was = !grid && c.was?.[board.id];
+        const outside = c.x < board.x || c.y < board.y || c.x >= board.x + board.width || c.y >= board.y + board.height;
+        const to = cell?.row ? [board.x + ((cell.column - 1) * board.width) / grid.columns.length,
+          board.y + ((cell.row - 1) * board.height) / grid.rows.length]
+          : was || (!grid && outside && [board.x, board.y]);
+        if (to) {
+          shiftTree(c, 'x', to[0] - c.x);
+          shiftTree(c, 'y', to[1] - c.y);
+        }
+      }
+    }
   }
 
   // insertChild(0) targets no cell: nobody moves
@@ -818,6 +860,21 @@ export function createFakePenpot10(options = {}) {
   }
 
   const pluginData = new Map();
+  // shapes and the file's plugin data; a write to a shape outside a block is not seen as a step of its own
+  function step() {
+    if (options.undo) history.stack.push({ shapes: new Map([...records].map(([id, r]) => [id, structuredClone(r)])), data: new Map(pluginData) });
+  }
+  function undo() {
+    const was = history.stack.pop();
+    if (!was) return false;
+    for (const [id, rec] of records) {
+      for (const key of Object.keys(rec)) delete rec[key];
+      Object.assign(rec, was.shapes.get(id) ?? { id, removed: true, childIds: [] });
+    }
+    pluginData.clear();
+    for (const [k, v] of was.data) pluginData.set(k, v);
+    return true;
+  }
   const file = {
     get id() { return localLibId; },
     get name() { return 'Test file'; },
@@ -828,12 +885,13 @@ export function createFakePenpot10(options = {}) {
     saveVersion(label) {
       note('file.saveVersion');
       if (options.failSaveVersion) return Promise.reject(new Error('server error'));
+      if (options.realGrid) layout(); // the file is at rest when it is saved
       return Promise.resolve(versionView(addVersion(label)));
     },
     validate() { note('file.validate'); return options.validationErrors ?? []; },
     // `readOnly`: the commit is refused without edit rights, and the value stays as it was
     getSharedPluginData(ns, k) { return pluginData.get(`${ns}/${k}`) ?? null; },
-    setSharedPluginData(ns, k, v) { note('file.setSharedPluginData'); if (!options.readOnly) pluginData.set(`${ns}/${k}`, v); },
+    setSharedPluginData(ns, k, v) { note('file.setSharedPluginData'); if (!history.open) step(); if (!options.readOnly) pluginData.set(`${ns}/${k}`, v); },
     getSharedPluginDataKeys(ns) { return [...pluginData.keys()].filter((k) => k.startsWith(`${ns}/`)).map((k) => k.slice(ns.length + 1)); },
   };
 
@@ -850,7 +908,7 @@ export function createFakePenpot10(options = {}) {
     flags,
     theme: 'light',
     history: {
-      undoBlockBegin() { history.begun += 1; history.open += 1; return Symbol('undo'); },
+      undoBlockBegin() { if (!history.open) step(); history.begun += 1; history.open += 1; return Symbol('undo'); },
       undoBlockFinish() { history.finished += 1; history.open = Math.max(0, history.open - 1); },
     },
     library: {
@@ -965,7 +1023,7 @@ export function createFakePenpot10(options = {}) {
     generateMarkup(shapes, o = {}) { note('generateMarkup'); return o.type === 'svg' ? '<svg></svg>' : shapes.map((s) => `<div class="${s.name}"></div>`).join(''); },
     generateStyle() { note('generateStyle'); return options.bigCss ? 'a{}'.repeat(20000) : '.x { color: red; }'; },
     generateFontFaces() { note('generateFontFaces'); return Promise.resolve('@font-face { font-family: Inter; }'); },
-    waitForLayoutUpdate() { return Promise.resolve(); },
+    waitForLayoutUpdate() { if (options.realGrid) layout(); return Promise.resolve(); },
     waitForSave() { return Promise.resolve(); },
     alignHorizontal() {},
     alignVertical() {},
@@ -996,6 +1054,8 @@ export function createFakePenpot10(options = {}) {
     penpot,
     calls,
     control,
+    layout,
+    undo,
     history,
     messages,
     flags,

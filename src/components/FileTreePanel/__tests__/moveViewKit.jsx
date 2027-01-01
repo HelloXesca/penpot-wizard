@@ -15,6 +15,7 @@ import { dispatchClientQuery } from '@/plugin/dispatch'
 import { resetMove } from '@/plugin/moveHandlers'
 import { resetTurnState } from '@/plugin/api10/turnState'
 import { moveFile } from '@/plugin/__tests__/moveFixtures'
+import { writeLock } from '@/plugin/moveLockFile'
 import { setRelocationBuilt } from '@/utils/relocationSwitch'
 
 // SRS-25 §9.4: built and switched off; on for these tests
@@ -44,6 +45,7 @@ const transport = async (type, payload) => {
 
 export function viewSetup() {
   beforeEach(() => {
+    localStorage.clear()
     view.calls = []
     view.hook = async () => {}
     resetFileTreeStoreForTests()
@@ -84,14 +86,20 @@ export function file(names = ['Button / A', 'Button / B', 'Chip / C']) {
   return { ...s, screenId, units: names.map((n) => s.main(screenId, n)) }
 }
 
-/** The state a put-back that failed leaves: a copy beside its main, and the record. */
+/** The state an interrupted move leaves in one step: a copy beside its main, and the lock. */
 export function halfDone(s, by = 's-me') {
-  const component = s.componentOf(s.units[0])
-  const copy = component.instance()
+  const lock = s.lockFor([s.units[0]])
+  const copy = s.componentOf(s.units[0]).instance()
   s.shape(s.screenId).appendChild(copy)
-  s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.move',
-    JSON.stringify({ v: 1, c: component.id, s: s.screenId, copy: copy.id, at: Date.now(), by }))
+  Object.assign(lock.units[0], { copy: copy.id, st: 'moving' })
+  writeLock(s.f.penpot, { ...lock, by })
   return copy.id
+}
+
+/** The same move with the copy gone and the main in the home. */
+export function copyMissing(s) {
+  s.shape(halfDone(s)).remove()
+  s.shape(s.home).appendChild(s.shape(s.units[0]))
 }
 
 export const render = async (node) => {

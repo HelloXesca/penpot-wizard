@@ -1,5 +1,5 @@
-// E2E-only (SRS-36 section 5, T-9, plan part 6.10): the panel's side of the tries. It builds the screens of a preset,
-// moves them case by case under a variant and judges where everything stands.
+// E2E-only (SRS-36 section 5, T-9, plan parts 6.10 and 6.11): the panel's side of the tries. It builds the screens of a
+// preset, moves them case by case and judges where everything stands.
 // Reached through the `trial` command: { op: 'ds-move-try', step: 'fixture'|'run'|'away'|'mend'|'save'|'state' }.
 import { browserSide, clearLog, readLog, run, trial } from './moveDiag.js'
 
@@ -11,37 +11,25 @@ const SLOW = { timeoutMs: 150000 }
 const SHAPES = ['g22', 'g22full', 'g13', 'g33', 'gspan', 'flexfill', 'flextext', 'plain']
 const LADDER = ['wait', 'same', 'cells', 'seat', 'place', 'gap']
 const BOTH = ['all', 'rev']
-const TIMED = ['g22', 'flexfill', 'plain']
+// flex and plain, as they were confirmed in part 6.10
+const UNGRIDDED = ['flexfill', 'flextext', 'plain']
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const both = (shapes, v) => shapes.flatMap((shape) => BOTH.map((order) => ({ shape, v, order })))
-const permutations = (shape, orders) => orders.map((o) => ({ shape, order: [...o] }))
+const both = (shapes) => shapes.flatMap((shape) => BOTH.map((order) => ({ shape, order })))
+const permutations = (shape) => ['abc', 'acb', 'bac', 'bca', 'cab', 'cba'].map((o) => ({ shape, order: [...o] }))
 
 const PRESETS = {
-  map: () => [
-    ...SHAPES.map((shape) => ({ shape, v: {}, order: 'each' })),
-    ...['B', 'B0', 'C', 'D', 'E'].flatMap((wait) => both(['g22'], { wait })),
-  ],
-  cure: () => [
-    ...['cells', 'track', 'seat', 'gap'].flatMap((kick) => both(['g22'], { kick })),
-    ...['copy-first', 'park'].flatMap((order) => both(['g22'], { order })),
-    ...TIMED.map((shape) => ({ shape, v: { place: true }, order: 'all' })),
-  ],
-  shapes: (v) => both(SHAPES, v),
-  confirm: (v) => [
-    // the time of A, to compare; first, so that the last case is one of the finalist
-    ...TIMED.map((shape) => ({ shape, v: {}, order: 'all' })),
-    ...both(SHAPES, v),
-    ...permutations('g22', ['abc', 'acb', 'bac', 'bca', 'cab', 'cba']).map((c) => ({ ...c, v })),
-    ...permutations('g33', ['abc', 'cba', 'bac']).map((c) => ({ ...c, v })),
-  ],
+  // one unit per round, so that the screen is read after each
+  each: () => SHAPES.map((shape) => ({ shape, order: 'each' })),
+  shapes: () => both(SHAPES),
+  orders: () => [...['g22', 'g22full', 'gspan', 'g33'].flatMap(permutations), ...both(UNGRIDDED)],
 }
 
 /** The cases of a preset, one screen each. */
-export function casesOf(set, v = {}) {
+export function casesOf(set) {
   if (!Object.hasOwn(PRESETS, String(set))) throw new Error(`set must be one of ${Object.keys(PRESETS).join(', ')}`)
-  return PRESETS[set](v).map((c, i) => ({ screen: `S${String(i + 1).padStart(2, '0')}`, ...c }))
+  return PRESETS[set]().map((c, i) => ({ screen: `S${String(i + 1).padStart(2, '0')}`, ...c }))
 }
 
 const roundsOf = (order, names) => {
@@ -71,19 +59,16 @@ const inside = (r, board) => !!r && !!board && r.p === board.id && r.x >= board.
 
 /**
  * The judge, fixed before the run. P0 the screen was untouched (else the case is void), P1 every unit fixed, P2 every
- * child of the screen as before the run, P3 every moved main inside the home. A variant that noted an error fails; one
- * that did not apply neither passes nor fails.
+ * child of the screen as before the run, P3 every moved main inside the home.
  */
-export function judge({ first, before, after, moved, units = [], states = [], errors = [], na = [] }) {
+export function judge({ first, before, after, moved, units = [], states = [] }) {
   const p0 = !shifted(first.children, before.children).length
   const p1 = units.length === moved.length && units.every((u) => u.outcome === 'fixed') && states.every((s) => s === 'done')
   const off = shifted(before.children, after.children)
   const outside = moved.filter((id) => !inside(after.homeChildren.find((r) => r.id === id), after.home))
   const p2 = !off.length
   const p3 = !outside.length
-  const notApplied = !!na.length
-  const pass = notApplied ? null : p0 && p1 && p2 && p3 && !errors.length
-  return { p0, p1, p2, p3, pass, notApplied, void: !p0, shifted: off, outside }
+  return { p0, p1, p2, p3, pass: p0 && p1 && p2 && p3, void: !p0, shifted: off, outside }
 }
 
 const read = (name) => trial('ds-move-screen', { name })
@@ -106,43 +91,34 @@ async function oneCase(c, mode, first) {
   const names = mains.map((r) => r.name)
   const units = []
   const rounds = []
-  await trial('ds-move-try', { v: c.v })
   let after
-  let notes
-  try {
-    for (const round of roundsOf(c.order, names)) {
-      const out = await run({ mode, rounds: [round] })
-      clearLog()
-      units.push(...out.rounds[0].units)
-      await pause(AFTER_MS)
-      after = await read(c.screen)
-      rounds.push({ names: round, state: out.rounds[0].state, notice: out.rounds[0].notice, shifted: shifted(before.children, after.children) })
-    }
-  } finally {
-    notes = (await trial('ds-move-try', { v: {} })).units
+  for (const round of roundsOf(c.order, names)) {
+    const out = await run({ mode, rounds: [round] })
+    clearLog()
+    units.push(...out.rounds[0].units)
+    await pause(AFTER_MS)
+    after = await read(c.screen)
+    rounds.push({ names: round, state: out.rounds[0].state, notice: out.rounds[0].notice, shifted: shifted(before.children, after.children) })
   }
   const nameOf = (id) => mains.find((r) => r.id === id)?.name ?? id
-  const errors = notes.flatMap((n) => n.errors)
-  const na = notes.flatMap((n) => n.na)
-  const verdict = judge({ first, before, after, moved: mains.map((r) => r.id), units, states: rounds.map((r) => r.state), errors, na })
+  const verdict = judge({ first, before, after, moved: mains.map((r) => r.id), units, states: rounds.map((r) => r.state) })
   return {
     ...c,
-    units: units.map((u) => ({ ...u, name: nameOf(u.unit), notes: notes.find((n) => n.unit === u.unit) ?? null })),
+    units: units.map((u) => ({ ...u, name: nameOf(u.unit) })),
     rounds,
     ...verdict,
-    errors,
     ...(mode === 'places' && c.order === 'each' && { atRest: first.children }),
   }
 }
 
 /** Every case of a preset, or those from `from` up to `to`. */
-async function runCases({ set, v, from = 0, to }) {
-  const all = casesOf(set, v)
+async function runCases({ set, from = 0, to }) {
+  const all = casesOf(set)
   // the first reading, before anything of this command moves
   const firsts = {}
   for (const c of all) firsts[c.screen] = rest(c.screen, await read(c.screen))
   const cases = []
-  for (const c of all.slice(from, to)) cases.push(await oneCase(c, set === 'map' ? 'places' : 'waits', firsts[c.screen]))
+  for (const c of all.slice(from, to)) cases.push(await oneCase(c, set === 'each' ? 'places' : 'waits', firsts[c.screen]))
   return { set, cases }
 }
 
@@ -165,19 +141,13 @@ const stateNow = (before, now, unitId) => {
 }
 
 /** D-B: the page changes right after the write; on return the kicks. */
-async function away({ unit, v = {}, kicks }) {
+async function away({ unit, kicks }) {
   const screen = unit.split(' / ')[0]
   const before = rest(screen, await read(screen))
   const unitId = before.children.find((r) => r.main && r.name === unit)?.id
   if (!unitId) throw new Error('unit not found')
-  await trial('ds-move-try', { v })
-  let out
-  try {
-    out = await run({ mode: 'waits', rounds: [[unit]], arm: { unit, at: 'written', do: 'open-page', ms: 0, pageName: 'Copies A' } })
-    clearLog()
-  } finally {
-    await trial('ds-move-try', { v: {} })
-  }
+  const out = await run({ mode: 'waits', rounds: [[unit]], arm: { unit, at: 'written', do: 'open-page', ms: 0, pageName: 'Copies A' } })
+  clearLog()
   await pause(300)
   await trial('open-page', { id: before.pageId })
   const back = await read(screen)
@@ -224,7 +194,9 @@ const STEPS = {
   },
 }
 
-export async function moveTry({ step, ...args }) {
+export async function moveTry({ step, v, ...args }) {
+  // the variants of part 6.10 are out: there is one way to move a unit
+  if (Object.keys(v ?? {}).length) throw new Error('unknown variant')
   if (!Object.hasOwn(STEPS, String(step))) throw new Error(`step must be one of ${Object.keys(STEPS).join(', ')}`)
   return STEPS[step](args)
 }

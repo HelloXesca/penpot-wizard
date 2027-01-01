@@ -14,23 +14,33 @@ import { createFakePenpot } from '@/codeMode/testing/fakePenpotApi'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { MessageSourceName, ClientQueryType } from '@/types/types'
 import { ESCAPE_SCRIPTS } from '@/security/__tests__/escapeCorpus'
+import { relocationBuilt } from '@/utils/relocationSwitch'
 
 const root = resolve(__dirname, '../../../..')
 const FN = 'Func' + 'tion'
 const EV = 'ev' + 'al'
 
-let code
-
-beforeAll(async () => {
+const bundle = async (mode) => {
   const out = await build({
     root,
+    mode,
     configFile: resolve(root, 'vite.config.plugin.js'),
     logLevel: 'silent',
     build: { write: false, minify: false },
   })
   const outputs = Array.isArray(out) ? out.flatMap((o) => o.output) : out.output
-  code = outputs.find((o) => o.type === 'chunk').code
+  return outputs.find((o) => o.type === 'chunk').code
+}
+
+let code
+
+beforeAll(async () => {
+  code = await bundle('production')
 }, 120000)
+
+// one name from each module that only a move uses: moveHandlers, moveKind, moveLayout, moveLockFile, dsLanding
+const MOVE_CODE = ['mayClear', 'moveUnit', 'relayout', 'writeLock', 'landing']
+const held = (text) => MOVE_CODE.filter((name) => new RegExp(`\\b(function|const) ${name}\\b`).test(text))
 
 function boot(globals = {}) {
   const fake = createFakePenpot()
@@ -77,6 +87,11 @@ describe('plugin bundle with the script runner', () => {
     // limit in check:plugin.
     expect(code.length).toBeLessThan(720 * 1024)
   })
+
+  it('SRS-25 §9.4: holds the move code only while relocation is switched on; the test build always does', async () => {
+    expect(held(code)).toEqual(relocationBuilt() ? MOVE_CODE : [])
+    expect(held(await bundle('e2e'))).toEqual(MOVE_CODE)
+  }, 120000)
 
   it('SRS-3 FR-4.7: the plugin bundle never calls a removed global bare', () => {
     expect(code.match(/(?<![.\w$])(setTimeout|setInterval|fetch)\s*\(/g)).toBeNull()

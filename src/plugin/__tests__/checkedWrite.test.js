@@ -115,3 +115,59 @@ describe('SRS-26 FR-3.6 a check after the wait that throws', () => {
     expect(out).toMatchObject({ skipped: ['a'], reason: 'asset-changed' })
   })
 })
+
+describe('SRS-36 FR-4.6: a kind that writes in rounds', () => {
+  // `steps` says what settle answers in each round
+  const scene = ({ rounds, steps = ['fixed'], wrote = true, guard = () => null } = {}) => {
+    const log = []
+    const kind = {
+      ...(rounds && { rounds }),
+      read: () => 1,
+      same: () => true,
+      write: () => { log.push('write') },
+      wrote: () => wrote,
+      restore: () => { log.push('restore'); return true },
+      settle: (t, pp, args, expects, made, go) => {
+        log.push(`settle ${go}${made.failed ? ' failed' : ''}`)
+        return steps.shift() ?? 'again'
+      },
+    }
+    const options = { wait: async () => { log.push('wait') }, guard: () => { log.push('guard'); return guard() } }
+    const out = () => runCheckedWrites({}, kind, { targets: [{ id: 'a' }], expects: [[]] }, options)
+    return { log, out }
+  }
+
+  it('SRS-36 FR-4.6: without rounds there is one guard and two waits, as before', async () => {
+    const s = scene()
+    expect((await s.out()).fixed).toEqual(['a'])
+    expect(s.log).toEqual(['write', 'wait', 'guard', 'settle true', 'wait'])
+  })
+
+  it('SRS-36 FR-4.6: each again adds one wait and one more call', async () => {
+    const s = scene({ rounds: 5, steps: ['again', 'fixed'] })
+    expect((await s.out()).fixed).toEqual(['a'])
+    expect(s.log).toEqual(['write', 'wait', 'guard', 'settle true', 'wait', 'guard', 'settle true', 'wait'])
+  })
+
+  it('SRS-36 FR-4.6: a reason to stop in the second round stays', async () => {
+    let n = 0
+    const s = scene({ rounds: 5, steps: ['again', 'again', 'skipped'], guard: () => (++n === 2 ? 'turn' : null) })
+    expect(await s.out()).toMatchObject({ skipped: ['a'], reason: 'turn' })
+    expect(s.log.filter((x) => x.startsWith('settle'))).toEqual(['settle true', 'settle false', 'settle false'])
+  })
+
+  it('SRS-36 FR-4.6: a target still open after the last round is unknown', async () => {
+    const s = scene({ rounds: 3, steps: [] })
+    expect((await s.out()).unknown).toEqual(['a'])
+    expect(s.log.filter((x) => x.startsWith('settle'))).toHaveLength(3)
+  })
+
+  it('SRS-36 FR-4.6: a write that does not read back goes to settle with rounds, and is restored without', async () => {
+    const rounds = scene({ rounds: 5, wrote: false, steps: ['failed'] })
+    expect((await rounds.out()).failed).toEqual(['a'])
+    expect(rounds.log).toEqual(['write', 'wait', 'guard', 'settle true failed', 'wait'])
+    const one = scene({ wrote: false })
+    expect((await one.out()).failed).toEqual(['a'])
+    expect(one.log).toEqual(['write', 'restore', 'wait', 'guard', 'wait'])
+  })
+})
