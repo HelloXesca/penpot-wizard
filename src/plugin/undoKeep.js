@@ -14,10 +14,25 @@ export const HOLD_MAX_MS = 120000;
 let refs = {};
 const holds = new Map(); // id -> { history, block, until }
 let timer = null;
+let tell = null;
+let told = false;
 
-/** plugin.js, after hardening: the private timer references (the globals are deleted). */
+/** FR-5.6: the panel hears when the first block is held and when none is. */
+function say(held) {
+  if (held === told) return;
+  told = held;
+  try {
+    tell?.(held);
+  } catch {
+    // the panel is gone
+  }
+}
+
+/** plugin.js, after hardening: the private timer references (the globals are deleted), and `tell(held)`. */
 export function configureUndoKeep(next) {
   refs = next?.refs || {};
+  tell = next?.tell || null;
+  told = false;
 }
 
 const set = (fn, ms) => (refs.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null))?.(fn, ms) ?? null;
@@ -27,6 +42,7 @@ function stop() {
   holds.clear();
   if (timer !== null) clear(timer);
   timer = null;
+  say(false);
 }
 
 function beat() {
@@ -41,7 +57,10 @@ function beat() {
       console.warn('[undoKeep] could not finish a block: ' + (err && err.message));
     }
   }
-  if (!holds.size) return;
+  if (!holds.size) {
+    stop();
+    return;
+  }
   try {
     const { history } = holds.values().next().value;
     history.undoBlockFinish(history.undoBlockBegin());
@@ -61,6 +80,7 @@ export function keepUndoOpen(history, block, maxMs = HOLD_MAX_MS) {
   const id = Symbol('undo');
   holds.set(id, { history, block, until: Date.now() + maxMs });
   if (timer === null) timer = set(beat, BEAT_MS);
+  say(true);
   return () => {
     holds.delete(id);
     if (!holds.size) stop();
