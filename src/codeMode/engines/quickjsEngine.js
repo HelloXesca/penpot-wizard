@@ -464,8 +464,8 @@ export function createQuickjsEngine(deps = {}) {
           const data = parseToolArgs(tool, name, args);
           const payload = await invokeTool(tool, name, data, notePage(ledger));
           // what this call made, for the plugin's record of this run: no other request counts as the script's
-          if (begun && payload && ['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId'].some((k) => payload[k])) {
-            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), payload });
+          if (begun && payload && ['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => payload[k])) {
+            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), input: data, payload });
           }
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
@@ -780,7 +780,7 @@ export function createQuickjsEngine(deps = {}) {
     if (begun || rollback) {
       const payload = { runId };
       if (created.length) payload.madeIds = created; // SRS-40 FR-2.1: also the texts it made
-      if (rollback && created.length) payload.deleteShapeIds = created;
+      if (rollback) payload.deleteShapeIds = created; // also when empty: the plugin names what it leaves
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
       if (e.ok) {
         const p = e.res.payload;

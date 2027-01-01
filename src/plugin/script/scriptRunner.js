@@ -72,7 +72,7 @@
 //     "Created" = ledger IDs plus ledger.inner (api10/ownShapes.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
-import { removeOwn } from '../api10/ownShapes';
+import { removeOwn, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { beginRun, endRun, noteRunWrite } from '../textFit';
 import { createGuard } from './guard';
@@ -616,7 +616,7 @@ export function createScriptRunner(deps = {}) {
           return !s.ended && !s.tripped;
         };
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
-          guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
+          guard, ledger, helpers: { insideOf, foreignIn }, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
           onWrite: (info) => {
             wroteRaw = true;
             noteRunWrite(info);
@@ -688,6 +688,11 @@ export function createScriptRunner(deps = {}) {
         const rb = ledger.rollback(removeOwn(penpot, ledger.own(), ledger.held, (text) => logs.note('pw', text), ungrouped));
         rolledBack = true;
         rollbackFailures = rb.rollbackFailures;
+        for (const id of stillThere(penpot, ledger.wrappers)) {
+          if (rollbackFailures.includes(id)) continue;
+          rollbackFailures.push(id);
+          logs.note('pw', 'rollback kept ' + id + ' (' + LEFT + ')');
+        }
       }
     } catch (err) {
       // only reachable before the script started (abort during the layout wait)

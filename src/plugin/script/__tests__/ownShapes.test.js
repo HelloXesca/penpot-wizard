@@ -57,6 +57,11 @@ const tools = () => [
   query('clone-shape', 'CLONE_SHAPE', ['shape']),
   query('import-svg', Q.IMPORT_SVG, ['shape']),
   query('place-component', Q.PLACE_COMPONENT),
+  query('create-mask', Q.CREATE_MASK),
+  query('flatten-shapes', Q.FLATTEN_SHAPES),
+  query('create-component', Q.CREATE_COMPONENT),
+  query('convert-to-board', 'CONVERT_SHAPES_TO_BOARD'),
+  query('convert-to-component', Q.CREATE_COMPONENT),
   // somebody draws inside this shape while the script runs
   tool('user-draws', async ({ inside }) => {
     const r = fake.penpot.createRectangle()
@@ -233,7 +238,7 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     source.appendChild(fake.penpot.createRectangle())
     const copy = async () => {
       const res = await dispatchClientQuery('CLONE_SHAPE', { shapeId: source.id })
-      noteMade({ runId: 'q', type: 'CLONE_SHAPE', payload: res.payload })
+      noteMade({ runId: 'q', type: 'CLONE_SHAPE', input: { shapeId: source.id }, payload: res.payload })
       return res.payload.shape.id
     }
     const clean = await session(async () => [await copy()])
@@ -279,5 +284,70 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     expect(alive(plain)).toBe(true)
     expect(out.deleted).toEqual([])
     expect(out.deleteFailures[0].error).toMatch(/which is not open/)
+  })
+})
+
+// the wrappers a script makes around its own layers (second review of 6.31)
+const WRAPPERS = [
+  ['create-mask', 'createMask', (ids) => ({ shapeIds: ids })],
+  ['create-component', 'createComponent', (ids) => ({ shapeIds: ids, name: 'C' })],
+  ['convert-to-component', 'convertToComponent', (ids) => ({ shapeIds: ids, name: 'C' })],
+  ['convert-to-board', 'convertToBoard', (ids) => ({ shapeIds: ids, name: 'W' })],
+]
+const typeOf = { 'create-mask': 'CREATE_MASK', 'create-component': 'CREATE_COMPONENT', 'convert-to-component': 'CREATE_COMPONENT', 'convert-to-board': 'CONVERT_SHAPES_TO_BOARD' }
+
+describe.each(WRAPPERS)('an ordinary failed script that used %s on its own layers', (id, fn, args) => {
+  const count = () => names(pageA).length
+
+  it('leaves nothing (plugin engine)', async () => {
+    const r = await run(`const b = penpot.createBoard(); const x = penpot.createRectangle(); const y = penpot.createEllipse(); b.appendChild(x); b.appendChild(y); await api.${fn}(${JSON.stringify(args(['X', 'Y'])).replace('"X"', 'x.id').replace('"Y"', 'y.id')}); throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    expect(r.undo.rollbackFailures).toEqual([])
+    expect(count()).toBe(0)
+  })
+
+  it('leaves nothing (QuickJS path)', async () => {
+    configureUndoSession({ getPenpot: () => fake.penpot })
+    beginSession({ runId: 'q' })
+    const b = fake.penpot.createBoard()
+    const ids = [rect('x'), rect('y')]
+    ids.forEach((i) => b.appendChild(fake.penpot.currentPage.getShapeById(i)))
+    const input = args(ids)
+    const res = await dispatchClientQuery(typeOf[id], input)
+    expect(res.success, res.message).toBe(true)
+    noteMade(typeOf[id], input, res.payload)
+    const out = endSession({ runId: 'q', deleteShapeIds: [b.id, ...ids] })
+    expect(out.deleteFailures).toEqual([])
+    expect(count()).toBe(0)
+  })
+})
+
+describe('a layer that a wrapper tool only answers with is not the script\'s', () => {
+  it.each([['convert-to-board', 'convertToBoard'], ['create-component', 'createComponent']])('%s of one user board, moved into a script board', async (id, fn) => {
+    const mine = fake.penpot.createBoard().id
+    const r = await run(`const b = penpot.createBoard(); b.appendChild(penpot.currentPage.getShapeById('${mine}')); await api.${fn}({ shapeIds: ['${mine}'], name: 'N' }); await api.${fn}({ shapeIds: ['${mine}'], name: 'N' }); throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    expect(alive(mine)).toBe(true)
+  })
+})
+
+describe('what a rollback leaves in place is named', () => {
+  it('a mask at the top level, and a flattened path', async () => {
+    const r = await run(`const x = penpot.createRectangle(); const y = penpot.createEllipse(); const z = penpot.createRectangle(); await api.createMask({ shapeIds: [x.id, y.id] }); const f = await api.flattenShapes({ shapeIds: [z.id] }); console.log('path', f.pathIds[0]); throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    const path = r.logs.join(' ').match(/path (\S+)/)[1]
+    expect(r.undo.rollbackFailures).toContain(path)
+    expect(r.undo.rollbackFailures).toHaveLength(names(pageA).length)
+    expect(r.logs.join(' ')).toContain('mask or flatten result')
+  })
+
+  it('the same through the QuickJS path, with nothing else to delete', async () => {
+    const z = rect('z')
+    configureUndoSession({ getPenpot: () => fake.penpot })
+    beginSession({ runId: 'q' })
+    const res = await dispatchClientQuery(Q.FLATTEN_SHAPES, { shapeIds: [z] })
+    noteMade(Q.FLATTEN_SHAPES, { shapeIds: [z] }, res.payload)
+    const out = endSession({ runId: 'q', deleteShapeIds: [] })
+    expect(out.deleteFailures.map((f) => f.id)).toEqual(res.payload.pathIds)
   })
 })

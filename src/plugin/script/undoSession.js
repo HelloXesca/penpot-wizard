@@ -14,7 +14,7 @@
 // comments or strings.
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
-import { madeBy, removeOwn } from '../api10/ownShapes';
+import { madeBy, removeOwn, wrappersOf, stillThere, LEFT } from '../api10/ownShapes';
 import { resetOwn } from './protected';
 
 const DEFAULT_WATCHDOG_MS = 90000;
@@ -71,7 +71,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
     return { undoGrouped: false };
   }
   const ms = Number.isFinite(watchdogMs) && watchdogMs > 0 ? watchdogMs : DEFAULT_WATCHDOG_MS;
-  const session = { blockId, timer: null, inner: new Set() };
+  const session = { blockId, timer: null, inner: new Set(), wrappers: new Set() };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
     if (sessions.get(runId) !== session) return;
@@ -84,14 +84,16 @@ export function beginSession({ runId, watchdogMs } = {}) {
 }
 
 /** What an api.* call of this run made besides the ids it returns as created. Only the run's own calls. */
-export function noteMade({ runId, type, payload } = {}) {
+export function noteMade({ runId, type, input, payload } = {}) {
   const session = sessions.get(runId);
-  if (session) for (const id of madeBy(type, payload)) session.inner.add(id);
+  if (!session) return;
+  for (const id of madeBy(type, input, payload)) session.inner.add(id);
+  for (const id of wrappersOf(type, payload)) session.wrappers.add(id);
 }
 
 // SRS-3 FR-5.4, as in the plugin engine. Without the session (the watchdog closed it) only the
 // ids to delete count as the script's own.
-function deleteShapes(ids, inner = []) {
+function deleteShapes(ids, { inner = [], wrappers = [] } = {}) {
   const deleted = [];
   const deleteFailures = [];
   const ungrouped = [];
@@ -107,6 +109,9 @@ function deleteShapes(ids, inner = []) {
       deleteFailures.push({ id, error: (err && err.message) || String(err) });
     }
   }
+  for (const id of Array.isArray(ids) ? stillThere(deps.getPenpot(), wrappers) : []) {
+    if (!deleteFailures.some((f) => f.id === id)) deleteFailures.push({ id, error: 'rollback kept ' + id + ' (' + LEFT + ')' });
+  }
   return { deleted, deleteFailures, ...(ungrouped.length ? { ungrouped } : {}) };
 }
 
@@ -114,7 +119,7 @@ export function endSession({ runId, deleteShapeIds } = {}) {
   const session = sessions.get(runId);
   const undoGrouped = session ? closeSession(runId) : false;
   // rollback happens only after the block is closed
-  return { ...deleteShapes(deleteShapeIds, session?.inner), undoGrouped };
+  return { ...deleteShapes(deleteShapeIds, session), undoGrouped };
 }
 
 /** Close every open block (used on teardown). */

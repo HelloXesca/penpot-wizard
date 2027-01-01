@@ -56,8 +56,13 @@ function find(penpot, id) {
 }
 
 // The calls that make a shape and do not put it in the ledger, or make layers inside it.
-// true: what is inside is new too. A variant set holds the user's components, so it is not.
-const MADE = { CLONE_SHAPE: true, IMPORT_SVG: true, PLACE_COMPONENT: true, DUPLICATE_COMPONENT: true, CREATE_VARIANT_SET: false };
+// true: what is inside is new too. false: a wrapper, which holds layers that may be the user's.
+// A convert tool has one name in each engine.
+const MADE = {
+  CLONE_SHAPE: true, IMPORT_SVG: true, PLACE_COMPONENT: true, DUPLICATE_COMPONENT: true,
+  CREATE_VARIANT_SET: false, CREATE_MASK: false, CREATE_COMPONENT: false, CONVERT_TO_COMPONENT: false,
+  CONVERT_SHAPES_TO_BOARD: false, CONVERT_TO_BOARD: false,
+};
 
 /** SRS-38 FR-1.4: for the payload of a handler: the library items this call made, told to a script only. */
 export const asMade = (ids) => (outerUndoOpen() && ids.length ? { madeIds: ids } : {});
@@ -66,24 +71,35 @@ export const asMade = (ids) => (outerUndoOpen() && ids.length ? { madeIds: ids }
  * What a script's own call made, from its payload: the layers to count as made are given back, and the library
  * items are noted as the run's own (SRS-38). Never throws.
  */
-export function madeBy(type, payload) {
+export function madeBy(type, input, payload) {
   try {
     addOwn(payload?.madeIds);
     const deep = MADE[type];
-    const id = deep === undefined ? null : payload?.shape?.id ?? payload?.instanceId ?? payload?.containerId ?? payload?.mainInstanceId;
-    if (!id) return [];
+    if (deep === undefined) return [];
+    const id = payload?.shape?.id ?? payload?.instanceId ?? payload?.containerId ?? payload?.mainInstanceId
+      ?? payload?.board?.id ?? payload?.groupId;
+    // "already a component" and "already a board" answer with a layer that was there before
+    if (!id || (!deep && input?.shapeIds?.includes(id))) return [];
     return deep ? [id, ...insideOf(find(pp(), id)?.shape)] : [id];
   } catch {
     return [];
   }
 }
 
+/** Mask groups and flattened paths: a rollback does not delete them by themselves, so it names them. */
+export const wrappersOf = (type, payload) => (type === 'FLATTEN_SHAPES' ? payload?.pathIds : type === 'CREATE_MASK' ? [payload?.groupId] : null) ?? [];
+
+/** Those of ids that are still in the file. */
+export const stillThere = (penpot, ids) => [...ids].filter((id) => id && find(penpot, id));
+
+export const LEFT = 'it is a mask or flatten result';
+
 /**
  * Rollback of one created shape. It is not deleted when it holds a layer that is not in `own`: a
  * group is ungrouped instead, anything else is kept. `held` are shapes made out of such layers.
  * Returns true when it is gone; note(text) says why not.
  */
-export function removeOwn(penpot, own, held, note, ungrouped) {
+export function removeOwn(penpot, own, held, note, ungrouped, veto = usersComponent) {
   return (id) => {
     const found = find(penpot, id);
     if (!found) return true; // already gone
@@ -93,8 +109,9 @@ export function removeOwn(penpot, own, held, note, ungrouped) {
       return false;
     };
     if (held.has(id)) return kept('it was made from layers the script did not create');
-    const theirs = usersComponent(shape);
-    if (theirs) return kept(theirs);
+    // the one place for a further check: a reason keeps the shape, before anything is removed
+    const vetoed = veto?.(shape, id);
+    if (vetoed) return kept(vetoed);
     const foreign = foreignIn(shape, own);
     if (foreign === null) {
       shape.remove();

@@ -4,7 +4,7 @@
 // src/codeMode/facadeCore.js, shared with the QuickJS engine (WP-2.1).
 import { buildFunctionNames } from '@/codeMode/naming';
 import { ApiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '@/codeMode/facadeCore';
-import { madeBy } from '../api10/ownShapes';
+import { madeBy, wrappersOf } from '../api10/ownShapes';
 
 export { ApiError };
 
@@ -47,7 +47,9 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
 
         const payload = await invokeTool(tool, fn, data, notePage(ledger));
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
-        ledger.inside?.(madeBy(tool.id.toUpperCase().replace(/-/g, '_'), payload));
+        const type = tool.id.toUpperCase().replace(/-/g, '_');
+        ledger.inside?.(madeBy(type, data, payload));
+        for (const id of wrappersOf(type, payload)) ledger.wrappers?.add(id);
         ok = true;
         return payload;
       } finally {
