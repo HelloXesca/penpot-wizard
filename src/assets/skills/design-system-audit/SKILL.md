@@ -26,11 +26,14 @@ The check covers the open file only. When the report says the file has no design
 
 Give one sentence per area, in the order of the report: its name, its word (healthy, needs work, nothing to check or partial) and its counts.
 
-- **Place**: whether the components are in the home of the design system.
+- **Place**: components outside the home of the design system, colours and text styles outside the folder that the others of their kind share, and tokens in a set of the other kind.
 - **Names**: default names (such as "Rectangle" or "Component 3"), empty parts of a name, variant names that Penpot calls invalid, and one family spelled in two ways. Nothing else about a name is checked: a component named only "Button" is not reported.
 - **Duplicates**: colours, text styles or components with the same folder and name, colours with one value in one folder, and equal text styles. Tokens are not compared.
+- **Variants and states**: interactive families without a focus or disabled state, and variant sets with a few combinations missing. It goes by the words in names and variant values.
 - **Tokens**: tokens that have no value, point to a token that does not exist, or point at each other.
+- **Use**: components, colours and tokens that no layer of this file uses. Other files may use them, so advise no deletion.
 - **Contrast**: pairs of role colour tokens that are hard to read in a theme.
+- **Documentation**: no documentation board, and interactive components without a note.
 - **File integrity**: errors that Penpot finds in the file and its libraries.
 
 "Nothing to check" is not the same as healthy. Say which areas had nothing to check.
@@ -52,8 +55,10 @@ Tell the user which components are outside the home, and where the home is. Move
 
 ## My opinion
 
-The check measures. What you judge by eye, such as whether the colours make a sensible set or whether a variant is missing, goes under the heading "My opinion", apart from the measured results, and say that it is your opinion.
+The check measures. What you judge by eye, such as whether the colours make a sensible set, goes under the heading "My opinion", apart from the measured results, and say that it is your opinion.
 
 ## The report in the plugin
+
+Two findings have a button there that the user clicks: **Rename to** (a family written in two ways) and **Move to** (a colour or text style outside the shared folder).
 
 The user sees the same report in the Diagnosis panel, under **Design system**, with Ignore on each finding, and Show only on those about components that have a main.

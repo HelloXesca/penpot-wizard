@@ -304,16 +304,71 @@ function readCopies({ start, units: ids = [], workMs = 12 }) {
   return ok('', out);
 }
 
+// SRS-25 H-7: what the layers of every page use, in steps; a page that cannot be read is named and left out
+function uses({ start, workMs = 12, limit = Infinity }) {
+  if (start) {
+    readings.uses = { pages: pagesOf(), at: 0, left: null, layers: 0, failed: [], mixedTexts: 0, components: new Set(), colours: new Set(), tokens: new Set() };
+  }
+  const read = readings.uses;
+  if (!read) return fail('The read was dropped.');
+  const { pages, components, colours, tokens } = read;
+  const end = Date.now() + workMs;
+  let n = 0;
+  while (read.at < pages.length && read.layers < limit && (!n || Date.now() < end)) {
+    try {
+      read.left ??= Array.from(pages[read.at].root.children ?? []);
+      const s = read.left.pop();
+      if (!s) {
+        read.at += 1;
+        read.left = null;
+        continue;
+      }
+      n += 1;
+      read.layers += 1;
+      if (s.isComponentHead?.() && !s.isComponentMainInstance()) components.add(s.component()?.id);
+      // the ranges of a text with mixed colours are not read
+      if (s.type === 'text' && !Array.isArray(s.fills)) read.mixedTexts += 1;
+      for (const f of Array.isArray(s.fills) ? s.fills : []) if (f.fillColorRefId) colours.add(f.fillColorRefId);
+      for (const f of s.strokes ?? []) if (f.strokeColorRefId) colours.add(f.strokeColorRefId);
+      // `refId` is the older name of the id of a library colour
+      for (const { color } of s.shadows ?? []) for (const id of [color?.id, color?.refId]) if (id) colours.add(id);
+      for (const name of Object.values(s.tokens ?? {})) tokens.add(name);
+      for (const child of s.children ?? []) read.left.push(child);
+    } catch {
+      read.failed.push(pages[read.at].name);
+      read.at += 1;
+      read.left = null;
+    }
+  }
+  const done = read.at >= pages.length || read.layers >= limit;
+  const out = { page: { index: Math.min(read.at + 1, pages.length), of: pages.length }, layers: read.layers, done };
+  if (done) {
+    Object.assign(out, {
+      components: [...components], colours: [...colours], tokens: [...tokens], mixedTexts: read.mixedTexts,
+      failed: read.failed, capped: read.at < pages.length,
+    });
+    delete readings.uses;
+  }
+  return ok('', out);
+}
+
 // what the audit needs beyond the names (FR-6.2): variant errors, the fields of the text styles, the libraries
+const extrasOf = (lib) => ({
+  variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
+  typographies: Array.from(lib.typographies ?? [], (t) => ({
+    id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
+  })),
+});
 function extras() {
-  const lib = pp().library.local;
-  return {
-    variantErrors: allComponents(lib).filter((c) => c.variantError).map((c) => ({ id: c.id, error: c.variantError })),
-    typographies: Array.from(lib.typographies, (t) => ({
-      id: t.id, fontWeight: t.fontWeight, fontStyle: t.fontStyle, lineHeight: t.lineHeight, letterSpacing: t.letterSpacing, textTransform: t.textTransform,
-    })),
-    connected: connectedLibraries().map((l) => l.name),
-  };
+  const connected = connectedLibraries();
+  return { ...extrasOf(pp().library.local), connected: connected.map((l) => l.name), libraryIds: connected.map((l) => l.id) };
+}
+
+// FR-4.1: what can be read of a connected library (T-7); its layers and its errors cannot
+function library({ libraryId }) {
+  const lib = connectedLibraries().find((l) => l.id === libraryId);
+  if (!lib) return fail('The library is not connected.');
+  return ok('', { ...readLibraryParts(lib), extras: extrasOf(lib), tokens: handleGetTokensSets(lib).payload });
 }
 
 // FR-6.7: what the system was before the agent's first asset write. One read in one go, cheapest first, and no
@@ -371,7 +426,7 @@ function release({ by }) {
   return ok('', {});
 }
 
-const PARTS = { home, open, places, where, release, units, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
+const PARTS = { home, open, places, where, release, units, uses, library, copies: readCopies, lock: (p) => ok('', lockPart(p)), extras: () => ok('', extras()), baseline: () => ok('', { taken: !!baseline, ...baseline }) };
 
 // only the panel sends this: a missing file or component throws, and the gate answers with the error
 export const handleReadDs = (payload) => PARTS[payload.part](payload);

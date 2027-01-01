@@ -64,10 +64,14 @@ const APPENDIX_A = [
   ['R-5', 'r-5', 'lint', 'reuse', 'Detached by the agent', 'H', 'H: S A'],
   ['R-6', 'r-6', 'lint', 'reuse', 'Value has a token', 'H', 'H: S'],
   ['H-1', 'h-1', 'lint', 'design-system', 'Component out of place', 'W', 'W: S'],
+  ['H-2', 'h-2', 'lint', 'design-system', 'Wrong folder or set', 'H', 'H: (none)'],
   ['H-3', 'h-3', 'lint', 'design-system', 'Unclear name', 'W, H', 'W: S; H: (none)'],
   ['H-4', 'h-4', 'lint', 'design-system', 'Duplicate in the system', 'W, H', 'W: S A; H: (none)'],
+  ['H-5', 'h-5', 'lint', 'design-system', 'Missing variants or states', 'H', 'H: (none)'],
   ['H-6', 'h-6', 'lint', 'design-system', 'Broken token', 'W', 'W: S A'],
+  ['H-7', 'h-7', 'lint', 'design-system', 'Not used in this file', 'H', 'H: (none)'],
   ['H-8', 'h-8', 'lint', 'design-system', 'Low contrast between roles', 'W, H', 'W: S A; H: (none)'],
+  ['H-9', 'h-9', 'lint', 'design-system', 'Not documented', 'H', 'H: (none)'],
   ['H-10', 'h-10', 'lint', 'design-system', 'Broken in Penpot', 'W', 'W: S A'],
 ];
 
@@ -83,9 +87,9 @@ function parseDefaults(s) {
 }
 
 describe('SRS-20 AC-1 registry', () => {
-  it('SRS-20 AC-1 FR-1.2: 55 rules, 36 Lint and 19 Opinion, in Appendix A order', () => {
-    expect(GUARDRAIL_RULES).toHaveLength(55);
-    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(36);
+  it('SRS-20 AC-1 FR-1.2: 59 rules, 40 Lint and 19 Opinion, in Appendix A order', () => {
+    expect(GUARDRAIL_RULES).toHaveLength(59);
+    expect(GUARDRAIL_RULES.filter((r) => r.type === 'lint')).toHaveLength(40);
     expect(GUARDRAIL_RULES.filter((r) => r.type === 'opinion')).toHaveLength(19);
     expect(GUARDRAIL_RULES.map((r) => r.id)).toEqual(APPENDIX_A.map((r) => r[0]));
     for (const [id, slug, type, topic, name] of APPENDIX_A) {
@@ -179,7 +183,7 @@ describe('SRS-20 AC-1 registry', () => {
 
   it('SRS-20 AC-1 FR-1.4 D-12: eight topics, Appendix A counts, table order', () => {
     expect(TOPICS.map((t) => t.id)).toEqual(['spacing', 'composition', 'readability', 'colour', 'consistency', 'finish', 'reuse', 'design-system']);
-    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [6, 0], [6, 0]];
+    const counts = [[8, 1], [5, 4], [3, 3], [1, 2], [3, 1], [4, 8], [6, 0], [10, 0]];
     TOPICS.forEach((t, i) => {
       const rows = GUARDRAIL_RULES.filter((r) => r.topic === t.id);
       expect([rows.filter((r) => r.type === 'lint').length, rows.filter((r) => r.type === 'opinion').length]).toEqual(counts[i]);
@@ -193,12 +197,12 @@ describe('SRS-20 AC-1 registry', () => {
     }
   });
 
-  it('SRS-20 AC-1: reported levels: 48 Lint, 38 Opinion, 24 rules with one level', () => {
+  it('SRS-20 AC-1: reported levels: 52 Lint, 38 Opinion, 28 rules with one level', () => {
     const sum = (type) => GUARDRAIL_RULES.filter((r) => r.type === type).reduce((n, r) => n + r.reports.length, 0);
-    expect(sum('lint')).toBe(48);
+    expect(sum('lint')).toBe(52);
     expect(sum('opinion')).toBe(38);
     const one = GUARDRAIL_RULES.filter((r) => r.reports.length === 1);
-    expect(one).toHaveLength(24);
+    expect(one).toHaveLength(28);
     expect(one.filter((r) => r.type !== 'lint')).toEqual([]);
     for (const r of GUARDRAIL_RULES) {
       expect(r.reports).toEqual(LEVELS.filter((l) => r.reports.includes(l)));
@@ -263,7 +267,7 @@ describe('SRS-20 AC-1 registry', () => {
   });
 
   it('SRS-20 AC-1 FR-12.3: slugs are unique', () => {
-    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(55);
+    expect(new Set(GUARDRAIL_RULES.map((r) => r.slug)).size).toBe(59);
   });
 
   it('SRS-20 AC-1 FR-13.7 D-20: a published rule links to its page; an unpublished one to its topic on the index', () => {
@@ -316,9 +320,9 @@ describe('SRS-20 AC-1 registry', () => {
 describe('SRS-25 AC-15 the health rules in the registry', () => {
   const health = GUARDRAIL_RULES.filter((r) => r.topic === 'design-system');
 
-  it('AC-15: the topic Design system shows in Settings with six rules', () => {
+  it('AC-15: the topic Design system shows in Settings with ten rules', () => {
     expect(TOPICS.at(-1)).toEqual({ id: 'design-system', name: 'Design system' });
-    expect(health.map((r) => r.id)).toEqual(['H-1', 'H-3', 'H-4', 'H-6', 'H-8', 'H-10']);
+    expect(health.map((r) => r.id)).toEqual(['H-1', 'H-2', 'H-3', 'H-4', 'H-5', 'H-6', 'H-7', 'H-8', 'H-9', 'H-10']);
     for (const r of health) expect(r.reports).not.toContain('issue');
   });
 

@@ -361,7 +361,7 @@ R-5 needs a default of its own, because today a Hint is not sent to the agent by
 | **U-1** | Can the plugin read the layers, fills and paths inside a main of a *connected* library, for 2,000 components in steps of 50 ms or less? Pass: all readable, done within 30 s | R-3 compares with this file's components only, and FR-4.6 says that components of connected libraries were not compared | **Pass with one exception:** 2,000 of 2,000 readable in 1.6 to 2.7 s; one step of 60 ms in one of four runs, above the 50 ms (§7.1). No fallback |
 | **U-2** | Placed at the old index, does an instance keep the position, order and sizing in a plain board, group, flex and grid parent? Pass per parent type | No replace button in the parent types that fail | **Plain board, group and flex: pass. Grid: fail** when no cell is free. The fallback applies to grid |
 | **U-6** | What happens to comments, copied interactions and image fills after a replacement? Pass: all kept | The preview lists what is lost | **Pass, with one exception:** a comment on a part that is itself a top-level board. The fallback applies to that case |
-| **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button | Not run. Needed before the asset kinds of SRS-25 |
+| **U-9** | For the asset kinds of SRS-25: is a rename, and a change of folder, of a component, a colour and a typography one Ctrl+Z, and does the asset keep its id? | That asset kind has no button | **Pass, 1 January 2027,** for all three: same id, one Cmd+Z, up to 20 in one block (28 to 46 ms). Details in SRS-25 §9.5 |
 | **U-4** [Later] | Does `createComponent` on one group or board keep its place, and is it one undo together with the replacements? | R-4 stays without a button | Not run (Later) |
 | **TR-1** | Is `use-token` one undo step for corner radius, gap, padding, font size and stroke width, on 1, 3 and 100 layers, and does a second apply take the token off? | That token type has no button | **Pass, only with the undo block held until the token can be read.** With the layout wait alone it fails (§7.2) |
 | **TR-2** | Is `use-text-style` one undo step on 1, 3, 20 and 100 texts, with a style of this file and of a connected library, and are the values readable at once? | No button for a text style | **Pass** (§7.2) |
@@ -615,4 +615,4 @@ Parts 1 to 6 are built, and of the Later items all but the R-4 button (part 6.1)
 
 **Later,** each when the owner asks for it: R-2, weak R-3 matches, R-6, the button on B-9 findings, and the R-4 button (spike U-4, and the home of SRS-25). The first four are built as part 6.1 (1 January 2027, §9); the R-4 button is not.
 
-SRS-25 can build on the contract after part 3. Its asset kinds need spike U-9 first.
+SRS-25 can build on the contract after part 3. Its asset kinds needed spike U-9, which passed (1 January 2027), and are built.

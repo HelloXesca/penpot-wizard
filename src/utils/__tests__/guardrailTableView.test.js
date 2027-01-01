@@ -13,11 +13,11 @@ const R = (id) => ruleById(id);
 const V0 = emptyGuardrailsV2();
 
 describe('SRS-20 AC-3 the Guardrails table view', () => {
-  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 55, Lint · 36, Opinion · 19 from the registry', () => {
+  it('SRS-20 AC-3 FR-3.1: the filter buttons read All · 59, Lint · 40, Opinion · 19 from the registry', () => {
     expect(filterButtons()).toEqual([
-      { id: 'all', label: 'All · 55' }, { id: 'lint', label: 'Lint · 36' }, { id: 'opinion', label: 'Opinion · 19' },
+      { id: 'all', label: 'All · 59' }, { id: 'lint', label: 'Lint · 40' }, { id: 'opinion', label: 'Opinion · 19' },
     ]);
-    expect(typeCount('lint')).toBe(36);
+    expect(typeCount('lint')).toBe(40);
     expect(typeCount('opinion')).toBe(19);
   });
 
@@ -25,16 +25,16 @@ describe('SRS-20 AC-3 the Guardrails table view', () => {
     expect(topicGroups('all').map((g) => g.label)).toEqual([
       'Spacing · 8 lint · 1 opinion', 'Composition · 5 lint · 4 opinion', 'Readability · 3 lint · 3 opinion',
       'Colour · 1 lint · 2 opinion', 'Consistency · 3 lint · 1 opinion', 'Finish · 4 lint · 8 opinion', 'Reuse · 6 lint',
-      'Design system · 6 lint',
+      'Design system · 10 lint',
     ]);
     expect(topicGroups('lint').map((g) => g.label)[0]).toBe('Spacing · 8 lint');
     expect(topicGroups('opinion').map((g) => g.label)[0]).toBe('Spacing · 1 opinion');
     for (const f of ['all', 'lint', 'opinion']) {
       for (const g of topicGroups(f)) expect(g.rules.length).toBeGreaterThan(0);
     }
-    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(36);
+    expect(topicGroups('lint').flatMap((g) => g.rules)).toHaveLength(40);
     expect(topicGroups('opinion').flatMap((g) => g.rules)).toHaveLength(19);
-    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(55);
+    expect(topicGroups('all').flatMap((g) => g.rules)).toHaveLength(59);
     expect(inFilter('lint', R('J:overlap'))).toBe(false);
   });
 

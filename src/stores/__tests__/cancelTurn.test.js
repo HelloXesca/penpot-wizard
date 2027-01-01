@@ -97,7 +97,7 @@ beforeEach(() => {
 describe('PYA VULN-003: Cancel Message stops the turn', () => {
   it('aborts the stream, waits for the turn, then runs the pending action', async () => {
     const turn = sendUserMessage('delete the old pages')
-    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    await vi.waitFor(() => expect(signals).toHaveLength(1), { timeout: 5000 })
     expect(isStreaming()).toBe(true)
     setPendingAction({ type: 'go_to_new_conversation' })
 

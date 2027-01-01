@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs, serialize, writeExport, gitCommit } from '../exportGuardrailRules.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const PINNED_VERSION = '1.1h8xclh'
+const PINNED_VERSION = '1.8zkyyu'
 
 describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
   it('SRS-20 AC-15 parseArgs: default path, explicit path, flags, errors', () => {
@@ -52,7 +52,7 @@ describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
     const json = JSON.parse(text)
     expect(json.version).toBe(PINNED_VERSION)
     expect(json.plugin.commit).toMatch(/^([0-9a-f]{40}(-dirty)?|unknown)$/)
-    expect(json.rules).toHaveLength(55)
+    expect(json.rules).toHaveLength(59)
     // whatever the switch says, the export is that of relocation off
     expect(text).not.toContain('Plan the move puts it in the home.')
   }, 30000)

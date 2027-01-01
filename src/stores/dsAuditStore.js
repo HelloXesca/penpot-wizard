@@ -25,7 +25,9 @@ const INDEX_WAIT_MS = 1000;
 const MAX_ERRORS = 5000;
 const NAME_PARTS = ['components', 'colors', 'typographies'];
 
-const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0 };
+const INITIAL = { status: 'none', report: null, old: false, progress: null, startedAt: 0, rest: false, library: null };
+// FR-4.1: the rules that need no layers of the other file
+const LIBRARY_RULES = ['H-3', 'H-4', 'H-5', 'H-6', 'H-8'];
 
 export const $dsAudit = atom(INITIAL);
 
@@ -74,35 +76,35 @@ async function readNames() {
 }
 
 // each read puts what it got in `got`; `got.read` says which sources are complete
-const CHEAP = [
-  async (got, halted) => {
+const CHEAP = Object.entries({
+  home: async (got, halted) => {
     // FR-4.5: Stop ends the read after the step in flight
     const home = await readPages(async (step) => (halted() ? null : ask(ClientQueryType.READ_DS, step)));
     if (home) got.home = home;
     // the pages kept changing: a report without them would name a wrong home
     else if (!halted()) throw new Error('Read failed');
   },
-  async (got) => {
+  names: async (got) => {
     const { names, why, notConnected } = await readNames();
     got.names = names;
     got.read.names = why;
     got.notConnected = notConnected;
   },
-  async (got) => {
+  tokens: async (got) => {
     got.tokens = await ask(ClientQueryType.GET_TOKENS_SETS);
     got.read.tokens = got.tokens.sets ? true : 'failed';
   },
   // the two that only some areas need: a failure makes those partial and keeps the report
-  async (got) => {
+  extras: async (got) => {
     got.extras = await ask(ClientQueryType.READ_DS, { part: 'extras' }).catch(() => undefined);
     got.read.extras = got.extras ? true : 'failed';
   },
-  async (got) => {
+  errors: async (got) => {
     const reply = await ask(ClientQueryType.VALIDATE_FILE, { limit: MAX_ERRORS }).catch(() => null);
     got.errors = reply?.errors ?? [];
     got.read.errors = !reply ? 'failed' : reply.truncated ? 'part' : true;
   },
-];
+});
 
 async function readPlaces(got, halted) {
   let from = 0;
@@ -126,37 +128,91 @@ async function readPlaces(got, halted) {
 
 const componentsOf = (names) => names?.parts?.components?.items ?? names?.components ?? [];
 
+// SRS-25 H-7: what is used, page by page; a failure makes the area partial and keeps the report
+async function readUses(got, halted) {
+  let start = true;
+  try {
+    while (!halted()) {
+      got.askedUses = true;
+      const step = await ask(ClientQueryType.READ_DS, { part: 'uses', start, workMs: WORK_MS, limit: MAX_LAYERS });
+      start = false;
+      if (step.done) {
+        got.askedUses = false;
+        got.uses = step;
+        const { capped, failed, page } = step;
+        got.read.uses = (capped && 'layers') || (failed.length ? { missed: failed.length, of: page.of } : true);
+        return;
+      }
+      got.progress(() => ({ page: step.page.index, of: step.page.of }));
+      if (!halted()) await new Promise((r) => setTimeout(r, PAUSE_MS));
+    }
+  } catch {
+    got.read.uses = 'failed';
+  }
+}
+
+// SRS-25 FR-4.3: reading again can help only with a part that was stopped or failed; a limit or an old index stays
+const missed = (v) => v === undefined || v === 'stopped' || v === 'failed' || v === 'later' || typeof v === 'object';
+const SOURCES = ['names', 'tokens', 'extras', 'errors', 'uses'];
+const canHelp = ({ read, got }) => SOURCES.some((s) => missed(read[s])) || !(got.done || got.capped);
+
+/** What Check the rest keeps of the last report: every source that was read in full, or up to a limit. */
+function heldOf({ got, read }) {
+  const kept = { read: {}, held: new Set() };
+  const keep = (source, ...fields) => {
+    kept.held.add(source);
+    for (const f of fields) kept[f] = got[f];
+    if (source in got.read) kept.read[source] = got.read[source];
+  };
+  const full = (v) => !missed(v) && v !== 'indexing' && v !== 'stale';
+  if (got.home) keep('home', 'home');
+  if (full(read.names)) keep('names', 'names', 'notConnected');
+  for (const s of ['tokens', 'extras', 'errors']) if (full(read[s])) keep(s, s);
+  if (got.done || got.capped) keep('places', 'items', 'tops', 'layers', 'done', 'capped');
+  if (full(read.uses)) keep('uses', 'uses');
+  return kept;
+}
+
 const report = () => buildReport({
-  ds: last.ds, findings: last.findings, read: last.read, stopped: last.stopped, ignored: $beautyFile.get().ignored,
+  ds: last.ds, findings: last.findings, read: last.read, stopped: last.cut, ignored: $beautyFile.get().ignored,
 });
 
-async function audit(run) {
+async function audit(run, kept) {
   const file0 = generation;
   const halted = () => run.stop || file0 !== generation;
   const got = { read: {}, items: [], tops: [], layers: 0, done: false, capped: false };
   let shown = false;
   let said = 0;
-  got.progress = () => {
+  let line = () => ({ done: got.items.length, total: componentsOf(got.names).length });
+  got.progress = (next) => {
+    line = next ?? line;
     if (!shown || file0 !== generation || Date.now() - said < PROGRESS_EVERY_MS) return;
     said = Date.now();
-    patch({ progress: { done: got.items.length, total: componentsOf(got.names).length } });
+    patch({ progress: line() });
   };
   const timer = setTimeout(() => {
     shown = true;
     got.progress();
   }, PROGRESS_AFTER_MS);
   const cheap = async () => {
-    for (const step of CHEAP) if (!halted()) await step(got, halted);
+    for (const [source, step] of CHEAP) if (!halted() && !got.held?.has(source)) await step(got, halted);
   };
   try {
     const at = changes;
     let revn = halted() ? null : await revision();
+    // Check the rest: what was read stands only while nothing changed
+    if (kept && revn === kept.revn) Object.assign(got, heldOf(kept));
     await cheap();
     const beforePlaces = changes;
-    await readPlaces(got, halted);
+    if (!got.held?.has('places')) await readPlaces(got, halted);
+    // the check after a turn says nothing of what is used (FR-6.5), so it does not read it
+    if (run.afterTurn) got.read.uses = 'later';
+    else if (!got.held?.has('uses')) await readUses(got, halted);
     let changed = false;
     const revnAfter = halted() ? revn : await revision();
     if (changes !== at || revnAfter !== revn) {
+      // a kept source may be of another design: the whole check
+      if (got.held && !run.stop) return audit(run);
       const atCheap = changes;
       // FR-4.4: the cheap reads are made once more, the places are not
       await cheap();
@@ -173,6 +229,7 @@ async function audit(run) {
       items: got.items, tops: got.tops, names: got.names, tokens: got.tokens, extras: got.extras, errors: got.errors,
       session,
       partialPlaces: !got.done, namesRead: got.read.names === true,
+      uses: got.read.uses === true ? got.uses : undefined, mixedTexts: got.uses?.mixedTexts,
     });
     const total = ds.components.length;
     const read = {
@@ -182,10 +239,14 @@ async function audit(run) {
       ...(got.notConnected ? { notConnected: got.notConnected } : {}),
     };
     last = {
-      ds, findings: runHealth(ds), read, stopped: run.stop, revn,
+      // a stop after the last step is no stop
+      ds, findings: runHealth(ds), read, stopped: run.stop && canHelp({ read, got }), revn,
+      // a stop after the places were read does not make them partial
+      cut: run.stop && !got.done,
       fileId: got.home?.file.id, choice: session ?? got.home?.stored,
+      got, at: changed ? null : changes,
     };
-    patch({ status: 'done', report: report(), old: false, progress: null });
+    patch({ status: 'done', report: report(), old: false, progress: null, rest: canHelp(last) });
     dropSolved();
   } catch {
     if (file0 === generation) {
@@ -196,6 +257,7 @@ async function audit(run) {
     clearTimeout(timer);
     // stopped or failed between two steps: the plugin need not keep the list
     if (got.asked && !got.done) ask(ClientQueryType.READ_DS, { part: 'release', by: 'audit' }).catch(() => {});
+    if (got.askedUses) ask(ClientQueryType.READ_DS, { part: 'release', by: 'uses' }).catch(() => {});
   }
   return $dsAudit.get();
 }
@@ -233,9 +295,9 @@ export async function healthAfterTurn({ turnId, onWait, superseded = () => false
     onWait?.();
     // one that already runs may have read before the turn's writes
     if (running) await running.promise;
-    await runAudit();
+    await start(undefined, true);
     // Penpot saves a few seconds after the last write, which can fall into the check: once more, once
-    if (file0 === generation && last?.read.changed && !last.stopped && !superseded()) await runAudit();
+    if (file0 === generation && last?.read.changed && !last.stopped && !superseded()) await start(undefined, true);
     if ($dsAudit.get().status !== 'done' || file0 !== generation) return null;
     const session = $dsHome.get().fileId === base.home.file.id ? $dsHome.get().session : null;
     const before = toDs({
@@ -258,17 +320,51 @@ export async function healthAfterTurn({ turnId, onWait, superseded = () => false
   return { fresh, send: fresh.filter((f) => healthSends(v2, f.rule, f.level)) };
 }
 
-/** Starts an audit; while one runs, that one is returned. */
-export function runAudit() {
-  if (running) return running.promise;
-  const run = { stop: false };
+/** Starts a check; while one runs, that one is returned. */
+function start(kept, afterTurn = false) {
+  if (running) {
+    const first = running;
+    // the check after a turn leaves the uses out: who asks for a whole check then waits and reads them
+    if (!first.afterTurn || afterTurn) return first.promise;
+    const file = generation;
+    // stopped, or another file: nobody asked for a check of that one
+    return first.promise.then(() => (first.stop || file !== generation ? $dsAudit.get() : checkRest()));
+  }
+  const run = { stop: false, afterTurn };
   running = run;
   patch({ status: 'running', progress: null, startedAt: Date.now() });
-  run.promise = audit(run).finally(() => { if (running === run) running = null; });
+  run.promise = audit(run, kept).finally(() => { if (running === run) running = null; });
   return run.promise;
 }
 
+export const runAudit = () => start();
+
 export const checkAgain = runAudit;
+
+/** SRS-25 FR-4.3: reads only what the last report lacks; after a change it is a whole check. */
+export const checkRest = () => start(last && !$dsAudit.get().old && last.at === changes ? last : undefined);
+
+/** SRS-25 FR-4.1: what can be read of a connected library, kept beside the file's own report. */
+export async function checkLibrary({ id, name }) {
+  const file0 = generation;
+  const set = (more) => { if (file0 === generation) patch({ library: { id, name, ...more } }); };
+  set({ running: true });
+  try {
+    const got = await ask(ClientQueryType.READ_DS, { part: 'library', libraryId: id });
+    const ds = toDs({ home: { file: { id }, pages: [], stored: '' }, names: { parts: got.parts }, tokens: got.tokens, extras: got.extras, partialPlaces: true });
+    ds.libraryName = name;
+    // nothing of another file is changed from here: no button and no agent
+    const findings = runHealth(ds, { rules: LIBRARY_RULES }).map(({ action: _action, ...f }) => ({ ...f, ask: false }));
+    const short = got.truncated.length > 0 || NAME_PARTS.some((p) => !got.parts[p]?.items);
+    const read = {
+      names: short ? 'part' : true, tokens: got.tokens.sets ? true : 'failed', extras: true, errors: 'otherFile', uses: 'otherFile',
+      places: { done: 0, total: 0, layers: 0, other: true }, changed: false,
+    };
+    set({ report: buildReport({ ds, findings, read }), at: Date.now() });
+  } catch {
+    set({ failed: true });
+  }
+}
 
 /** The run ends after the message in flight, with a report of what was read. */
 export function stopAudit() {
@@ -291,7 +387,9 @@ export async function checkRevision() {
 export async function currentOrRun() {
   await checkRevision();
   const { status, old } = $dsAudit.get();
-  return status === 'done' && !old && !last.stopped ? $dsAudit.get() : runAudit();
+  if (status !== 'done' || old || last.stopped) return runAudit();
+  // a report made after a turn lacks the uses only
+  return last.read.uses === 'later' ? checkRest() : $dsAudit.get();
 }
 
 /** FR-4.4: a change signal, as the plugin or Penpot sends it. */
