@@ -37,6 +37,7 @@ import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
+import { beginFileChange } from '../stores/fileChangeStore.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -477,6 +478,7 @@ async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, sign
 export function runScript(args) {
   // E2E build only (SRS-34 FR-1.1): times each script. In every other build this branch and the import
   // are removed. It stays outside any try block: Rollup does not tree-shake inside try blocks.
-  if (import.meta.env.MODE === 'e2e') return timeScriptRun(runScriptCore, uiMutex, args ?? {});
-  return runScriptCore(args);
+  const done = beginFileChange(); // SRS-3 FR-5.6
+  if (import.meta.env.MODE === 'e2e') return timeScriptRun(runScriptCore, uiMutex, args ?? {}).finally(done);
+  return runScriptCore(args).finally(done);
 }
