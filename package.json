@@ -71,7 +71,7 @@
     "test:formal:srs35": "cd specs/lean/srs35 && lake build",
     "test:formal:srs36": "quint typecheck specs/quint/srs36_interrupted_moves.qnt && quint run specs/quint/srs36_interrupted_moves.qnt --main=srs36_interrupted_moves --invariant=all_inv --max-samples=20000 --max-steps=30",
     "test:formal:srs36:mutants": "node scripts/checkSrs36Mutants.js",
-    "test:formal:srs37": "quint typecheck specs/quint/srs37_known_faults.qnt && quint run specs/quint/srs37_known_faults.qnt --main=srs37_known_faults --invariant=all_inv --max-samples=20000 --max-steps=30 && quint typecheck specs/quint/srs37_turn_end.qnt && quint run specs/quint/srs37_turn_end.qnt --main=srs37_turn_end --invariant=all_inv --max-samples=20000 --max-steps=30",
+    "test:formal:srs37": "quint typecheck specs/quint/srs37_known_faults.qnt && quint run specs/quint/srs37_known_faults.qnt --main=srs37_known_faults --invariant=all_inv --max-samples=20000 --max-steps=30 && quint typecheck specs/quint/srs37_turn_end.qnt && quint run specs/quint/srs37_turn_end.qnt --main=srs37_turn_end --invariant=all_inv --max-samples=20000 --max-steps=30 && quint typecheck specs/quint/srs37_page_read.qnt && quint run specs/quint/srs37_page_read.qnt --main=srs37_page_read --invariant=all_inv --max-samples=20000 --max-steps=30",
     "test:formal:srs37:mutants": "node scripts/checkSrs37Mutants.js"
   },
   "dependencies": {
