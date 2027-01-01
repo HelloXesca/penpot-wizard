@@ -29,16 +29,20 @@ function createRow(screens) {
   }
 }
 
-// Penpot can ignore a remove(), so it is read back. A board with a child is never removed.
+// Penpot can ignore a remove(), so it is read back: such a board is named in `empty`. A board with a child is never
+// removed. `missing` names those of `removed` that were gone before.
 function removeEmptyBoards(ids) {
   const removed = []
   const kept = []
+  const empty = []
+  const missing = []
   for (const id of ids) {
     const board = penpot.currentPage.getShapeById(id)
-    const gone = !board || (!board.children?.length && !removeCreated(board).shapeId)
-    ;(gone ? removed : kept).push(id)
+    if (!board) { missing.push(id); removed.push(id) }
+    else if (board.children?.length) kept.push(id)
+    else (removeCreated(board).shapeId ? empty : removed).push(id)
   }
-  return { success: true, payload: { removed, kept } }
+  return { success: true, payload: { removed, kept, empty, missing } }
 }
 
 export function handleScreenBoards(payload) {

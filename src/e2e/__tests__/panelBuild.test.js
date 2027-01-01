@@ -8,7 +8,10 @@ import { handleScreenBoards } from '@/plugin/screenBoards'
 import { handleGetFileTree } from '@/plugin/fileTreeHandlers'
 import { readPageSummary } from '@/plugin/pageSummary'
 import { $streamingMessage } from '@/stores/streamingMessageStore'
-import { panelBuild, standInCode } from '../panelBuild'
+import { buildAgentRuntime } from '@/stores/agentsStore'
+import { agents } from '@/assets/agents/agents'
+import { BUILD_SCREENS_AGENT_IDS, BUILD_SCREENS_ID } from '@/utils/screenBuild'
+import { panelBuild, panelBuildSet, standInCode } from '../panelBuild'
 import { ClientQueryType } from '@/types/types'
 
 let fake
@@ -47,6 +50,30 @@ describe('panel-build', () => {
     expect($streamingMessage.get()).toBeNull()
   })
 
+  it('reports each read of the file, in numbers and flags', async () => {
+    const r = await panelBuild({ screens: 2 }, { send, run })
+    expect(r.reads).toHaveLength(2)
+    expect(r.reads[0]).toMatchObject({ success: true, truncatedReason: 'maxDepth', found: 2, counted: 2 })
+  })
+
+  it('blind: no board can be counted, and the removal decides', async () => {
+    const r = await panelBuild({ screens: 4, empty: 2, blind: true }, { send, run })
+    expect(r.screens.map((s) => s.status)).toEqual(['done', 'failed', 'done', 'done'])
+    expect(r.screens[1].reason).toBe('Nothing was drawn inside its board.')
+    expect(r.reads.every((x) => !x.success)).toBe(true)
+    expect(r.boards.map((b) => b.name)).toEqual(['Screen 1', 'Screen 3', 'Screen 4'])
+  })
+
+  it('sends the scripts of a stand-in Drawer through the page guard', async () => {
+    const guarded = vi.fn(async (args) => (args.pageId === penpot.currentPage.id
+      ? { success: false, error: { type: 'ScriptError', message: 'The user opened another page' }, stats: {} }
+      : run(args)))
+    const r = await panelBuild({ screens: 2 }, { send, run: guarded })
+    expect(r.scripts.map((s) => s.errorType)).toEqual(['Aborted', 'Aborted'])
+    expect(r.screens.map((s) => s.status)).toEqual(['failed', 'failed'])
+    expect(r.screens[0].reason).toMatch(/^The user opened another page\. This screen is on page "E2E-speed 1"/)
+  })
+
   it('stops after the given time', async () => {
     const slow = vi.fn(async ({ signal }) => {
       await new Promise((r) => signal.addEventListener('abort', r))
@@ -61,6 +88,19 @@ describe('panel-build', () => {
     penpot.currentPage.name = 'Home'
     expect(await panelBuild({}, { send, run })).toEqual({ error: 'only on a page whose name starts with E2E-speed' })
     expect(Array.from(penpot.currentPage.root.children)).toEqual([])
+  })
+
+  it('panel-build-set gives the two directors build-screens and takes it back', () => {
+    const holders = () => agents.filter((a) => BUILD_SCREENS_ID in buildAgentRuntime(a, { engineAvailable: true }).tools)
+      .map((a) => a.id).sort()
+    try {
+      expect(panelBuildSet({ on: true }).agents).toHaveLength(2)
+      expect(holders()).toEqual(['penpot-wizard', 'web-projects-director'])
+      expect(panelBuildSet({ on: false })).toEqual({ agents: [] })
+      expect(holders()).toEqual([])
+    } finally {
+      BUILD_SCREENS_AGENT_IDS.splice(0)
+    }
   })
 
   it('the script names its board', () => {

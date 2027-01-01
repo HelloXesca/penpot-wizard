@@ -25,7 +25,7 @@ import { QUESTION_SET } from '@/assets/judgeQuestions'
 import { CHECK_STEPS } from './checkSteps.js'
 import { ragTrial } from './ragTrial.js'
 import { TIMING_STEPS } from './panelTimings.js'
-import { panelBuild } from './panelBuild.js'
+import { panelBuild, panelBuildSet } from './panelBuild.js'
 import { conversationTools } from './conversationTools.js'
 import { fastEditSet, fastEditTrial } from './fastEditTrials.js'
 import { moveTrial, relocationTrial } from './moveTrial.js'
@@ -509,6 +509,7 @@ const OPS = {
   'panel-fastedit-set': fastEditSet,
   'panel-rag': ragTrial,
   'panel-build': panelBuild,
+  'panel-build-set': panelBuildSet,
   'panel-conversations': conversationTools,
   'ds-move': moveTrial,
   'ds-relocation': relocationTrial,

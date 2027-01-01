@@ -27,7 +27,8 @@
 //     SRS-25 section 7.3, no model, on a file named E2E...: { op: 'ds-move-diag', step: 'run'|'after-reload'|'read'|'clear'|'state'|'signal',
 //       mode?: 'off'|'waits'|'places'|'late', rounds?: [[name]|null], arm?: {unit, at, do, ms, pageName, signal}, ids? }
 //       'run' is refused while a log is kept or a run did not end (a reload): 'clear' first
-//     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat? }
+//     SRS-34 phase 3, no model, on a page named E2E-speed...: { op: 'panel-build', screens?, widths?, fail?, empty?, slowMs?, stopAfterMs?, chat?, blind? }
+//       { op: 'panel-build-set', on } gives the directors build-screens for trials (until the panel reloads)
 //     SRS-34 phase 4, no model: { op: 'panel-rag', step: 'search'|'warm'|'stats'|'forget', tool?, query?, times?, together? }
 //     SRS-34 phase 6: { op: 'panel-fastedit', text, answers?: {operation, shape, goal, amount, colour, edge, alike},
 //       holdMs?, stopAfterMs?, forceWorse? } (no model with `answers`) or { cases: [{no, text, rows, colours}] } (paid);
