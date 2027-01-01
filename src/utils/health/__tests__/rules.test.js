@@ -397,7 +397,7 @@ describe('SRS-25 FR-6.2 H-5 missing variants or states', () => {
     const switches = (Disabled, Focused) => [{ Disabled: 'false', Focused: 'false' }, { Disabled, Focused }].map((props, i) => button(`b${i}`, props))
     expect(of({ components: five(...switches('true', 'true')) }, 'H-5')).toEqual([])
     expect(of({ components: five(...switches('Yes', 'On')) }, 'H-5')).toEqual([])
-    const named = [{ isDisabled: 'False', isFocused: 'False' }, { isDisabled: 'True', isFocused: 'True' }].map((props, i) => button(`c${i}`, props))
+    const named = [{ isDisabled: 'False', isFocused: 'False' }, { isDisabled: 'True', isFocused: 'True' }].map((props, i) => button(`d${i}`, props))
     expect(of({ components: five(...named) }, 'H-5')).toEqual([])
     // a property that is never on gives no such state
     expect(of({ components: five(...switches('false', 'true')) }, 'H-5').map((f) => f.message)).toEqual(['Button has no disabled state.'])
