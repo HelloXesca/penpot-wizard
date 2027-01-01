@@ -114,6 +114,8 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
     CODE_MODE_AGENTS.unshift('modifier')
     expect(off.instructions).not.toContain('Never return a page or a whole shape')
     expect(off.maxSteps).toBeUndefined() // DEFAULT_MAX_STEPS
+    // listed, but with its single tools for want of an engine: one call is one step there
+    expect(buildAgentRuntime(modifier, { engineAvailable: false }).maxSteps).toBeUndefined()
   })
 
   it('SRS-34 AC-10: without an engine they have their classic tools and the notice', () => {

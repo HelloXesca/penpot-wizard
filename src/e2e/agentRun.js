@@ -37,7 +37,9 @@ function fillPhase2(arm, knownIds) {
     before.push([list, [...list]]);
     list.splice(0, list.length, ...asked[key]);
   }
-  const ids = [...new Set(Object.values(asked).flat())];
+  // those that were on a list are built again too, or a run without them is no "before"
+  const were = before.flatMap(([, was]) => was).filter((id) => knownIds.includes(id));
+  const ids = [...new Set([...Object.values(asked).flat(), ...were])];
   return {
     asked,
     ids,

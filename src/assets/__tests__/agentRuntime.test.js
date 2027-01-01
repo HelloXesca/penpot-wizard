@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
 
 vi.mock('@/assets/agents/agents', () => ({ agents: [] }))
 vi.mock('@/assets/tools/agentsTools', () => ({
@@ -268,9 +268,17 @@ describe('SRS-25 AC-4, AC-6: the home and token names', () => {
 })
 
 describe('SRS-34 FR-5.5: who is told about ui', () => {
-  // as shipped: the Drawers of build-screens are built by the same function (initializeAgents)
+  const shipped = [...UI_HELPER_AGENT_IDS]
+  // listed here, so that it holds with the line of the switch file off too
+  beforeAll(() => { UI_HELPER_AGENT_IDS.splice(0, UI_HELPER_AGENT_IDS.length, 'drawer', 'web-projects-director') })
+  afterAll(() => { UI_HELPER_AGENT_IDS.splice(0, UI_HELPER_AGENT_IDS.length, ...shipped) })
+
+  it('SRS-34 AC-9: the list as shipped follows its line of the switch file', () => {
+    expect(shipped).toEqual(SWITCHES.drawingHelpers ? ['drawer', 'web-projects-director'] : [])
+  })
+
+  // the Drawers of build-screens are built by the same function (initializeAgents)
   it('SRS-34 AC-9: the Drawer and the web projects director have the text, the Modifier does not', () => {
-    expect(UI_HELPER_AGENT_IDS).toEqual(SWITCHES.drawingHelpers ? ['drawer', 'web-projects-director'] : [])
     for (const agent of [drawerAgent, webprojectsDirectorAgent]) {
       expect(buildAgentRuntime(agent, { engineAvailable: true }).instructions).toContain('<ui_helpers>')
     }

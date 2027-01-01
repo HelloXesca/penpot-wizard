@@ -243,6 +243,8 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **Result:** the causes with their share, what was tried, and a recommendation. A proven way becomes a repair part (6.18). If none is proven, the spike says so.
 - **Result of 6.17, 1 January 2027:** side by side does not slow a screen down; each Drawer's own long round of checks and polishing does. One review round passed the marks on time and cost; the blind look is open (SRS-34 §10).
 - **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`; the tries in Penpot and the blind look are open.
+- **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: it drew everything with `ui.*`, which takes only hex, the other seven did not (strong evidence from one screen, no proof). The director is now asked to name the library's items in the style and the Drawers to use them as they create layers (SRS-34 FR-8.12); linking afterwards was taken out at review (big repairs: 2 of 3). The row of a stopped screen says only "Stopped". If typed hex values come back in Penpot, the next repair is big number 3. Not yet tried in Penpot.
+- **6.35 (not planned yet):** `replace-color` with a hex into a library colour writes the library colour's opacity and does not leave copies alone.
 
 ### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
 
@@ -276,6 +278,10 @@ What a spike proves gets one repair part.
   2. When a request goes to the agent, the reason is stored, so that the share of each reason can be counted.
   3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). **The cause is found (spike 6.20, SRS-34 §10):** the safety check and the page check refuse the bigger sizes, and the fixed text box is one of the causes. Proposed repair: the plan counts the same kinds of harm as the check after writing.
   - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model; the limit of 800 ms.
+
+### Part 6.36: "quieter" and "stronger" make nothing disappear (1 January 2027)
+
+A repair under SRS-34 (FR-10.7, AC-29), with its own count of repairs. Found in Penpot: a grey card on a white board turned white. Branch `fix/srs34-quieter-floor`. The floor of 1.05 is provisional until the product owner decides it.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 

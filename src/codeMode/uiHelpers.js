@@ -5,7 +5,7 @@
 //   UI_HELPER_AGENT_IDS  the agents that get `ui`, by the line drawingHelpers of utils/switches.js; empty: off
 //   UI_TOOL_IDS          the tools the helpers call, added to the scope of such a run
 //   getsUi(agent)
-//   makeUi(api, icons, sleep)  -> frozen { box, text, icon, frame }
+//   makeUi(api, icons, sleep, out?)  -> frozen { box, text, icon, frame }; out: the script's console
 //   addUi(source, code)  -> { source, headLength }   the prepared script with `ui` in front of it
 //   UI_PROMPT, UI_DOCS, UI_INDEX
 
@@ -17,7 +17,7 @@ export const UI_TOOL_IDS = ['create-rectangle', 'create-text', 'create-board', '
 export const getsUi = (agent) => !agent?.isUserCreated && UI_HELPER_AGENT_IDS.includes(agent?.id);
 
 // makeUi runs from its own text (toString): it must not use any name from outside itself.
-export function makeUi(api, icons, sleep) {
+export function makeUi(api, icons, sleep, out) {
   const PAINT = ['x', 'y', 'width', 'height', 'fill', 'radius', 'stroke', 'shadow', 'name', 'tokens'];
   const OPTIONS = {
     box: PAINT,
@@ -135,6 +135,7 @@ export function makeUi(api, icons, sleep) {
   });
 
   let measured = true;
+  let told = false; // one line about a replaced weight in each script
   const text = helper('text', async (parent, words, options = {}) => {
     const o = check('text', options, OPTIONS.text, 'text options');
     const parentId = parentOf('text', parent);
@@ -158,6 +159,11 @@ export function makeUi(api, icons, sleep) {
       if (!have.length) throw err;
       weight = have.sort((a, b) => Math.abs(a - o.weight) - Math.abs(b - o.weight) || b - a)[0];
       r = await api.createText({ ...args, fontWeight: weight });
+      if (out && !told) {
+        told = true;
+        const font = /Font "([^"]*)"/.exec(String(err.message));
+        out.log('weight ' + o.weight + ' is not in ' + (font ? font[1] : 'the font') + ', used ' + weight);
+      }
     }
     // Penpot measures a new text later, and says 1 until then
     let shape = r.shape;
@@ -215,21 +221,21 @@ export function makeUi(api, icons, sleep) {
 // The head stays on the first line, so line numbers do not move. The script stays the body of a
 // function, so it may declare what it likes, `ui` too; __pwUi is hoisted and stands after the script,
 // where its lines do not count.
-const UI_HEAD = 'const ui=__pwUi(api,utils.sleep);return (async()=>{';
+const UI_HEAD = 'const ui=__pwUi(api,utils.sleep,console);return (async()=>{';
 
 /** The icons are added only to a script that may draw one. */
 export function addUi(source, code) {
   const icons = /icon/.test(code) ? JSON.stringify(UI_ICONS) : '{}';
-  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api,sleep){return (${makeUi.toString()})(api,${icons},sleep)}`, headLength: UI_HEAD.length };
+  return { source: `${UI_HEAD}${source}\n})()\nfunction __pwUi(api,sleep,out){return (${makeUi.toString()})(api,${icons},sleep,out)}`, headLength: UI_HEAD.length };
 }
 
 export const UI_PROMPT = `<ui_helpers>
-Draw with ui.*; do not write your own helpers for boxes, texts, icons or frames. x and y are relative to the parent (an id, or what a helper returned).
+Draw with ui.* (library colour or text style: api.create...), not with your own helpers. Always await them. x and y are relative to the parent (an id, or what a helper returned).
 - ui.frame(parent, { x, y, width, height, fill, radius, stroke, shadow, name, layout, gap, padding }): a board; layout "row" or "column" is flex; parent null: on the page.
 - ui.box(parent, { x, y, width, height, fill, radius, stroke, shadow, name }): a rectangle.
 - ui.text(parent, "words", { x, y, width, size, weight, color, align, name }): with width it wraps and takes its height.
-- ui.icon(parent, "home", { x, y, size, color }): a built-in icon; names in describe-api({ names: ["ui"] }).
-Each returns { id, x, y, width, height }. Colours "#rrggbb". A wrong option gives an error naming it.
+- ui.icon(parent, "home", { x, y, size, color }): an icon; names in describe-api({ names: ["ui"] }).
+Each returns { id, x, y, width, height }. Colours "#rrggbb". A wrong option throws.
 const card = await ui.frame(boardId, { x: 16, y: 96, width: 358, height: 120, fill: "#ffffff", radius: 16, name: "Balance" });
 const title = await ui.text(card, "Total balance", { x: 16, y: 16, size: 14, color: "#64748b" });
 await ui.text(card, "€12,480.50", { x: 16, y: title.y + title.height + 4, size: 32, weight: 700 });

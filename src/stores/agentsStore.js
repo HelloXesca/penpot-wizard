@@ -175,7 +175,8 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
   // SRS-34 FR-8.1: last, so it stands after what the code mode block says about run-script.
   if (getsBuildScreens(agent)) instructions += '\n' + BUILD_SCREENS_INSTRUCTIONS;
   // one script is one step (SRS-34 FR-6.1): an agent that only writes scripts may need more of them
-  const maxSteps = (getsCodeMode(agent) && agent.codeMaxSteps) || agent.maxSteps;
+  // without an engine a listed agent works with its tools, and so with their steps
+  const maxSteps = (getsCodeMode(agent) && toolset.effectiveMode === 'code' && agent.codeMaxSteps) || agent.maxSteps;
   return { tools, instructions, toolset, maxSteps };
 };
 
