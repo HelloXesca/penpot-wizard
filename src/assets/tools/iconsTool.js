@@ -118,7 +118,7 @@ const getIconListInputSchema = z.object({
     ),
 });
 
-export const iconsTool = [
+const list = [
   {
     id: 'get-icon-list',
     name: 'GetIconList',
@@ -240,3 +240,6 @@ export const iconsTool = [
     },
   },
 ];
+
+// The indentation of the texts above is not sent to the model.
+export const iconsTool = list.map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));

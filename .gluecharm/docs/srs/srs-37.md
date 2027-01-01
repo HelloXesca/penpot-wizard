@@ -74,7 +74,7 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | | **Older** | | |
 | 31 | The Component Builder joins variants whose components are on another page, and the user is not taken back | SRS-25 FR-1.6 | No part yet; fits with U-6 |
 | 32 | `create-design-system` cannot add tokens that hold a whole text style | SRS-10 FR-4.1, FR-5.1 | No part yet |
-| 33 | Four tools that agents name are not in the tool list, so no agent can use them: `delete-page`, `delete-component`, `remove-tokens-set`, `delete-token-theme`. Found while writing this SRS | SRS-10 FR-14.1, AC-14 | 6.21 |
+| 33 | Four tools that agents name were not in the tool list, so no agent could use them: `delete-page`, `delete-component`, `remove-tokens-set`, `delete-token-theme`. Found while writing this SRS | SRS-10 FR-14.1, AC-14 | Repaired on the branch of 6.21: they are chat tools that ask for approval (`approvalTools.test.js`, 7 tests; not tried in Penpot) |
 | 34 | An edit by hand up to 0.1 s before **Replace** shares its undo step; one undo takes back both | SRS-26 FR-3.8 | No part yet (known limit) |
 | 35 | Parts with the same layers in other places, such as an icon aligned left and one aligned right, are called copies and get **Replace**. The code does what the rule says; the rule is too wide | SRS-26 FR-1.5 | No part yet; a change of the rule is proposed (D-5) |
 

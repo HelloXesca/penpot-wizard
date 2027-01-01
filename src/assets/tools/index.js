@@ -12,7 +12,9 @@ import { agentsTools } from './agentsTools';
 import { buildScreensTools } from './buildScreensTool';
 import { codeModeTools } from './codeModeTools';
 import { skillFsTools } from './skillFsTools';
-import { api10NotScriptableTools } from './api10Tools';
+import { api10NotScriptableTools, API10_TOOL_GROUPS, NOT_SCRIPTABLE_IDS } from './api10Tools';
+import { toolsTokens } from './toolsTokens';
+import { needsApproval } from './approvalTools';
 // UI-side tools (they keep files in a UI store); not bundled into the plugin realm. export-file
 // (blockedExportTools) stays out until Penpot fixes currentFile.export (SRS-10 FR-8.2, S-7).
 import { toolsExport } from './toolsExport';
@@ -33,6 +35,9 @@ export const tools = [
   ...scriptableTools.filter((t) => t.group !== 'query'),
   // SRS-10 tools scripts do not get (FR-13.1); the scriptable ones come in through scriptableTools.
   ...api10NotScriptableTools,
+  // PYA VULN-004: the other tools the user approves. In the chat only, never api.*
+  ...[...toolsTokens, ...API10_TOOL_GROUPS.flatMap(([, list]) => list)]
+    .filter((t) => needsApproval(t.id) && !NOT_SCRIPTABLE_IDS.has(t.id)),
   ...toolsExport,
   ...ragTools,
   ...iconsTool,
