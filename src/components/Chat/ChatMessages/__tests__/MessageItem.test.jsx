@@ -81,3 +81,12 @@ describe('SRS-34 AC-7: MessageItem', () => {
     expect(container.textContent).toBe('Page check: 1 suggestion sent to the agent')
   })
 })
+
+describe('SRS-20 FR-8.5: the stop line of an answer', () => {
+  it('SRS-20 FR-8.5: one saved wrapped in JSON is shown as the line; other texts stay as they are', () => {
+    const old = { ...made(1), content: JSON.stringify({ text: '⚠️ _Stopped by you._' }) }
+    const other = { ...made(3), content: '{"text":"mine"}' }
+    act(() => root.render(list([old, other])))
+    expect(formatted.mock.calls).toEqual([['⚠️ _Stopped by you._'], ['{"text":"mine"}']])
+  })
+})

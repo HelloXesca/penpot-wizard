@@ -5,8 +5,10 @@ import AiReviewCard from './AiReviewCard'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
 import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
+import { shownContent } from '@/utils/stopLine'
 import SearchNotices from '../ProjectSearch/SearchNotices'
 import ReuseLine from './ReuseLine'
+import TextFitLine from './TextFitLine'
 
 /**
  * One stored message of the history. SRS-34 FR-4.7: memoised, so a new message draws only itself and
@@ -44,13 +46,14 @@ const MessageItem = memo(({ message, notice, line }) => {
         )}
         <div className={styles.messageContent}>
           {message.role === 'assistant' ? (
-            <SafeMarkdown>{message.content}</SafeMarkdown>
+            <SafeMarkdown>{shownContent(message.content)}</SafeMarkdown>
           ) : (
             message.content
           )}
         </div>
         <SearchNotices notice={notice} />
         <ReuseLine messageId={message.id} line={line} />
+        <TextFitLine messageId={message.id} />
         {/* SRS-12 FR-4.3: what was selected in Penpot when this message was sent */}
         {message.role === 'user' && message.selection?.shapes?.length > 0 && (
           <div

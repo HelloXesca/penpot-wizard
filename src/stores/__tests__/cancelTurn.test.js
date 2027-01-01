@@ -208,7 +208,7 @@ describe('SRS-29 FR-3.3 and SRS-20 FR-8.5: Cancel Message', () => {
       const done = handleCancelStreaming()
       await vi.advanceTimersByTimeAsync(5000)
       await done
-      expect(JSON.parse(added.at(-1).content).text).toBe('⚠️ _Stopped by you._')
+      expect(added.at(-1).content).toBe('⚠️ _Stopped by you._') // not wrapped in JSON
       expect(getMetadataById('conv').messageCount).toBe(6)
       // the stuck turn may still end by itself: it counts from here, so it makes no second title
       expect(getCurrentTurn().turn.countBefore).toBe(6)

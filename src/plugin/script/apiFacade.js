@@ -4,14 +4,15 @@
 // src/codeMode/facadeCore.js, shared with the QuickJS engine (WP-2.1).
 import { buildFunctionNames } from '@/codeMode/naming';
 import { ApiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '@/codeMode/facadeCore';
+import { madeBy, wrappersOf } from '../api10/ownShapes';
 
 export { ApiError };
 
 /**
  * @param {{ tools: Array, ledger: { add(id): void, beginOp?({ creates }): (ok: boolean) => void, countOp(ok: boolean): void },
- *           guard: { checkNow(): void }, penpot?: { flags?: object } }} deps
+ *           guard: { checkNow(): void }, penpot?: { flags?: object }, dropEmpty?: boolean }} deps
  */
-export function createApiFacade({ tools, ledger, guard, penpot }) {
+export function createApiFacade({ tools, ledger, guard, penpot, dropEmpty = false }) {
   const names = buildFunctionNames(tools.map((t) => t.id));
   const facade = {};
   // Calls can overlap (no await, Promise.all): the script's child order is saved by the
@@ -35,7 +36,7 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
       let counted = false;
       try {
         flags = penpot && penpot.flags;
-        const data = parseToolArgs(tool, fn, args);
+        const data = parseToolArgs(tool, fn, args, { dropEmpty });
 
         if (flags && 'naturalChildOrdering' in flags) {
           if (openCalls === 0) orderBefore = flags.naturalChildOrdering;
@@ -46,6 +47,9 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
 
         const payload = await invokeTool(tool, fn, data, notePage(ledger));
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
+        const type = tool.id.toUpperCase().replace(/-/g, '_');
+        ledger.inside?.(madeBy(type, data, payload));
+        for (const id of wrappersOf(type, data, payload)) ledger.wrappers?.add(id);
         ok = true;
         return payload;
       } finally {

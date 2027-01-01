@@ -1,5 +1,5 @@
 // Q-6 Text that does not fit (SRS-17 FR-7). Pure.
-import { textContentBox } from './containers';
+import { linesBox, textContentBox } from './containers';
 import { cleanName, fmt, GUARD, labelOf, r1, r2 } from './shared';
 import { framed, underIcon } from './quality';
 
@@ -21,6 +21,13 @@ function contentOf(info) {
   if (cb.source === 'line-box') return { x0: cb.x[0], y0: cb.y[0], x1: cb.x[1], y1: cb.y[1], known: true };
   const b = info.box;
   return { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, known: false };
+}
+
+/** FR-7.1: what can stick out is the lines of the text, not the tallest of its letters. */
+function linesOf(n) {
+  // with sizes or line heights mixed, that of the first letter says nothing of the other lines
+  const b = linesBox(n.textBounds, n.mixedLines ? null : n.fontSize, n.lineHeight);
+  return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
 }
 
 /** FR-7.1: the nearest framed ancestor of a text, not above the text's unit. */
@@ -49,7 +56,8 @@ function overflow(ctx, info, c) {
   // the text's own box: a fixed text whose lines do not fit
   const b = info.box;
   const ownX = n.growType !== 'auto-width' ? out(eps, b.x0 - c.x0) + out(eps, c.x1 - b.x1) : 0;
-  const ownY = n.growType === 'fixed' ? out(eps, b.y0 - c.y0) + out(eps, c.y1 - b.y1) : 0;
+  // by height alone: where the bounds start depends on the letters
+  const ownY = n.growType === 'fixed' ? out(eps, c.y1 - c.y0 - b.h) : 0;
   if (ownX || ownY) {
     const fix = { action: 'resize', shapeId: n.id, text: `Make its box ${words(ownX, ownY, 'wider', 'taller')}, or shorten the text` };
     if (ownX) fix.width = r1(b.w + ownX);
@@ -141,7 +149,7 @@ function run(ctx) {
     seen += 1;
     if (seen > t.maxTexts) break;
     const c = contentOf(info);
-    if (c.known) overflow(ctx, info, c);
+    if (c.known) overflow(ctx, info, linesOf(n));
     const key = bucketOf(info);
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push({ info, c });

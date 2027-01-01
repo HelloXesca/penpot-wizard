@@ -148,7 +148,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 
 ### FR-2: Pages
 - **FR-2.1** `get-pages` returns every page: `{ id, name, isCurrent, shapeCount, boards: [{ id, name, width, height }] }` (top-level boards only). It counts as a page read (FR-2.6).
-- **FR-2.2** `get-page { pageId }` returns what `get-current-page` returns, for any page. `get-current-page` stays.
+- **FR-2.2** `get-page { pageId }` returns what `get-current-page` returns, for any page. `get-current-page` stays. A result of either that goes to a model is limited by characters and comes in parts (SRS-37 FR-13); `get-page` as an agent calls it has no limit of layers, which replaces FR-1.4 for it (a script keeps the 200 by default).
 - **FR-2.3** `create-page { name, open = false }` returns `{ pageId }`. With `open`, the user is moved to it and it counts as a page read.
 - **FR-2.4** `modify-page { pageId, name }` renames. `delete-page { pageId }` is destructive (FR-9.4) and refuses the file's last page. Deleting the current page first opens a neighbouring page.
 - **FR-2.5** `open-page { pageId }` moves the user to the page. It counts as a page read. Its description says to use it only when the user asks to see a page or a task needs the user there.
@@ -176,7 +176,7 @@ This SRS adds tools for all of it, except teams, projects and files (gap analysi
 - **FR-4.1** `create-design-system { name, colors?, typographies?, tokenSets?, themes?, colorTokens? }` builds a whole system in one call and one undo block. `name` becomes the path prefix of library colours and typographies. `colorTokens: true` also creates a colour token for each library colour in the first token set. It returns the ids of everything created, by kind.
 - **FR-4.2** `extract-design-system { scope?, mergeDistance? = 2, minUses? = 1 }` is read-only. It returns what the scope already uses: a palette (`shapesColors`, merging colours closer than `mergeDistance` in ΔE2000) with use counts and example shape ids; the text styles in use (font family, size, weight, line height) with counts; spacing (gaps and paddings of layouts) and corner radii with counts; and proposed names.
 - **FR-4.3** `promote-to-library { scope?, colors?: [{ color, name, path? }], typographies?: [{ … }], link = true }` creates library colours and typographies (reusing equal ones, FR-4.8). With `link`, it replaces the raw values in the scope with the library items: for colours it takes the matches from `shapesColors` (shape, property and index) and writes `asFill()` or `asStroke()` of the library colour at that index, because `replaceColor` to a library colour does nothing (Spike S-6); for texts it uses `applyTypography`. It reports how many shapes changed. Changing more than 50 shapes is destructive (FR-9.4).
-- **FR-4.4** `replace-color { scope?, from, to }` (`from` and `to`: a hex colour or `libraryColorId`) replaces a colour across the scope. Hex to hex uses `replaceColor` (it ignores case, Spike S-6). When `to` is a library colour, the tool links the shapes as FR-4.3 does. Changing more than 50 shapes is destructive (FR-9.4).
+- **FR-4.4** `replace-color { scope?, from, to }` (`from` and `to`: a hex colour or `libraryColorId`) replaces a colour across the scope. Hex to hex writes the fills, strokes, gradient stops, shadows and text stretches itself and changes only the colour: every other value stays, also an unset one, and case is ignored. It does not use `penpot.replaceColor`, which also turns a stroke's unset alignment into `inner` and its style into `solid`, and misses a fill without an opacity (SRS-37 U-5). Covered by unit tests (`src/plugin/api10/__tests__/donutColour.test.js`), not by the formal model. When `to` is a library colour, the tool links the shapes as FR-4.3 does. Changing more than 50 shapes is destructive (FR-9.4).
 - **FR-4.5** Scope is one of `shapeIds`, `pageId` or `selection: true`. Default: the current page. At most 2000 shapes.
 - **FR-4.6** Before the first write, a composite tool checks its whole input: valid and unique names (token names match the Penpot pattern), fonts that exist, colours that parse, ids that exist, limits. On any problem it refuses with the full list and writes nothing. A colour or typography name whose last part is blank (such as "Brand / ") is refused.
 - **FR-4.7** If Penpot fails during the writes, the tool removes what this call created and the API can remove (components, token sets, themes, tokens, shapes), newest first. Library colours and typographies cannot be removed, so they stay. The result has `success: false`, `created`, `removed` and `couldNotRemove`, and the message tells the user what to delete from the Assets panel.
@@ -408,6 +408,7 @@ Model: [`specs/quint/srs10_design_system.qnt`](../../../specs/quint/srs10_design
 
 ### 10.2 Not covered (not formalised)
 
+- FR-4.4, that `replace-color` changes only the colour: unit tests with a stand-in that behaves like Penpot (`src/plugin/api10/__tests__/donutColour.test.js`).
 - FR-1 (registry shape, ids, results, timeouts, errors, SES): unit tests (AC-1, AC-2) and `npm run check:plugin`.
 - FR-1.3, NFR-1 (one undo block): unit test with a fake `history` (AC-2); one `Ctrl+Z` checked by hand (V-1).
 - FR-2.1 to FR-2.3, FR-2.5, FR-2.8: unit tests (AC-3). The page rules found by Spike S-2 are in the model (FR-2.6, FR-2.7).
@@ -416,6 +417,7 @@ Model: [`specs/quint/srs10_design_system.qnt`](../../../specs/quint/srs10_design
 - FR-4.1 to FR-4.5, FR-4.8 (what composites build, ΔE merging, reuse): unit tests (AC-4, AC-6) and V-1, V-2. Colour merging could be proved in Lean 4 later if it grows.
 - FR-5.1 to FR-5.3, FR-5.5 to FR-5.7: unit tests (AC-7). Penpot's own panel behaviour for themes is an assumption of the model, checked by V-6.
 - FR-6, FR-7: property plumbing, unit tests (AC-8, AC-9). SVG filtering (FR-6.6) is unit-tested with a corpus.
+- FR-1.6 and FR-6.3, the font of a text (part 6.33): a family is found by its whole name, the exact one first and then in any case, and written under that name, also by `modify-text-range`; a missing variant names that font and its own variants; a `fontId` decides which font's variants count. A lookup by name, no state to model: unit tests `src/plugin/drawHandlers/__tests__/fontNames.test.js`.
 - FR-8, NFR-5, NFR-6: file cards, downloads and wording: component tests (AC-10) and V-8.
 - FR-9.1, FR-9.2, FR-9.5, FR-9.6: unit tests (AC-11). Checkpoint pruning is not modelled.
 - FR-10.1 to FR-10.4, FR-10.6, FR-10.7, and which page a thread is on (FR-10.2): unit tests (AC-12). The model has no page for threads. Whether the model ignores instructions in comments cannot be formalised.

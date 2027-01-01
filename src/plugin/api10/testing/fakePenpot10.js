@@ -23,6 +23,8 @@
 // cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
 // its place again, and brings a new one inside. A saved version is laid out too.
 //
+// `options.uuids`: ids that the tools' schemas take. `options.readable`: `in` sees the properties of a shape, as get-shape needs.
+//
 // `options.realRow` (SRS-36 part 6.14): `layout()` packs the children of a flex board that are not absolute along
 // `flex.dir`, from its corner and in child order, so that a wider layer pushes the later ones.
 //
@@ -64,7 +66,7 @@ export function createFakePenpot10(options = {}) {
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
-  const nextId = (p) => `${p}-${++seq}`;
+  const nextId = (p) => (options.uuids ? `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}` : `${p}-${++seq}`);
   // `control.failOn(name)` true: that call throws, as a Penpot call that fails part way
   const control = {};
   const note = (n) => {
@@ -77,6 +79,24 @@ export function createFakePenpot10(options = {}) {
   // ---------- pages and shapes ----------
   const records = new Map();
   const views = new WeakMap();
+
+  // As real Penpot: a value that is an object is a new one at each read, at every depth, so `===` on two
+  // reads is false. A write keeps its own copy.
+  const isData = (v) => Object.prototype.toString.call(v) === '[object Object]' && !views.has(v);
+  const hand = (v) => {
+    if (Array.isArray(v)) return v.map(hand);
+    if (!isData(v)) return v;
+    return Object.defineProperties({}, Object.fromEntries(Object.keys(v).map((k) => {
+      let own = v[k];
+      return [k, { enumerable: true, configurable: true, get: () => hand(own), set: (n) => { own = n; } }];
+    })));
+  };
+  const keep = (v) => {
+    if (Array.isArray(v)) return v.map(keep);
+    return isData(v) ? Object.fromEntries(Object.keys(v).map((k) => [k, keep(v[k])])) : v;
+  };
+  // layouts are proxies: a new one at each read, and a write goes through
+  const liveProxy = (target) => target && new Proxy(target, { get: (t, k) => hand(t[k]) });
   const pages = [];
   const commentReads = { total: 0, active: 0, max: 0 };
   let activePageId = null;
@@ -181,7 +201,7 @@ export function createFakePenpot10(options = {}) {
       get height() { return rec.height; },
       get bounds() { return { x: rec.x, y: rec.y, width: rec.width, height: rec.height }; },
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
-      get rulerGuides() { return [...rec.rulerGuides]; },
+      get rulerGuides() { return rec.rulerGuides.map(guideView); },
       get tokens() { return { ...(rec.tokens ?? {}) }; },
       // as U-7 and TR-1: readable some ms later, whatever the layout wait says, and applying it again takes it off.
       // `options.tokenFails` never applies.
@@ -200,9 +220,18 @@ export function createFakePenpot10(options = {}) {
       get flex() { return layoutView(rec, 'flex'); },
       get grid() { return layoutView(rec, 'grid'); },
       // Penpot has these only for the child of a layout board
-      get layoutChild() { const p = live(rec.parentId); return rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined); },
-      get layoutCell() { const p = live(rec.parentId); return rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined); },
-      resize(w, h) { note('shape.resize'); if (writable(rec)) { if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height); rec.width = w; rec.height = h; } },
+      get layoutChild() { const p = live(rec.parentId); return liveProxy(rec.layoutChild ?? (p?.flex || p?.grid ? (rec.layoutChild = {}) : undefined)); },
+      get layoutCell() { const p = live(rec.parentId); return liveProxy(rec.layoutCell ?? (p?.grid ? (rec.layoutCell = {}) : undefined)); },
+      get textBounds() { return hand(rec.textBounds); }, // a test gives a text its lines
+      resize(w, h) {
+        note('shape.resize');
+        if (!writable(rec)) return;
+        if (rec.type === 'board' && !rec.flex && !rec.grid) constrain(rec, w - rec.width, h - rec.height);
+        // as seen in Penpot (SRS-40 AC-5): a new height fixes a text's box, a new width alone lets it grow in height only
+        if (rec.type === 'text' && h !== rec.height) rec.growType = 'fixed';
+        else if (rec.type === 'text' && w !== rec.width && rec.growType === 'auto-width') rec.growType = 'auto-height';
+        rec.width = w; rec.height = h;
+      },
       appendChild(child) {
         note('shape.appendChild');
         const c = recordOf(child);
@@ -285,10 +314,21 @@ export function createFakePenpot10(options = {}) {
       addGridLayout() { note('board.addGridLayout'); rec.grid = { rows: [], columns: [] }; return layoutView(rec, 'grid'); },
       isVariantContainer() { return !!rec.variantSetId; },
       get variants() { const s = sets.get(rec.variantSetId); return s ? variantsView(s) : null; },
-      addRulerGuide(orientation, value) { const g = rulerGuide(rec.rulerGuides, orientation, value, view(rec.id)); return g; },
-      removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
+      addRulerGuide(orientation, value) { return guideView(rulerGuide(rec.rulerGuides, orientation, value, view(rec.id))); },
+      removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g?.__raw); },
       // texts
-      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id }; },
+      // `record.charFills` holds the fills of each character of a text with more than one fill (`record.fills` 'mixed')
+      getRange(start, end) {
+        return {
+          shape: view(rec.id), start, end, __textId: rec.id,
+          get fills() {
+            if (!rec.charFills) return hand(rec.fills);
+            const part = rec.charFills.slice(start, end);
+            return part.every((x) => JSON.stringify(x) === JSON.stringify(part[0])) ? hand(part[0]) : 'mixed';
+          },
+          set fills(next) { note('textRange.fills'); if (writable(rec)) for (let i = start; i < end; i += 1) rec.charFills[i] = keep(next); },
+        };
+      },
       // as real Penpot: the open file's id, also for a style of a connected library
       applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t, localLibId); },
     };
@@ -299,11 +339,12 @@ export function createFakePenpot10(options = {}) {
         if (key in target) return target[key];
         if (key === '__rec') return rec;
         if (typeof key === 'string' && key in rec && !['childIds', 'removed', 'pluginData', ...SAVED_ONLY].includes(key)) {
-          const val = rec[key];
-          return Array.isArray(val) ? val.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : val;
+          return hand(rec[key]);
         }
         return undefined;
       },
+      // `'fills' in shape` is true in Penpot, and get-shape asks that way
+      ...(options.readable ? { has: (target, key) => key in target || (typeof key === 'string' && key in rec) } : {}),
       set(target, key, value) {
         if (RELATIVE[key]) {
           note(`set:${key}`);
@@ -315,7 +356,7 @@ export function createFakePenpot10(options = {}) {
         note(`set:${String(key)}`);
         if (!writable(rec)) return true; // S-2: ignored without an error
         if (key === 'name' && typeof value !== 'string') return true;
-        rec[key] = Array.isArray(value) ? value.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : value;
+        rec[key] = keep(value);
         return true;
       },
     });
@@ -368,7 +409,7 @@ export function createFakePenpot10(options = {}) {
         },
       });
     }
-    return layout;
+    return liveProxy(layout);
   }
 
   // grid.appendChild, as Penpot's push-into-cell: a taken cell pushes the others on, also when it only
@@ -450,11 +491,11 @@ export function createFakePenpot10(options = {}) {
     return {
       __raw: raw,
       get shape() { return view(rec.id); },
-      get trigger() { return raw.trigger; },
+      get trigger() { return hand(raw.trigger); },
       set trigger(t) { raw.trigger = t; },
       get delay() { return raw.delay; },
       set delay(d) { raw.delay = d; },
-      get action() { return raw.action; },
+      get action() { return hand(raw.action); },
       set action(a) { raw.action = a; },
       remove() { rec.interactions = rec.interactions.filter((i) => i !== raw); },
     };
@@ -473,7 +514,7 @@ export function createFakePenpot10(options = {}) {
       get name() { return page.name; },
       set name(n) { note('page.name'); if (typeof n === 'string') page.name = n; },
       get root() { return view(page.rootId); },
-      get rulerGuides() { return [...page.rulerGuides]; },
+      get rulerGuides() { return page.rulerGuides.map(guideView); },
       get flows() { return page.flows.map((f) => flowView(page, f)); },
       remove() { note('page.remove'); page.removed = true; pages.splice(pages.indexOf(page), 1); },
       getShapeById(id) { const r = live(id); return r && r.pageId === page.id ? view(id) : null; },
@@ -488,9 +529,9 @@ export function createFakePenpot10(options = {}) {
       removeFlow(fv) { page.flows = page.flows.filter((f) => f !== fv.__raw); },
       addRulerGuide(orientation, value, board) {
         const b = board && recordOf(board);
-        return b ? view(b.id).addRulerGuide(orientation, value) : rulerGuide(page.rulerGuides, orientation, value);
+        return b ? view(b.id).addRulerGuide(orientation, value) : guideView(rulerGuide(page.rulerGuides, orientation, value));
       },
-      removeRulerGuide(g) { page.rulerGuides = page.rulerGuides.filter((x) => x !== g); },
+      removeRulerGuide(g) { page.rulerGuides = page.rulerGuides.filter((x) => x !== g?.__raw); },
       async addCommentThread(content, position) {
         note('page.addCommentThread');
         const t = addThread(page, content, position, user, { frameId: frameAt(activePage(), position) });
@@ -524,6 +565,17 @@ export function createFakePenpot10(options = {}) {
     };
   }
 
+  function guideView(g) {
+    return {
+      __raw: g,
+      get orientation() { return g.orientation; },
+      get position() { return g.position; },
+      set position(p) { g.position = p; },
+      get board() { return g.board; },
+      remove() { g.remove(); },
+    };
+  }
+
   // ---------- comments ----------
   let threadSeq = 0;
   function addThread(page, content, position, owner, extra = {}) {
@@ -546,13 +598,13 @@ export function createFakePenpot10(options = {}) {
     return {
       __raw: t,
       get seqNumber() { return t.seqNumber; },
-      get owner() { return t.owner; },
+      get owner() { return hand(t.owner); },
       get board() {
         if (!t.frameId || t.frameId === ZERO_UUID) return { id: ZERO_UUID, name: 'Root Frame', type: 'board' };
         return live(t.frameId)?.pageId === page.id ? view(t.frameId) : { id: '', name: null, type: null };
       },
       get page() { return pageView(page); }, // the page it was asked from, not the thread's page
-      get position() { return t.position; },
+      get position() { return hand(t.position); },
       set position(p) { t.position = p; },
       get resolved() { return written ?? t.resolved; },
       set resolved(r) {
@@ -571,7 +623,7 @@ export function createFakePenpot10(options = {}) {
         try {
           await options.onFindComments?.(t);
           await Promise.resolve();
-          return t.comments.map((c) => ({ ...c, remove() {} }));
+          return t.comments.map((c) => ({ ...hand(c), remove() {} }));
         } finally {
           commentReads.active -= 1;
         }
@@ -601,7 +653,7 @@ export function createFakePenpot10(options = {}) {
         if (k === 'asStroke') return () => ({ strokeColor: c.color, strokeOpacity: c.opacity ?? 1, strokeColorRefId: c.id, strokeColorRefFile: localLibId, strokeWidth: 1, strokeStyle: 'solid', strokeAlignment: 'inner' });
         if (k === 'libraryId' || k === 'fileId') return localLibId;
         if (k === 'remove') return undefined; // the API has no remove for colours
-        return c[k];
+        return hand(c[k]);
       },
       set(_, k, v) { note(`color.${String(k)}`); c[k] = v; return true; },
     });
@@ -874,7 +926,7 @@ export function createFakePenpot10(options = {}) {
     return {
       get label() { return v.label; },
       set label(l) { v.label = l; },
-      get createdBy() { return v.createdBy; },
+      get createdBy() { return hand(v.createdBy); },
       get createdAt() { return v.createdAt; },
       get isAutosave() { return v.isAutosave; },
       restore() { note('version.restore'); },
@@ -1047,7 +1099,12 @@ export function createFakePenpot10(options = {}) {
     shapesColors(shapes) {
       const map = new Map();
       walk(shapes, (r) => {
-        (r.fills ?? []).forEach((f, index) => {
+        (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+          if (f.fillColorGradient) {
+            const key = JSON.stringify(f.fillColorGradient);
+            if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
+            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          }
           if (!f.fillColor) return;
           const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
           if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
@@ -1060,7 +1117,7 @@ export function createFakePenpot10(options = {}) {
           map.get(key).shapesInfo.push({ property: 'stroke', index, shapeId: r.id });
         });
       });
-      return [...map.values()];
+      return hand([...map.values()]);
     },
     replaceColor(shapes, oldColor, newColor) {
       note('replaceColor');

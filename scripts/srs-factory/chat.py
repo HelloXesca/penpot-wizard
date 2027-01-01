@@ -223,7 +223,7 @@ def add_message(message_id, text):
 def guard(handler):
     """Headers of every response: no framing, no guessing of types, no use by other sites."""
     handler.send_header('X-Frame-Options', 'DENY')
-    handler.send_header('Content-Security-Policy', "frame-ancestors 'none'")
+    handler.send_header('Content-Security-Policy', "frame-ancestors 'none'; media-src 'self'")
     handler.send_header('X-Content-Type-Options', 'nosniff')
     handler.send_header('Cross-Origin-Resource-Policy', 'same-origin')
 

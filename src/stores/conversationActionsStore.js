@@ -71,6 +71,7 @@ import { healthAfterTurn } from './dsAuditStore';
 import { beginSuggestionTurn, endSuggestionTurn, endReviewTurn, cancelReview, commitReview, makeReviewPicture, rootTurnIdFor } from './beautyReview';
 import { triggerLint } from './beautyLintStore';
 import { closeReuseLine, noteReuseLeft } from './reuseLineStore';
+import { noteTextFit } from '@/stores/textFitLineStore';
 import { guardrailPictureFor, missingLine } from '@/utils/guardrailPicture';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { UsageRecorder, recordBackgroundTextCall } from '@/utils/usageRecorder';
@@ -100,6 +101,7 @@ import { convertMessagesForAgent } from '@/utils/messagesForAgentUtils';
 import { StreamHandler } from '@/utils/streamingMessageUtils';
 import { withEnd } from '@/utils/streamEnd';
 import { CUT_TEXT } from '@/assets/turnTexts';
+import { STOPPED_LINE } from '@/utils/stopLine';
 import { returnToUserPage, turnStarts } from '@/stores/dsToolHooks';
 
 const SUMMARY_UPDATE_INTERVAL = 5;
@@ -228,7 +230,7 @@ export const getCurrentTurn = () => currentTurn;
 
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(() => sendMessageToPlugin(type, payload))
     .catch(() => {});
 }
@@ -337,7 +339,9 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       // FR-7.3: answered, stopped, failed or handed over, the turn's skill uses become sticky.
       mergeStickySkills(conversationId, getTurnSkillUses());
       clearTurnSkills();
-      notifyPluginTurn(ClientQueryType.TURN_END, { turnId });
+      // SRS-40 FR-3.2: the plugin answers with the texts the turn left that do not fit
+      notifyPluginTurn(ClientQueryType.TURN_END, { turnId })
+        .then((reply) => noteTextFit(conversationId, review?.rootTurnId ?? turnId, reply?.payload));
       setTurnModelId('');
       resetIntelligenceLevel();
       currentTurn = null;
@@ -563,7 +567,7 @@ async function streamTurn(role, text, hidden, turn) {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark, // SRS-7: shown in the agent badge
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
         scheduleTitle(activeConversation.id, turn);
@@ -638,7 +642,7 @@ async function streamTurn(role, text, hidden, turn) {
           role: 'assistant', level: turn.level, modelId: turn.modelId, ...mark,
           ...keptSearches(turn),
           agentId: cancelMessage.agentId ?? activeAgentId,
-          content: messageContent + '\n\n⚠️ _Stopped by you._',
+          content: `${messageContent}\n\n${STOPPED_LINE}`,
           toolCalls: cancelMessage.toolCalls
         });
         scheduleTitle(activeConversation.id, turn);
@@ -980,7 +984,7 @@ export const handleCancelStreaming = async () => {
         addMessageToActive({
           role: 'assistant',
           agentId: agentIdForCancel ?? undefined,
-          content: JSON.stringify({ text: '⚠️ _Stopped by you._' }),
+          content: STOPPED_LINE,
         });
         incrementMessageCount(currentConversationId);
         if (turn) {

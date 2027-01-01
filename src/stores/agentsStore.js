@@ -20,6 +20,7 @@ import {
   resolveAgentToolset, selectApiTools, getsCodeMode, codeModeOf, RUN_SCRIPT_ID, DESCRIBE_API_ID,
 } from '@/codeMode/agentMode';
 import { buildCodeModePrompt } from '@/codeMode/prompt';
+import { getsUi } from '@/codeMode/uiHelpers';
 import { resolveCodeModeConfig } from '@/codeMode/config';
 import { $codeModeStatus } from '@/codeMode/status';
 import { createProbeRetry } from '@/codeMode/probeRetry';
@@ -150,7 +151,7 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
   if (agent.reuseFirst) instructions += '\n' + reuseInstructions({ searchOn: projectSearchOn() });
 
   if (toolset.codeToolsEnabled) {
-    for (const def of createCodeModeTools({ codeMode: codeModeOf(agent), singleTools: !getsCodeMode(agent) })) {
+    for (const def of createCodeModeTools({ codeMode: codeModeOf(agent), ui: getsUi(agent), singleTools: !getsCodeMode(agent) })) {
       if (!toolset.toolIds.includes(def.id)) continue;
       tools[def.id] = tool({
         description: def.description,
@@ -164,14 +165,19 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
       surface: config.surface,
       engine: config.engine,
       tools: selectApiTools(config),
+      ui: getsUi(agent),
       singleTools: !getsCodeMode(agent),
+      hint: getsCodeMode(agent) ? agent.scriptHint : undefined,
     });
   }
   // SRS-23 FR-2.7: only while project search is on.
   if (projectSearchOn()) instructions += '\n' + projectSearchInstructions(agent, toolset);
   // SRS-34 FR-8.1: last, so it stands after what the code mode block says about run-script.
   if (getsBuildScreens(agent)) instructions += '\n' + BUILD_SCREENS_INSTRUCTIONS;
-  return { tools, instructions, toolset };
+  // one script is one step (SRS-34 FR-6.1): an agent that only writes scripts may need more of them
+  // without an engine a listed agent works with its tools, and so with their steps
+  const maxSteps = (getsCodeMode(agent) && toolset.effectiveMode === 'code' && agent.codeMaxSteps) || agent.maxSteps;
+  return { tools, instructions, toolset, maxSteps };
 };
 
 // Base atoms for predefined agents data
@@ -231,12 +237,12 @@ export const initializeAgents = () => {
 
     const updatedAgents = agentsData.map(agent => {
       try {
-        const { tools, instructions, toolset } = buildAgentRuntime(agent, { engineAvailable });
+        const { tools, instructions, toolset, maxSteps } = buildAgentRuntime(agent, { engineAvailable });
 
         const agentInstance = createAgentInstance({
           instructions,
           tools: withSkillTools(tools),
-          maxSteps: agent.maxSteps,
+          maxSteps,
           agentId: agent.id,
         });
 

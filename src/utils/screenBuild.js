@@ -83,6 +83,9 @@ const DRAWER_RULES = [
   'Follow the style exactly, and draw the parts it says repeat exactly as described: the screens must look like one product.',
   'Scripts of all Drawers run one after another, so a script can wait for its turn. Write few, complete scripts (2 to 4 for the screen), not many small ones: this replaces the rule about keeping scripts small.',
   'A picture can be slow while other scripts run. If render-preview or look-at fails, do not try again: rely on check-layout and say so.',
+  // SRS-34 FR-8.11: measured in spike 6.17 with these words in this place
+  'Review in one round only; this replaces the review step of your workflow. Run check-layout on your board, look at it once with render-preview, repair what is wrong in one script, then run check-layout again.',
+  'Go on after that only while check-layout reports errors. Do not call beauty-check, look-at or dismiss-suggestion, and leave the suggestions that check-layout lists as they are.',
   'Do not ask questions. Report in under 100 words: what you built, the last check-layout result, and what is missing.',
 ]
 
