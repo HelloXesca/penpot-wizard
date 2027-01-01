@@ -87,9 +87,9 @@ export const toolsDesignSystem = [
     name: 'ReplaceColorTool',
     type: T.REPLACE_COLOR,
     long: true,
-    description: `Replaces a colour across a scope (default the open page). from and to are each a hex colour or a
-      library colour; with a library colour as target the shapes are linked to it. Changing more than 50 shapes
-      saves a version first.`,
+    description: `Replaces a colour in a scope (default: open page). from, to: hex or library colour; a library
+      target links the shapes. Hex to hex also changes gradient stops, a library colour does not. Over 50
+      shapes saves a version.`,
     inputSchema: z.object({ scope, from: colorRef, to: colorRef }),
   }),
   pluginTool({

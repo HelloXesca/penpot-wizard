@@ -24,7 +24,11 @@ export function editableCatalog() {
   return { c };
 }
 
+// Penpot's own theme, which holds the sets that are on while no theme is: nothing here reads or changes it by id
+const HIDDEN_THEME_ID = '00000000-0000-0000-0000-000000000000';
+
 export function findTheme(c, themeId) {
+  if (themeId === HIDDEN_THEME_ID) return null;
   return c.getThemeById?.(themeId) ?? Array.from(c.themes ?? []).find((t) => t.id === themeId) ?? null;
 }
 

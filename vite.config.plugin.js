@@ -3,6 +3,7 @@ import { resolve } from 'path'
 import { findForbiddenTokens } from './scripts/checkPluginBundle.js'
 import { stripToolTextsPlugin } from './scripts/stripToolTexts.js'
 import { stubJsonSchemaPlugin } from './scripts/stubJsonSchema.js'
+import { trimZodPlugin } from './scripts/trimZod.js'
 import { relocationBuilt } from './src/utils/relocationSwitch.js'
 
 // Fail fast (also in watch mode) if the bundle has tokens SES rejects.
@@ -41,7 +42,7 @@ export default defineConfig(({ mode }) => ({
     ]
   },
   // The plugin realm only checks arguments; the texts and the JSON schemas are for the model and stay in the panel build.
-  plugins: [stripToolTextsPlugin(), stubJsonSchemaPlugin(), sesTokenGuard()],
+  plugins: [stripToolTextsPlugin(), stubJsonSchemaPlugin(), trimZodPlugin(), sesTokenGuard()],
   build: {
     lib: {
       entry: resolve(__dirname, 'src/plugin/plugin.js'),

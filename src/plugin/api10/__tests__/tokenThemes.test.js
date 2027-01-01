@@ -3,6 +3,7 @@ import { createFakePenpot10 } from '../testing/fakePenpot10'
 import { runGated } from '../gate'
 import { resetTurnState, beginTurn } from '../turnState'
 import { tokenThemeHandlers } from '../tokenThemes'
+import { handleReadApprovalTarget } from '../approvalTarget'
 import { API10_QUERY_TYPES as Q } from '../queryTypes'
 import { toolsTokenThemes } from '@/assets/tools/toolsTokenThemes'
 
@@ -52,6 +53,25 @@ describe('token themes (FR-5.4)', () => {
     const t = (await call(Q.CREATE_TOKEN_THEME, { group: 'mode', name: 'L', setIds: [light] })).payload.theme
     const r = await call(Q.MODIFY_TOKEN_THEME, { themeId: t.id, name: 'Light', group: 'scheme', addSetIds: [dark], removeSetIds: [light] })
     expect(r.payload.theme).toMatchObject({ name: 'Light', group: 'scheme', setIds: [dark] })
+  })
+
+  // SRS-38 FR-3.3: as an unknown id, so no approval card is shown for it
+  it("Penpot's hidden theme is refused by every tool that changes a theme, and gets no card", async () => {
+    const ID = '00000000-0000-0000-0000-000000000000'
+    fake.themesRaw.push({ id: ID, group: '', name: '__PENPOT__HIDDEN__TOKEN__THEME__', active: true, setIds: [] })
+    for (const [type, payload] of [
+      [Q.MODIFY_TOKEN_THEME, { themeId: ID, name: 'x' }],
+      [Q.ACTIVATE_TOKEN_THEME, { themeId: ID, active: false }],
+      [Q.DELETE_TOKEN_THEME, { themeId: ID }],
+    ]) {
+      const r = await call(type, payload)
+      expect(r.success, type).toBe(false)
+      expect(r.message).toContain(`Theme ${ID} not found`)
+    }
+    const card = await handleReadApprovalTarget({ toolId: 'delete-token-theme', input: { themeId: ID } })
+    expect(card.success).toBe(false)
+    expect(card.message).toContain('not found')
+    expect(fake.themesRaw).toMatchObject([{ id: ID, name: '__PENPOT__HIDDEN__TOKEN__THEME__', active: true }])
   })
 
   it('delete-token-theme takes the checkpoint and removes the theme', async () => {

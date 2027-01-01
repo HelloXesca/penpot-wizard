@@ -5,6 +5,7 @@ import AiReviewCard from './AiReviewCard'
 import AgentBadge from './AgentBadge/AgentBadge'
 import styles from './ChatMessages.module.css'
 import { selectionLabel, selectionTooltip } from '@/utils/selectionContext'
+import { shownContent } from '@/utils/stopLine'
 import SearchNotices from '../ProjectSearch/SearchNotices'
 import ReuseLine from './ReuseLine'
 import TextFitLine from './TextFitLine'
@@ -45,7 +46,7 @@ const MessageItem = memo(({ message, notice, line }) => {
         )}
         <div className={styles.messageContent}>
           {message.role === 'assistant' ? (
-            <SafeMarkdown>{message.content}</SafeMarkdown>
+            <SafeMarkdown>{shownContent(message.content)}</SafeMarkdown>
           ) : (
             message.content
           )}

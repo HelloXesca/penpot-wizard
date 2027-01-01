@@ -97,7 +97,8 @@ describe('a script that opens another page', () => {
     const r = await run(`${combineCode()} penpot.createEllipse(); ${take(user)} throw new Error('boom');`)
     expect(r.ok).toBe(false)
     expect(alive(user)).toBe(true)
-    expect(r.undo.rollbackFailures).toHaveLength(1)
+    // the board, and the variant container the api call made
+    expect(r.undo.rollbackFailures).toHaveLength(2)
     expect(r.logs.join('\n')).toContain('it contains ' + user)
     expect(names(pageC)).not.toContain('ellipse 1')
   })
@@ -129,8 +130,9 @@ describe('a script that opens another page', () => {
     expect(alive(mine)).toBe(true)
     expect(alive(user)).toBe(true)
     expect(r.createdShapeIds).not.toContain(user)
-    // Penpot ignores a removal on a page that is not open (SRS-10 S-2): both are reported
-    expect(r.undo.rollbackFailures).toHaveLength(2)
+    // Penpot ignores a removal on a page that is not open (SRS-10 S-2): both are reported,
+    // and the variant container the api call made
+    expect(r.undo.rollbackFailures).toHaveLength(3)
     expect(r.logs.join('\n')).toMatch(/which is not open/)
   })
 
@@ -338,7 +340,7 @@ describe('what a rollback leaves in place is named', () => {
     const path = r.logs.join(' ').match(/path (\S+)/)[1]
     expect(r.undo.rollbackFailures).toContain(path)
     expect(r.undo.rollbackFailures).toHaveLength(names(pageA).length)
-    expect(r.logs.join(' ')).toContain('mask or flatten result')
+    expect(r.logs.join(' ')).toContain('a tool made it')
   })
 
   it('the same through the QuickJS path, with nothing else to delete', async () => {
@@ -349,5 +351,23 @@ describe('what a rollback leaves in place is named', () => {
     noteMade({ runId: 'q', type: Q.FLATTEN_SHAPES, input: { shapeIds: [z] }, payload: res.payload })
     const out = endSession({ runId: 'q', deleteShapeIds: [] })
     expect(out.deleteFailures.map((f) => f.id)).toEqual(res.payload.pathIds)
+  })
+
+  it('a component wrapper that stays (plugin engine)', async () => {
+    const r = await run(`const x = penpot.createRectangle(); const y = penpot.createEllipse(); const c = await api.createComponent({ shapeIds: [x.id, y.id], name: 'C' }); console.log('main', c.mainInstanceId); throw new Error('boom');`)
+    expect(r.error.message).toContain('boom')
+    const main = r.logs.join(' ').match(/main (\S+)/)[1]
+    expect(r.undo.rollbackFailures).toEqual([main])
+  })
+
+  it('a board wrapper that stays (QuickJS path)', async () => {
+    const ids = [rect('x'), rect('y')]
+    const input = { shapeIds: ids, name: 'W' }
+    configureUndoSession({ getPenpot: () => fake.penpot })
+    beginSession({ runId: 'q' })
+    const res = await dispatchClientQuery('CONVERT_SHAPES_TO_BOARD', input)
+    noteMade({ runId: 'q', type: 'CONVERT_SHAPES_TO_BOARD', input, payload: res.payload })
+    const out = endSession({ runId: 'q', deleteShapeIds: ids })
+    expect(out.deleteFailures.map((f) => f.id)).toEqual([res.payload.board.id])
   })
 })

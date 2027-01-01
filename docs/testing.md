@@ -35,6 +35,10 @@ The test machine cannot reproduce Penpot's own lockdown of the plugin realm. Cas
 - `npm run check:plugin` checks the built plugin bundle: it must contain no `eval(`.
 - `npm run check:readme` checks this README: its links, its images and their size, and the commands it mentions.
 
+## The size of plugin.js
+
+The plugin file for users stays within 400 KB (`npm run check:plugin`), the end-to-end build within 440 KB. The plugin only checks the arguments of tools, so its builds (`vite.config.plugin.js`, also the end-to-end ones) cut what it cannot run or does not use: the texts for the model (`scripts/stripToolTexts.js`), zod's JSON-schema code (`scripts/stubJsonSchema.js`), and from zod's classic schemas the object code generator and the string formats other than `url` and `uuid` (`scripts/trimZod.js`). The panel keeps zod whole. After a zod update the build stops when a pattern no longer matches. A schema of the plugin that needs another string format must take it off the list in `scripts/trimZod.js`.
+
 ## In a real Penpot
 
 A special end-to-end build of the plugin (`npm run build:e2e`) runs checks inside a real Penpot file: security, functional, performance, skills and saving to the file. Mocks cannot tell us how Penpot really lays out text or stores data, so these runs can.

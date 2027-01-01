@@ -298,7 +298,19 @@ export function createFakePenpot10(options = {}) {
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g); },
       // texts
       // as real Penpot, a range has its own applyTypography, which the guard must not use
-      getRange(start, end) { return { shape: view(rec.id), start, end, __textId: rec.id, applyTypography() { throw new Error('wrong link'); } }; },
+      // `record.charFills` holds the fills of each character of a text with more than one fill (`record.fills` 'mixed')
+      getRange(start, end) {
+        return {
+          shape: view(rec.id), start, end, __textId: rec.id,
+          applyTypography() { throw new Error('wrong link'); },
+          get fills() {
+            if (!rec.charFills) return rec.fills;
+            const part = rec.charFills.slice(start, end);
+            return part.every((x) => JSON.stringify(x) === JSON.stringify(part[0])) ? part[0].map((x) => ({ ...x })) : 'mixed';
+          },
+          set fills(next) { note('textRange.fills'); if (writable(rec)) for (let i = start; i < end; i += 1) rec.charFills[i] = next.map((x) => ({ ...x })); },
+        };
+      },
       // as real Penpot: the open file's id, also for a style of a connected library
       applyTypography(t) { note('text.applyTypography'); if (writable(rec)) applyTypo(rec, t, localLibId); },
     };
@@ -1057,7 +1069,12 @@ export function createFakePenpot10(options = {}) {
     shapesColors(shapes) {
       const map = new Map();
       walk(shapes, (r) => {
-        (r.fills ?? []).forEach((f, index) => {
+        (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+          if (f.fillColorGradient) {
+            const key = JSON.stringify(f.fillColorGradient);
+            if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
+            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          }
           if (!f.fillColor) return;
           const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
           if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });

@@ -88,7 +88,7 @@ export function noteMade({ runId, type, input, payload } = {}) {
   const session = sessions.get(runId);
   if (!session) return;
   for (const id of madeBy(type, input, payload)) session.inner.add(id);
-  for (const id of wrappersOf(type, payload)) session.wrappers.add(id);
+  for (const id of wrappersOf(type, input, payload)) session.wrappers.add(id);
 }
 
 // SRS-3 FR-5.4, as in the plugin engine. Without the session (the watchdog closed it) only the
