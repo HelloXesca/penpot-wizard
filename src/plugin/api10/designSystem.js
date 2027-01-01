@@ -285,6 +285,71 @@ const entriesMatching = (entries, from) => entries.filter((e) => (from.libColor
   ? e.libraryColorId === from.libColor.id
   : !e.libraryColorId && !e.gradient && e.color === from.hex));
 
+// ---------- hex to hex ----------
+// Written here and not with penpot.replaceColor: that also turns a stroke's unset alignment into "inner" and its
+// style into "solid" (a dashed line moves half a width inwards), and misses a fill without an opacity (SRS-37 U-5).
+// Only the colour changes; every other value stays as it was, also an unset one.
+
+/** The paints with `from` written as `to`, or null when none holds it. Colours linked to the library are left. */
+function recoloured(paints, from, to) {
+  const is = (color) => !!color && normalizeHex(color) === from;
+  const stops = (gradient) => (gradient?.stops?.some((s) => is(s.color))
+    ? { ...gradient, stops: gradient.stops.map((s) => (is(s.color) ? { ...s, color: to } : s)) }
+    : null);
+  const solidOrGradient = (paint, color, gradient) => {
+    if (is(paint[color])) return { ...paint, [color]: to };
+    const next = stops(paint[gradient]);
+    return next ? { ...paint, [gradient]: next } : paint;
+  };
+  const one = {
+    fills: (f) => (f.fillColorRefId ? f : solidOrGradient(f, 'fillColor', 'fillColorGradient')),
+    strokes: (s) => (s.strokeColorRefId ? s : solidOrGradient(s, 'strokeColor', 'strokeColorGradient')),
+    shadows: (s) => {
+      if (!s.color || s.color.id || s.color.refId) return s;
+      const color = solidOrGradient(s.color, 'color', 'gradient');
+      return color === s.color ? s : { ...s, color };
+    },
+  };
+  const list = Array.from(paints.items);
+  const next = list.map(one[paints.kind]);
+  return next.some((p, i) => p !== list[i]) ? next : null;
+}
+
+/** The stretches of a text with the same fills: [{ start, end, fills }]. */
+function textRuns(shape) {
+  const runs = [];
+  const length = String(shape.characters ?? '').length;
+  for (let i = 0; i < length; i += 1) {
+    const fills = shape.getRange(i, i + 1).fills;
+    const key = JSON.stringify(fills);
+    const last = runs[runs.length - 1];
+    if (last && last.key === key) last.end = i + 1;
+    else runs.push({ start: i, end: i + 1, fills, key });
+  }
+  return runs;
+}
+
+/** True when the shape holds the raw colour `from`; with `to`, writes it there. */
+function recolourShape(shape, from, to) {
+  let found = false;
+  const put = (kind, items, write) => {
+    if (!Array.isArray(items)) return;
+    const next = recoloured({ kind, items }, from, to ?? from);
+    if (!next) return;
+    found = true;
+    if (to) write(next);
+  };
+  // a text with more than one fill says 'mixed': its stretches are read and written one by one
+  if (shape.fills === 'mixed' && typeof shape.getRange === 'function') {
+    for (const run of textRuns(shape)) put('fills', run.fills, (next) => { shape.getRange(run.start, run.end).fills = next; });
+  } else {
+    put('fills', shape.fills, (next) => { shape.fills = next; });
+  }
+  put('strokes', shape.strokes, (next) => { shape.strokes = next; });
+  put('shadows', shape.shadows, (next) => { shape.shadows = next; });
+  return found;
+}
+
 // ---------- replace-color (FR-4.4) ----------
 
 export async function handleReplaceColor(payload, ctx) {
@@ -297,7 +362,11 @@ export async function handleReplaceColor(payload, ctx) {
   if (r.error) return fail(r.error);
 
   const entries = entriesMatching(colorsInScope(r.shapes), from);
-  const shapeIds = uniqueShapeIds(entries);
+  const hexToHex = !!(from.hex && to.hex);
+  // hex to hex also changes gradient stops, which shapesColors lists as gradients and not by their colours
+  const holders = [];
+  if (hexToHex) walkShapes(r.shapes, (s) => { if (recolourShape(s, from.hex)) holders.push(s.id); });
+  const shapeIds = [...new Set([...holders, ...uniqueShapeIds(entries)])];
   const fromLabel = from.hex ?? `library colour "${from.libColor.name}"`;
   const toLabel = to.hex ?? `library colour "${to.libColor.name}"`;
   if (!shapeIds.length) return ok(`No shape in ${r.label} uses ${fromLabel}. Nothing changed.`, { changedShapeIds: [], changed: 0 });
@@ -306,16 +375,19 @@ export async function handleReplaceColor(payload, ctx) {
   if (refused) return refused;
 
   let result;
-  if (from.hex && to.hex) {
-    // hex to hex: Penpot's replaceColor works and ignores case (S-6)
+  if (hexToHex) {
     const page = pp().currentPage;
-    const shapes = shapeIds.map((id) => page.getShapeById(id)).filter(Boolean);
-    for (const opacity of new Set(entries.map((e) => e.opacity))) {
-      pp().replaceColor(shapes, { color: from.hex, opacity }, { color: to.hex, opacity });
+    result = { changedShapeIds: [], skipped: [] };
+    let left = 0;
+    for (const shapeId of shapeIds) {
+      const shape = page.getShapeById(shapeId);
+      if (!shape) result.skipped.push({ shapeId, reason: 'not on the open page' });
+      else if (!recolourShape(shape, from.hex, to.hex)) {
+        result.skipped.push({ shapeId, name: shape.name, reason: 'this colour property cannot be changed by the tool' });
+      } else if (from.hex !== to.hex && recolourShape(page.getShapeById(shapeId), from.hex)) left += 1;
+      else result.changedShapeIds.push(shapeId);
     }
-    const left = entriesMatching(colorsInScope(shapes), from);
-    if (left.length) return fail(`Penpot did not apply replacing ${from.hex} on ${uniqueShapeIds(left).length} shape(s).`, { readBack: true });
-    result = { changedShapeIds: shapes.map((s) => s.id), skipped: [] };
+    if (left) return fail(`Penpot did not apply replacing ${from.hex} on ${left} shape(s).`, { readBack: true });
   } else if (to.libColor) {
     // replaceColor to a library colour does nothing (S-6): link each fill or stroke instead
     result = rewriteEntries(entries, { fill: (f) => linkFill(f, to.libColor), stroke: (s) => linkStroke(s, to.libColor), check: linkCheck(to.libColor) });
