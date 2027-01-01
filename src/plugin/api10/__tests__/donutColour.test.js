@@ -119,11 +119,7 @@ describe('SRS-10 FR-4.4: replace-color hex to hex writes the colour and nothing 
 
   it('a write that Penpot ignores is reported', async () => {
     const s = shape({ fills: [{ fillColor: OLD }] })
-    const original = fake.penpot.currentPage.getShapeById
-    fake.penpot.currentPage.getShapeById = (id) => {
-      const real = original.call(fake.penpot.currentPage, id)
-      return id === s.id ? { id, name: 'stuck', get fills() { return [{ fillColor: OLD }] }, set fills(v) {} } : real
-    }
+    Object.defineProperty(raw(s), 'fills', { get: () => [{ fillColor: OLD }], set: () => {}, enumerable: true })
     const r = await replace({ hex: NEW })
     expect(r.success).toBe(false)
     expect(r.message).toContain('Penpot did not apply replacing #8B6CF6 on 1 shape(s).')
