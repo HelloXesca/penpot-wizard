@@ -25,11 +25,15 @@ function reset() {
 }
 afterEach(() => { reset(); delete globalThis.penpot })
 
+// the screen a fault needs; each other fault has a flex screen
+const SCREENS = { tracks: 'grid', slot: 'grid', misplaced: 'plain', 'two at once': 'plain' }
+
 /**
  * A screen with two mains and a neighbour; `send` is the transport, which a test may put something before. With
  * `apart`, the second main has a screen of its own, which what breaks the first does not touch.
  */
-function scene(grid, { apart = false } = {}) {
+function scene(kind, { apart = false } = {}) {
+  const grid = kind === 'grid'
   reset()
   localStorage.clear()
   const options = {}
@@ -37,9 +41,10 @@ function scene(grid, { apart = false } = {}) {
   const fileId = s.f.penpot.currentFile.id
   s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home',
     JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
-  const screen = s.screen(grid ? 'grid' : 'flex')
-  const units = ['Button / A', 'Button / B'].map((name, i) => s.main(i && apart ? s.screen('flex') : screen, name))
-  const neighbour = s.inside(screen, 'rect', { name: 'neighbour' })
+  const screen = s.screen(kind)
+  Object.assign(s.f.record(screen), { x: 70, y: 30 })
+  const units = ['Button / A', 'Button / B'].map((name, i) => s.main(i && apart ? s.screen('flex') : screen, name, { x: 90, y: 100 + 100 * i }))
+  const neighbour = s.inside(screen, 'rect', { name: 'neighbour', x: 400, y: 400 })
   if (grid) {
     (apart ? [units[0], neighbour] : [...units, neighbour]).forEach((id, i) => { s.f.record(id).layoutCell = { row: 1 + Math.floor(i / 2), column: 1 + (i % 2), rowSpan: 1, columnSpan: 1 } })
   }
@@ -47,14 +52,21 @@ function scene(grid, { apart = false } = {}) {
   const component = s.componentOf(units[0])
   const copies = () => s.kids(screen).filter((id) => id !== units[0] && s.shape(id).component?.()?.id === component.id)
   const width = s.shape(neighbour).width
-  /** True when the first component is where it was, or moved with its copy in its place, and nothing else changed. */
+  // where a layer stands inside the screen: its distance from the corner, or its cell
+  const placeOf = (id) => JSON.stringify(grid ? s.shape(id).layoutCell : [s.shape(id).x - s.shape(screen).x, s.shape(id).y - s.shape(screen).y])
+  const was = placeOf(units[0])
+  /**
+   * True when the first component is where it was, or moved with its copy in its place, and nothing else changed. In a
+   * flex screen the place of the copy is Penpot's.
+   */
   const whole = (kept) => (kept || s.shape(neighbour).width === width) && (!grid || s.shape(screen).grid.columns.length === 2)
-    && (s.shape(units[0]).parent.id === screen ? !copies().length : copies().length === 1)
+    && (s.shape(units[0]).parent.id === screen ? !copies().length
+      : copies().length === 1 && (kind === 'flex' || (grid && kept) || placeOf(copies()[0]) === was))
   const connect = (send) => {
     __setDsMoveTransport(send)
     __setDsHomeTransport((type, payload) => dispatchClientQuery(type, payload))
   }
-  return { ...s, options, fileId, screen, units, neighbour, copies, whole, connect }
+  return { ...s, options, fileId, screen, units, neighbour, copies, whole, connect, placeOf, was }
 }
 
 const FAULTS = {
@@ -63,6 +75,16 @@ const FAULTS = {
   extra: (s) => { s.shape(s.screen).appendChild(s.shape(s.units[0])); s.shape(s.units[0]).setParentIndex(0) },
   shifted: (s) => { s.f.record(s.neighbour).width += 60 },
   tracks: (s) => { s.f.record(s.screen).grid.columns.push({ type: 'flex', value: 1 }) },
+  // FR-4.7: the copy stands elsewhere in its screen, or in another cell of it, or the row pushed it
+  misplaced: (s) => { s.f.record(s.copies()[0]).x += 40 },
+  slot: (s) => { s.f.record(s.copies()[0]).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 } },
+  reflow: (s) => { s.f.record(s.copies()[0]).x += 30 },
+  'two at once': (s) => { FAULTS.misplaced(s); FAULTS.shifted(s) },
+  // the component lies outside its board, which has no layout to bring it back
+  outside: (s) => {
+    delete s.f.record(s.home).flex
+    s.f.record(s.units[0]).x += 2000
+  },
   // the component is broken and, while the run ends, its screen cannot be read
   unreadable: (s) => {
     FAULTS.missing(s)
@@ -77,6 +99,7 @@ const FAULTS = {
 const broken = (st, fault, lost) => {
   if (fault === 'unreadable') return broken(st, 'missing', lost)
   if (st === 'moving') return true
+  if (['misplaced', 'slot', 'reflow', 'two at once', 'outside'].includes(fault)) return st === 'checked' && lost === 'file'
   if (st === 'checked') return fault === 'extra' || (lost === 'file' && fault === 'missing')
   return lost === 'file' && fault === 'missing'
 }
@@ -145,7 +168,7 @@ const ending = (s, name, at) => {
 
 /** Continue, and whether the question the user answered had said that a layer moved and stays. */
 async function answer() {
-  const said = !!$dsMove.get().notice?.text.includes('is not where it was before the move')
+  const said = SAID.test($dsMove.get().notice?.text ?? '')
   await continueMove()
   return said
 }
@@ -161,9 +184,11 @@ async function holds(s, run, kept = false) {
 const CELLS = ['todo', 'moving', 'checked'].flatMap((st) => Object.keys(FAULTS).flatMap((fault) => ['none', 'file', 'browser']
   .filter((gone) => broken(st, fault, gone)).map((gone) => [st, fault, gone])))
 
+const SAID = /not where (it was|they were) before the move|in another order or cell/
+
 /** A run that was cut after both components were moved, and what was broken then. */
 async function left(st, fault, gone) {
-  const s = scene(fault === 'tracks')
+  const s = scene(SCREENS[fault] ?? 'flex')
   const run = (await dispatchClientQuery(T.MOVE_BEGIN, { fromPanel: true, label: 'before', units: s.units.map((id) => ({ id, homeId: s.home })) })).payload.runId
   for (const id of s.units) {
     const state = (await dispatchClientQuery(T.READ_DS, { part: 'units', ids: [id], homeIds: [], from: 0 })).payload.units[0]
@@ -188,7 +213,7 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
       if (why) bad.push(`${st} ${fault} lost:${gone} ${why}`)
     }
     expect(bad).toEqual([])
-  })
+  }, 60000)
 
   // the damage comes while the run is on, and the run ends at the next component
   const RUN_ENDINGS = ['nothing in the way', 'an agent turn at the repair', 'a fix at the repair', 'Stop', 'another page',
@@ -198,7 +223,7 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
   it.each(RUN_ENDINGS)('SRS-36 FR-1.4: a run that ends with %s after something broke leaves the design whole or asks', async (name) => {
     const bad = []
     for (const [st, fault, gone] of CELLS) {
-      const s = scene(fault === 'tracks', { apart: true })
+      const s = scene(SCREENS[fault] ?? 'flex', { apart: true })
       let run
       let moves = 0
       // 'Stop' and 'another page' meet a plugin message here, not the start
@@ -220,6 +245,33 @@ describe('SRS-36 FR-1.4 the table of endings', () => {
       if (why) bad.push(`${st} ${fault} lost:${gone} ${why}`)
     }
     expect(bad).toEqual([])
+  }, 60000)
+})
+
+// FR-4.7: every fault of the copy, once the design was left as the fault made it: what Continue does to the copy
+describe('SRS-36 FR-4.7 where the copy stands after Continue', () => {
+  it.each([
+    ['missing', 1, 'as before'], ['extra', 1, 'none beside the main'], ['misplaced', 1, 'as before'], ['two at once', 2, 'as before'],
+    ['slot', 1, 'where the user put it'], ['reflow', 1, 'where the row has it'], ['outside', 1, 'as before'], ['shifted', 1, 'as before'],
+  ])('%s: ends with %i clicks, the copy %s', async (fault, clicks, where) => {
+    const { s } = await left('moving', fault, 'none')
+    const now = () => (s.copies().length ? s.placeOf(s.copies()[0]) : null)
+    const broke = now()
+    s.connect((type, payload) => dispatchClientQuery(type, payload))
+    await checkLock()
+    let presses = 0
+    while ($dsMove.get().notice?.kind === 'interrupted' && presses < 4) {
+      presses += 1
+      await continueMove()
+    }
+    expect([presses, readLock(s.f.penpot)]).toEqual([clicks, null])
+    expect(s.units.map((id) => s.shape(id).parent.id)).toEqual([s.home, s.home])
+    expect(s.copies()).toHaveLength(1)
+    if (where === 'as before') expect(now()).toBe(s.was)
+    if (where === 'where the user put it' || where === 'where the row has it') {
+      expect(now()).toBe(broke)
+      expect(now()).not.toBe(s.was)
+    }
   })
 })
 

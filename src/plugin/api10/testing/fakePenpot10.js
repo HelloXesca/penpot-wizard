@@ -23,6 +23,9 @@
 // cell adds a column. `layout()` is what waitForLayoutUpdate does: it also gives a flex child that left and came back
 // its place again, and brings a new one inside. A saved version is laid out too.
 //
+// `options.realRow` (SRS-36 part 6.14): `layout()` packs the children of a flex board that are not absolute along
+// `flex.dir`, from its corner and in child order, so that a wider layer pushes the later ones.
+//
 // createFakePenpot10(options) -> { penpot, calls, history, messages, emit(event, arg), ...helpers }
 
 const SHAPE_PROPS = [
@@ -118,7 +121,7 @@ export function createFakePenpot10(options = {}) {
     if (child.parentId && records.has(child.parentId)) {
       const old = records.get(child.parentId);
       old.childIds = old.childIds.filter((c) => c !== child.id);
-      if (options.realGrid && old !== parent) (child.was ??= {})[old.id] = [child.x, child.y];
+      if (options.realGrid && old !== parent) (child.was ??= {})[old.id] = [child.x - old.x, child.y - old.y];
       // a grid's cell keeps the id of a shape that leaves it
       if (old.grid && old !== parent && child.layoutCell?.row) (old.grid.stale ??= []).push({ ...child.layoutCell });
     }
@@ -400,14 +403,22 @@ export function createFakePenpot10(options = {}) {
       if (board.removed || !(board.flex || board.grid)) continue;
       const { grid } = board;
       if (grid) grid.stale = [];
+      const [along, across, size] = board.flex?.dir === 'column' ? ['y', 'x', 'height'] : ['x', 'y', 'width'];
+      let next = board[along];
       for (const c of board.childIds.map((id) => records.get(id))) {
         if (c.layoutChild?.absolute) continue;
+        if (options.realRow && board.flex) {
+          shiftTree(c, along, next - c[along]);
+          shiftTree(c, across, board[across] - c[across]);
+          next += c[size];
+          continue;
+        }
         const cell = grid && (c.drawn ?? c.layoutCell);
         const was = !grid && c.was?.[board.id];
         const outside = c.x < board.x || c.y < board.y || c.x >= board.x + board.width || c.y >= board.y + board.height;
         const to = cell?.row ? [board.x + ((cell.column - 1) * board.width) / grid.columns.length,
           board.y + ((cell.row - 1) * board.height) / grid.rows.length]
-          : was || (!grid && outside && [board.x, board.y]);
+          : (was && [board.x + was[0], board.y + was[1]]) || (!grid && outside && [board.x, board.y]);
         if (to) {
           shiftTree(c, 'x', to[0] - c.x);
           shiftTree(c, 'y', to[1] - c.y);
