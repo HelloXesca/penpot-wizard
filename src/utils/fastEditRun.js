@@ -42,10 +42,12 @@ async function withLimit(ms, work) {
 
 /** The board of the message with its rows and colours, or null. */
 async function readBoard(send, selection) {
+  const started = performance.now();
   const ids = selection?.shapes.map((s) => s.id) ?? [];
-  const read = async (shapeIds) => {
+  // the two readings have READ_MS between them: the second gets what the first left
+  const read = async (shapeIds, budget = BOARD_READ_MS) => {
     const reply = await send(ClientQueryType.LINT_DESIGN, {
-      requestId: `fast-edit-${rand()}`, shapeIds, need: ['library'], fromPanel: true, readBudgetMs: BOARD_READ_MS, waitMs: 0,
+      requestId: `fast-edit-${rand()}`, shapeIds, need: ['library'], fromPanel: true, readBudgetMs: budget, waitMs: 0,
     });
     if (!reply?.success || !reply.payload?.tree) throw new Error('The design was not read');
     return reply.payload;
@@ -63,7 +65,7 @@ async function readBoard(send, selection) {
     boardId = reply?.success ? onlyBoard(reply.payload) : null;
   }
   if (!boardId) return null;
-  page ??= await read([boardId]);
+  page ??= await read([boardId], Math.max(0, Math.min(BOARD_READ_MS, READ_MS - (performance.now() - started))));
   const { rows } = shapeTable(page.tree, boardId, ids);
   // every selected shape must be in the table
   if (rows.filter((r) => r.selected).length !== ids.length) return null;

@@ -48,9 +48,23 @@ const ofKind = (a, b) => a.type === b.type && same(a.width, b.width) && same(a.h
   (a.type !== 'text' || a.fontSize === b.fontSize);
 /** Siblings of one type and size (texts: of one font size) side by side or one under the other. */
 export const alike = (a, b) => ofKind(a, b) && (same(a.x, b.x) || same(a.y, b.y));
-/** How many siblings of the shape's type and size stand at `v` of the line `lineAt`. */
+/** The siblings of the shape's type and size that stand at `v` of the line `lineAt`. */
 export const standingAt = (parent, node, lineAt, v) =>
-  (parent?.children ?? []).filter((c) => c !== node && !c.hidden && ofKind(c, node) && same(lineAt(c), v)).length;
+  (parent?.children ?? []).filter((c) => c !== node && !c.hidden && ofKind(c, node) && same(lineAt(c), v));
+/** The space from a shape to the nearest sibling beside it (`axis` x) or over or under it (y). */
+function roomAt(parent, node, axis) {
+  const [lo, hi, from, to] = axis === 'x' ? ['x0', 'x1', 'y0', 'y1'] : ['y0', 'y1', 'x0', 'x1'];
+  const a = contentBox(node);
+  return Math.min(Infinity, ...parent.children.filter((c) => c !== node && !c.hidden && !liesOn(frameBox(c), a))
+    .map((c) => contentBox(c))
+    .filter((b) => Math.min(a[to], b[to]) - Math.max(a[from], b[from]) > EPS)
+    .map((b) => Math.max(0, a[lo] - b[hi], b[lo] - a[hi])));
+}
+/** The least space a shape brought to a line must keep: what those on the line have, else what any shape needs. */
+export function leastRoom(parent, standing, axis) {
+  const rooms = standing.map((n) => roomAt(parent, n, axis)).filter(Number.isFinite);
+  return rooms.length ? Math.min(...rooms) : TOLERANCES.q2.lo;
+}
 
 const evenly = (places) => places.every((v, i) => i < 2 || Math.abs(v - places[i - 1] - (places[1] - places[0])) <= SLACK);
 
@@ -220,17 +234,18 @@ const cutOff = (n) => n.type === 'text' && n.growType !== 'auto-width' && !!n.te
 export const DAMAGE_KINDS = ['edge', 'outside', 'centre', 'anchor', 'flip', 'bleed', 'apart', 'uneven', 'unlike', 'overlap', 'cut', 'behind'];
 
 // what bringing the shape asked for back to a line does to it: it leaves its place, and its space to its neighbours
-const asked = ({ kind, id, side }, { ids, axis }) => {
+const asked = ({ kind, id, side, space }, { ids, axis, room }) => {
   if (kind === 'anchor') return ids.includes(id) && AXES[axis].includes(side);
   if (kind !== 'apart') return false;
   const [what, other] = side.split(' ');
-  return (what === axis || what === 'gap') && (ids.includes(id) || ids.includes(other));
+  // a gap may change, but not so that the shape is pushed against its neighbour
+  return (what === axis || (what === 'gap' && space >= room - EPS)) && (ids.includes(id) || ids.includes(other));
 };
 
 /**
  * SRS-34 FR-9.4, FR-10.3: the one rule of what counts as harm, for the plan and for the check of the real page: every
- * kind of damage does, but one. `meant`: { ids, axis } of a shape that is brought to the line of those alike it; its
- * `anchor` and `apart` on that axis are what was asked.
+ * kind of damage does, but one. `meant`: { ids, axis, room } of a shape that is brought to the line of those alike it; its
+ * `anchor` and `apart` on that axis are what was asked, while `room` stays free beside it.
  */
 export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) => !asked(d, meant)) : damage);
 
@@ -242,7 +257,7 @@ export const harmful = (damage, { meant } = {}) => (meant ? damage.filter((d) =>
 export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
   const to = indexTree(after);
   const out = [];
-  const found = (kind, id, side) => out.push({ kind, id, side });
+  const found = (kind, id, side, space) => out.push({ kind, id, side, ...(space === undefined ? {} : { space }) });
   const box = (idx, id) => contentBox(idx.get(id).node);
   const changed = new Set();
   for (const { node } of guard.regions.flat()) {
@@ -264,7 +279,7 @@ export function damageOf(base, after, { guard = guardOf(base), targets } = {}) {
     const meant = targets?.has(a) && targets?.has(b) && [a, b].every((id) => { const on = guard.surfaces.get(id); return !on || !resized(guard.idx.get(on).node, to.get(on).node); });
     // out of a crowded place is no harm here either
     const relieved = gap < TOLERANCES.q2.lo && apart(p, q) > gap && apart(p, q) <= 2 * TOLERANCES.q2.lo;
-    if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`);
+    if (!wide && !meant && !relieved && Math.abs(apart(p, q) - gap) > SLACK + EPS) found('apart', a, `gap ${b}`, apart(p, q));
   }
   for (const { at, ids } of guard.runs) {
     if (!ids.some((id) => changed.has(id))) continue;

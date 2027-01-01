@@ -60,14 +60,20 @@ describe('SRS-34 AC-23 a line-up with what stands alike', () => {
     expect(pick(tree).status).toBe('nothing')
   })
 
+  it('SRS-34 FR-10.3: a line-up that would push the name against its dot is refused', () => {
+    const { tree } = load()
+    nodeOf(tree, 'dot-three').width = 18 // 5 px from the name; 0 after the move, the other rows have 9
+    expect(pick(tree).status).toBe('nothing')
+  })
+
   it('SRS-34 FR-10.3: only the anchor and the lines of the shape asked for, on the asked axis, are let go', () => {
     const damage = [
       { kind: 'anchor', id: 'a', side: 'left' }, { kind: 'anchor', id: 'a', side: 'top' }, { kind: 'anchor', id: 'b', side: 'left' },
-      { kind: 'apart', id: 'b', side: 'gap a' }, { kind: 'apart', id: 'a', side: 'x b' }, { kind: 'apart', id: 'a', side: 'y b' }, { kind: 'apart', id: 'b', side: 'x c' },
+      { kind: 'apart', id: 'b', side: 'gap a', space: 9 }, { kind: 'apart', id: 'a', side: 'gap c', space: 0 }, { kind: 'apart', id: 'a', side: 'x b' }, { kind: 'apart', id: 'a', side: 'y b' }, { kind: 'apart', id: 'b', side: 'x c' },
       { kind: 'overlap', id: 'a', side: 'b' }, { kind: 'edge', id: 'a', side: 'left' },
     ]
     expect(harmful(damage)).toEqual(damage)
-    expect(harmful(damage, { meant: { ids: ['a'], axis: 'x' } })).toEqual([damage[1], damage[2], damage[5], damage[6], damage[7], damage[8]])
+    expect(harmful(damage, { meant: { ids: ['a'], axis: 'x', room: 9 } })).toEqual([1, 2, 4, 6, 7, 8, 9].map((i) => damage[i]))
   })
 
   it('SRS-34 AC-25: a second line with as many alike shapes: not taken', () => {

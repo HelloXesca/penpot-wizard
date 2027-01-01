@@ -60,6 +60,25 @@ describe('SRS-34 AC-24 the reading of a large board', () => {
     expect(last.context).toBe('')
   })
 
+  it('SRS-34 AC-24: a second reading gets the time the first left of the 400 ms', async () => {
+    const w = world(5, 0, { boards: 1 })
+    const send = w.send
+    const budgets = []
+    w.send = async (type, payload) => {
+      if (type !== T.LINT_DESIGN) return send(type, payload)
+      budgets.push(payload.readBudgetMs)
+      if (budgets.length === 1) await new Promise((resolve) => setTimeout(resolve, 120))
+      const reply = await send(type, payload)
+      // the first reading does not hold the board, as for a shape deeper in it
+      if (budgets.length === 1) reply.payload.tree.children.find((c) => c.id === 'b').scope = 'chain'
+      return reply
+    }
+    await w.run()
+    expect(budgets[0]).toBe(350)
+    expect(budgets[1]).toBeGreaterThan(0)
+    expect(budgets[1]).toBeLessThanOrEqual(290)
+  })
+
   it('SRS-34 AC-24: holdsBoard: the board read in full, not the chain to a deeper shape', () => {
     const tree = (scope) => ({ id: 'page', scope: 'chain', children: [{ id: 'b', ...(scope ? { scope } : {}), children: [] }] })
     expect(holdsBoard(tree(), 'b')).toBe(true)

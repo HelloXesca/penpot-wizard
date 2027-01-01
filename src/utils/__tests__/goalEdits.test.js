@@ -156,7 +156,7 @@ describe('SRS-34 AC-23 the goals', () => {
 describe('SRS-34 AC-23 shapes alike and several shapes', () => {
   const twins = (gapB) => {
     const card = (id, y, gap) => board(id, 20, y, 200, 100, [rect(`${id}a`, 20, y + 10, 200, 20), rect(`${id}b`, 20, y + 30 + gap, 200, 20)], flex({ rowGap: gap, paddingTop: 10, paddingLeft: 0 }))
-    // rows as wide as half the screen: the space between them is the layout's, not that of two small things
+    // rows as wide as half the screen: between two small shapes the check takes a changed gap back (`apart`)
     const holder = (id, y, gap) => board(`w${id}`, 20, y, 200, 100, [card(id, y, gap)])
     return scr([holder('k1', 20, 12), holder('k2', 140, gapB), board('k3', 20, 300, 200, 200, [rect('m', 30, 310, 100, 20)], flex({ rowGap: 24 })), board('k4', 20, 520, 200, 200, [rect('n', 30, 530, 100, 20)], flex({ rowGap: 16 }))])
   }
@@ -195,6 +195,7 @@ describe('SRS-34 AC-23 shapes alike and several shapes', () => {
 
 describe('SRS-34 AC-23 several shapes: time, twins and groups', () => {
   const screen = (k, extra = []) => board(`s${k}`, 500 * k, 0, 400, 800, [
+    // of different widths: of equal ones, the check takes back a change of some of them (`unlike`)
     ...Array.from({ length: 6 }, (_, i) => text(`t${k}-${i}`, 500 * k + 20, 20 + 40 * i, 200 + i, 20, { fontSize: 14 })),
     text(`h${k}`, 500 * k + 20, 300, 200, 30, { fontSize: 18 }), ...extra,
   ])
@@ -262,7 +263,7 @@ describe('SRS-34 FR-11.3 a named edge', () => {
     const left = possibleEdits(tree, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' }, values).edits
     expect(left.length).toBeGreaterThan(0)
     expect(new Set(left.map((e) => e.label))).toEqual(new Set(['left']))
-    // one under the other: side by side, a common left edge would lay them on each other
+    // one under the other: side by side, a common left edge would lay them on each other (`overlap`)
     const column = scr([rect('box', 40, 20, 100, 40), rect('box2', 60, 120, 100, 48), rect('box3', 80, 240, 80, 60)])
     const picked = pick(column, { shapeIds: ['box', 'box2', 'box3'], goal: 'line-up', line: 'left' })
     expect(picked.status === 'ok' ? picked.edit.label : 'none').toBe('left')
@@ -300,6 +301,16 @@ describe('SRS-34 FR-10.3 one list of harm for the plan and the check (AC-21, AC-
     const name = findNode(under, 'name')
     expect(name.y + name.height).toBeLessThanOrEqual(45)
     expect(got.edit?.value ?? 16).toBeLessThan(24)
+  })
+
+  it('SRS-34 AC-23: equal texts that are all asked for are changed together (FR-10.1)', () => {
+    const tree = page([board('S', 0, 0, 400, 800, [...[20, 60, 100].map((y, i) => label(`t${i}`, y, 14)), ...far])])
+    const got = pick(tree, { shapeIds: ['t0', 't1', 't2'], goal: 'bigger', amount: 'clearly' })
+    expect(got.status, got.why).toBe('ok')
+    expect(got.writes.map((w) => [w.id, w.fs])).toEqual([['t0', 19], ['t1', 19], ['t2', 19]])
+    expect(goalResultText({ status: 'applied', change: got.edit })).toBe('Done: the font size of "t0" and 2 more, 14 to 19.')
+    // two of three would be unlike the third: the check after writing would take it back
+    expect(pick(tree, { shapeIds: ['t0', 't1'], goal: 'bigger', amount: 'clearly' }).status).toBe('nothing')
   })
 
   it('SRS-34 AC-21: no file of src/utils but fixGuard.js names kinds of harm', async () => {

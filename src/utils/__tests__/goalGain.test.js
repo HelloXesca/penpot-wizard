@@ -6,17 +6,18 @@ import { describe, it, expect } from 'vitest'
 import { DEFAULT_RULE_IDS } from '../../plugin/beautyLint'
 import { applyWrites, indexTree, scoreOf } from '../fixCopy'
 import { damageOf, harmful } from '../fixGuard'
-import { pickEdit } from '../goalEdits'
+import { designValues, pickEdit, wentRightWay } from '../goalEdits'
 import { screen as deskScreen } from './randomDesk'
 import { screen as drawScreen } from './randomScreens'
 
 // what is kept today
 const KEPT = { saved: 6, grown: 10 }
 const SCREENS = {
-  cards: 0, 'dashboard-rebuilt': 45, 'panels-a': 10, 'panels-b': 12, 'real-agent-hotel': 112, 'real-agent-stay': 84,
-  'real-agent-zine': 102, 'real-dashboard': 45, 'real-panels': 8, 'real-s7-1': 6, 'real-s7-3': 10, 'real-s7-6': 3, 'real-s7-8': 12, 'real-s7-9': 14,
+  cards: 2, legend: 4, 'real-cards': 2, 'dashboard-rebuilt': 45, 'panels-a': 10, 'panels-b': 12, 'real-agent-hotel': 112, 'real-agent-stay': 84,
+  'real-agent-zine': 102, 'real-dashboard': 45, 'real-panels': 8, 'real-s7-1': 6, 'real-s7-3': 11, 'real-s7-6': 3, 'real-s7-8': 12, 'real-s7-9': 14,
 }
-const RANDOM = 121
+const RANDOM = 127
+const SEVERAL = 287
 const DIR = path.dirname(new URL(import.meta.url).pathname)
 const say = (text) => process.stdout.write(`${text}\n`)
 const find = (json) => (json?.tree ? json : find(json?.payload ?? json?.result))
@@ -87,6 +88,33 @@ function judgeAll(page, list) {
   return { kept, harm }
 }
 
+/** The texts of one parent, and those of them that are equal: two or more, asked for together. */
+function groupsOf(tree) {
+  const out = []
+  for (const { node } of indexTree(tree).values()) {
+    const texts = (node.children ?? []).filter((c) => c.type === 'text' && !c.hidden)
+    const equal = Object.values(Object.groupBy(texts, (t) => `${t.fontSize} ${t.width} ${t.height}`))
+    for (const group of equal) if (group.length > 1) out.push({ ids: group.map((t) => t.id), equal: true })
+    if (texts.length > 1 && equal.length > 1) out.push({ ids: texts.map((t) => t.id), equal: false })
+  }
+  return out
+}
+
+/** True when some one size of the design, given to all of them, is an edit the check after writing keeps. */
+function oneSizeKept(page, ids, goal) {
+  const { tree } = page
+  const lintOptions = optionsOf(page)
+  const old = indexTree(tree).get(ids[0]).node.fontSize
+  const before = scoreOf(tree, { lintOptions }).score
+  return designValues(tree, { typographySizes: tree.typographySizes }).textSizes
+    .filter((v) => (goal === 'bigger' ? v / old > 1.02 && v / old <= 4 : v / old < 0.98 && v / old >= 0.25))
+    .some((v) => {
+      const writes = ids.map((id) => ({ id, fs: v }))
+      const edit = { kind: 'fs', measures: ids.map((id) => (after) => indexTree(after).get(id).node.fontSize) }
+      return wentRightWay(edit, goal, tree, applyWrites(tree, writes)) && !harmOf(tree, lintOptions, { writes, edit }, before).length
+    })
+}
+
 describe('SRS-34 AC-21 AC-23 what edits by goal take', () => {
   it('SRS-34 AC-21: the 28 texts, as saved and with boxes that grow', () => {
     const saved = plants(false)
@@ -108,6 +136,34 @@ describe('SRS-34 AC-21 AC-23 what edits by goal take', () => {
     say(`== whole screens ${JSON.stringify(counts)}`)
     expect(harm).toEqual([])
     for (const [name, least] of Object.entries(SCREENS)) expect(counts[name], name).toBeGreaterThanOrEqual(least)
+  })
+
+  it('SRS-34 FR-10.1: several texts at once: what the check keeps is not refused, and nothing taken does harm', { timeout: 600000 }, () => {
+    let [asked, kept, changed] = [0, 0, 0]
+    const harm = []
+    const lost = []
+    for (const file of ['goalTrees/plants.json', ...fs.readdirSync(path.join(DIR, 'fixScreens')).map((f) => `fixScreens/${f}`)]) {
+      const page = load(file)
+      const lintOptions = optionsOf(page)
+      for (const { ids, equal } of groupsOf(page.tree)) {
+        for (const goal of ['bigger', 'smaller']) {
+          const got = pick(page.tree, lintOptions, { shapeIds: ids, goal, amount: 'clearly' })
+          asked += 1
+          if (got.status === 'ok') {
+            kept += 1
+            changed += got.writes.length
+            const found = harmOf(page.tree, lintOptions, got)
+            if (found.length) harm.push([file, goal, ids[0], ...found])
+          }
+          if (equal && oneSizeKept(page, ids, goal) && (got.status !== 'ok' || got.skipped?.length)) lost.push([file, goal, ...ids])
+        }
+      }
+    }
+    say(`== several texts: ${kept} of ${asked} requests taken, ${changed} writes`)
+    expect(harm).toEqual([])
+    expect(lost).toEqual([])
+    // texts that fit only after another is changed are tried again, so this may only rise
+    expect(changed).toBeGreaterThanOrEqual(SEVERAL)
   })
 
   // one text and one shape per screen: every request on 400 screens would take many minutes

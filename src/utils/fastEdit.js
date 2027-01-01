@@ -204,7 +204,7 @@ function otherLine(idx, write, edge) {
   const lines = (parent?.children ?? []).filter((c) => c !== node && !c.hidden && far(c) > 0.5 && far(c) <= NEAR_PX);
   if (parent && !parent.isPage && far(parent) <= Math.max(NEAR_PX, Math.abs(at(node) - to))) lines.push(parent);
   const others = lines.filter((n) => Math.abs(at(n) - to) > 0.5);
-  const stand = (v) => standingAt(parent, node, at, v);
+  const stand = (v) => standingAt(parent, node, at, v).length;
   const most = stand(to);
   return others.length > 0 && !(most >= 2 && others.every((n) => stand(at(n)) < most));
 }
@@ -214,8 +214,10 @@ function otherLine(idx, write, edge) {
  * nothing, as for a colour. With one shape lined up, the edge must have one line only.
  */
 export const vetoOf = ({ ids, alike, edge }) => (tree, picked, locked) => {
-  if (picked.skipped?.length) return picked.skipped[0].why;
   const idx = indexTree(tree);
+  // nothing was picked: when "all" could not have been all anyway, that is the reason
+  if (!picked.writes.length) return alike && partOfAll(idx, ids[0], new Set([ids[0], ...alikeOf(idx, ids[0]).map((n) => n.id)])) ? 'alike' : null;
+  if (picked.skipped?.length) return picked.skipped[0].why;
   if (alike && protectedMatch(idx, ids[0], picked.writes.find((w) => w.id === ids[0]), locked)) return 'protected';
   if (alike && partOfAll(idx, ids[0], new Set(picked.writes.map((w) => w.id)))) return 'alike';
   if (edge && ids.length === 1 && otherLine(idx, picked.writes[0], edge)) return 'edge';

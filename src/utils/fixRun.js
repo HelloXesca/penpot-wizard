@@ -280,7 +280,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
       const found = picked.regions.flatMap((r) => r.findings);
       const issues = picked.regions.flatMap((r) => r.issues);
       const { edit: change, name, container, skipped, refusedBy } = picked;
-      const refused = picked.writes.length ? veto?.(page.tree, picked, locked) : null;
+      const refused = picked.writes.length || picked.why === 'nothing-fits' ? veto?.(page.tree, picked, locked) : null;
       return {
         writes: refused ? [] : picked.writes, expects: picked.expects, near: picked.near, why: refused ?? picked.why, base: picked.base, score: picked.score,
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
