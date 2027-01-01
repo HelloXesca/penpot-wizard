@@ -3,6 +3,9 @@
 // mutant that must break the invariant beside it.
 module srs40_base {
   const G_TOOL: bool    // FR-1.1, FR-1.2 after modify-text a growing box still grows with the words
+  const G_KIND: bool    // FR-1.1 and it grows in the same way as before, if no width was given
+  const G_WIDTH: bool   // FR-1.2 a width that was given is kept
+  const G_SAID: bool    // FR-1.2 a height that was not used is said
   const G_FIXED: bool   // FR-1.3 the plugin never resizes a fixed box by itself
   const G_NOTE: bool    // FR-2.1 the result names a text that does not fit
   const G_LOST: bool    // FR-2.2 and a box that stopped growing, also when the words still fit
@@ -30,7 +33,7 @@ module srs40_base {
   var line: bool          // the chat says it to the user
   var called: bool        // a call of this turn changed the text
   var byTool: bool        // the last call was modify-text
-  var wasFixed: bool      // before the last call
+  var last: { grow: str, giveW: bool, w: int, giveH: bool, said: bool }   // the last call: the box before it, what it gave; said: the height was not used
   var moved: bool         // the plugin resized a fixed box by itself
   var saw: { repaired: bool, left: bool }
 
@@ -43,17 +46,17 @@ module srs40_base {
     nondet h = SIDES.oneOf()
     all {
       text' = laid({ grow: g, font: s, w: w, h: h }), inTurn' = false, start' = g, note' = false, line' = false, called' = false,
-      byTool' = false, wasFixed' = g == "fixed", moved' = false, saw' = { repaired: false, left: false },
+      byTool' = false, last' = { grow: g, giveW: false, w: 1, giveH: false, said: false }, moved' = false, saw' = { repaired: false, left: false },
     }
   }
 
   action begin = all {
     not(inTurn), inTurn' = true, start' = text.grow, note' = false, line' = false, called' = false, byTool' = false,
-    text' = text, wasFixed' = text.grow == "fixed", moved' = moved, saw' = saw,
+    text' = text, last' = { grow: text.grow, giveW: false, w: 1, giveH: false, said: false }, moved' = moved, saw' = saw,
   }
 
-  action after(t: Text, tool: bool): bool = all {
-    inTurn, text' = t, called' = true, note' = (G_NOTE and trouble(t)), byTool' = tool, wasFixed' = (text.grow == "fixed"),
+  action after(t: Text, tool: bool, giveW: bool, w: int, giveH: bool): bool = all {
+    inTurn, text' = t, called' = true, note' = (G_NOTE and trouble(t)), byTool' = tool, last' = { grow: text.grow, giveW: giveW, w: w, giveH: giveH, said: G_SAID and giveH and text.grow != "fixed" },
     saw' = { ...saw, repaired: saw.repaired or (note and not(trouble(t))) },
     inTurn' = inTurn, start' = start, line' = line,
   }
@@ -63,22 +66,21 @@ module srs40_base {
     val asked = { ...text, font: s, w: if (giveW) w else text.w, h: if (giveH) h else text.h }
     val t =
       if (text.grow == "fixed") (if (G_FIXED) asked else { ...asked, h: need(s, asked.w) })
-      else if (not(giveW or giveH)) laid({ ...text, font: s })
-      else if (not(G_TOOL)) { ...asked, grow: "fixed" }
-      else laid({ ...asked, grow: if (giveW) "height" else text.grow })
-    all { after(t, true), moved' = (moved or (text.grow == "fixed" and t.h != asked.h)) }
+      else if (not(G_TOOL) and (giveW or giveH)) { ...asked, grow: "fixed" }
+      else laid({ ...text, font: s, w: if (giveW and G_WIDTH) w else text.w, grow: if (giveW or not(G_KIND)) "height" else text.grow })
+    all { after(t, true, giveW, w, giveH), moved' = (moved or (text.grow == "fixed" and t.h != asked.h)) }
   }
 
   // a script: resize() makes the box fixed, and the agent may set how it grows again
   action script(s: int, w: int, h: int, resize: bool, g: str): bool = {
     val sized = laid({ ...text, font: s })
     val t = if (resize) { grow: "fixed", font: s, w: w, h: h } else if (text.grow == "fixed") laid({ ...sized, grow: g }) else sized
-    all { after(t, false), moved' = moved }
+    all { after(t, false, false, 1, false), moved' = moved }
   }
 
   action end = all {
     inTurn, inTurn' = false, line' = (G_LINE and called and not(fits(text))), saw' = { ...saw, left: saw.left or (called and not(fits(text))) },
-    text' = text, start' = start, note' = note, called' = called, byTool' = byTool, wasFixed' = wasFixed, moved' = moved,
+    text' = text, start' = start, note' = note, called' = called, byTool' = byTool, last' = last, moved' = moved,
   }
 
   action step = {
@@ -92,7 +94,13 @@ module srs40_base {
   }
 
   // FR-1.1, FR-1.2
-  val tool_keeps_growing = (byTool and not(wasFixed)) implies (text.grow != "fixed" and fits(text))
+  val tool_keeps_growing = (byTool and last.grow != "fixed") implies (text.grow != "fixed" and fits(text))
+  // FR-1.1, FR-1.2: one line stays one line; only a given width makes it a box that grows in height
+  val same_way = (byTool and last.grow != "fixed") implies text.grow == (if (last.giveW) "height" else last.grow)
+  // FR-1.2
+  val width_is_kept = (byTool and last.grow != "fixed" and last.giveW) implies text.w == last.w
+  // FR-1.2
+  val height_is_said = (byTool and last.grow != "fixed") implies last.said == last.giveH
   // FR-1.3
   val fixed_is_left = not(moved)
   // FR-2.1, FR-2.2: between two calls of a turn, a text that does not fit or stopped growing is named
@@ -101,7 +109,7 @@ module srs40_base {
   // FR-3.2
   val user_knows = (not(inTurn) and called and not(fits(text))) implies line
 
-  val all_inv = and { tool_keeps_growing, fixed_is_left, is_named, user_knows }
+  val all_inv = and { tool_keeps_growing, same_way, width_is_kept, height_is_said, fixed_is_left, is_named, user_knows }
 
   // witnesses: each must be violated, which shows that the state is reached
   val w_repaired = not(saw.repaired)   // named, and then put right in the same turn
@@ -110,20 +118,29 @@ module srs40_base {
 }
 
 module srs40_text_box {
-  import srs40_base(G_TOOL = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
 }
 module mut_tool { // tool_keeps_growing
-  import srs40_base(G_TOOL = false, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
+  import srs40_base(G_TOOL = false, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
+}
+module mut_kind { // same_way
+  import srs40_base(G_TOOL = true, G_KIND = false, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
+}
+module mut_width { // width_is_kept
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = false, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
+}
+module mut_said { // height_is_said
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = false, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = true).*
 }
 module mut_fixed { // fixed_is_left
-  import srs40_base(G_TOOL = true, G_FIXED = false, G_NOTE = true, G_LOST = true, G_LINE = true).*
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = false, G_NOTE = true, G_LOST = true, G_LINE = true).*
 }
 module mut_note { // is_named
-  import srs40_base(G_TOOL = true, G_FIXED = true, G_NOTE = false, G_LOST = true, G_LINE = true).*
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = false, G_LOST = true, G_LINE = true).*
 }
 module mut_lost { // is_named
-  import srs40_base(G_TOOL = true, G_FIXED = true, G_NOTE = true, G_LOST = false, G_LINE = true).*
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = false, G_LINE = true).*
 }
 module mut_line { // user_knows
-  import srs40_base(G_TOOL = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = false).*
+  import srs40_base(G_TOOL = true, G_KIND = true, G_WIDTH = true, G_SAID = true, G_FIXED = true, G_NOTE = true, G_LOST = true, G_LINE = false).*
 }

@@ -259,9 +259,9 @@ What a spike proves gets one repair part.
 
 - **6.28, in one part, no spike:** the trial (SRS-40 AC-5) says what Penpot does with a growing box after `resize`, and how long the measuring takes. Then `modify-text`, the result that names a text that does not fit, the line in the chat and the guide for scripts. Provisional until the product owner decides (SRS-40 D-1): after a script the plugin only reports such a text and does not repair it.
 - **6.29, a fault inside SRS-34, so no new SRS:**
-  1. The limit of 150 ms for reading a board is too short above about 400 shapes. It becomes 350 ms, and the first reading is used again instead of a second one. The limit of 800 ms for the answer (FR-11.6) stays.
+  1. The limit of 150 ms for reading a board is too short above about 400 shapes. It becomes 350 ms, and a reading is used again where that is possible. There are two readings before the request (the selected shapes, to find their board; then the whole board), with 400 ms together (`READ_MS`), and the engine reads again when it carries out the edit. The repair names which reading is used again, and keeps or changes the 400 ms with a measured reason. The limit of 800 ms for the answer (FR-11.6) stays. The 350 ms and the 400 shapes come from spike 6.20, which is written into SRS-34 when it is closed.
   2. When a request goes to the agent, the reason is stored, so that the share of each reason can be counted.
-  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16, with made-up answers). The cause is not proven; the fixed text box is not it. It is found first. If it is not found, nothing is changed on a guess.
+  3. On two drawn screens only 6 of 28 texts could be made bigger; 22 ended with `nothing-fits` (check of part 6.16 in Penpot, 1 January 2027, with made-up answers; its notes are kept outside the repository). The cause is not proven; the fixed text box is not it. It is found first. If it is not found, nothing is changed on a guess.
   - **Waits for the product owner, not a step of this part:** "much bigger" goes to the agent when less than 25% is possible; the rule for "clearly"; the default model.
 
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
