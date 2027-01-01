@@ -236,3 +236,44 @@ describe('SRS-36 T-9: the screens, the reading, the kicks and the save of the lo
     expect(pp.currentFile.getSharedPluginData('penpot-ai-wizard', 'e2e.save')).toBeFalsy()
   })
 })
+
+describe('SRS-25 later items: trial steps', () => {
+  const file = () => {
+    const pp = fakePenpot()
+    pp.currentFile.name = 'E2E uses'
+    const blue = { id: 'k1', name: 'Blue', path: '' }
+    pp.library.local.colors = [blue]
+    pp.library.local.typographies = []
+    return { pp, blue }
+  }
+
+  it('U-9: asset-edit writes in one undo block and reads before, at once and after; without values it only reads', async () => {
+    const { pp, blue } = file()
+    const out = await call({ op: 'asset-edit', assetType: 'colour', id: 'k1', path: 'Brand', waitMs: 0 }, pp)
+    expect(out.payload).toMatchObject({ before: [{ path: '' }], atOnce: [{ path: 'Brand' }], after: [{ name: 'Blue', path: 'Brand' }] })
+    expect(blue.path).toBe('Brand')
+    expect(pp.calls).toEqual(['begin', 'finish'])
+    expect((await call({ op: 'asset-edit', assetType: 'colour', id: 'k1' }, pp)).payload.after).toBeUndefined()
+    pp.currentFile.name = 'Real work'
+    expect((await call({ op: 'asset-edit', assetType: 'colour', id: 'k1', name: 'x' }, pp)).success).toBe(false)
+  })
+
+  it('T-7: library-read counts the parts of a connected library and the fields that are filled', async () => {
+    const { pp } = file()
+    pp.library.connected = [{ id: 'lib', components: [], colors: [{ id: 'c', name: 'Red', color: '#f00' }], typographies: [], tokens: { sets: [], themes: [] } }]
+    expect((await call({ op: 'library-read' }, pp)).payload.libraries).toEqual(['lib'])
+    const out = (await call({ op: 'library-read', libraryId: 'lib' }, pp)).payload
+    expect(out.colors).toMatchObject({ n: 1, filled: { name: 1, color: 1 } })
+    expect(out).toMatchObject({ sets: 0, themes: 0 })
+  })
+
+  it('TR-U: uses-read walks every page and counts what is used', async () => {
+    const { pp } = file()
+    const copy = { isComponentHead: () => true, isComponentMainInstance: () => false, component: () => ({ id: 'c1' }), tokens: { fill: 'color.a' } }
+    const text = { type: 'text', fills: 'mixed', getRange: () => ({ fills: [] }), strokes: [{ strokeColorRefId: 'k1' }] }
+    const page = (children) => ({ root: { children } })
+    pp.currentFile.pages = [page([{ fills: [{ fillColorRefId: 'k2' }], children: [copy] }]), page([text])]
+    const out = (await call({ op: 'uses-read' }, pp)).payload
+    expect(out).toMatchObject({ layers: 3, components: 1, colours: 2, tokens: 1, mixed: 1, mixedRead: 1, failed: 0 })
+  })
+})
