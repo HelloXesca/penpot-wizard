@@ -37,8 +37,14 @@ export function walkShapes(shapes, fn) {
  * page. For writes every shape must be on the open page (Penpot ignores other pages, S-2).
  * Returns { shapes, page, count, label } or { error }.
  */
-export function resolveScope(scope = {}, { write = false } = {}) {
+export function resolveScope(scope, { write = false } = {}) {
   const { shapeIds, pageId, selection } = scope ?? {};
+  // SRS-10 FR-4.5: a scope that is given and names nothing is refused, not read as "the whole page"
+  if (scope != null) {
+    const unknown = Object.keys(scope).filter((k) => !['shapeIds', 'pageId', 'selection'].includes(k));
+    if (unknown.length) return { error: `Unknown scope key ${unknown.map((k) => `"${k}"`).join(', ')}: scope takes shapeIds, pageId or selection.` };
+    if (!selection && !pageId && !shapeIds?.length) return { error: 'The scope names nothing. Give shapeIds, pageId or selection: true, or leave scope out for the open page.' };
+  }
   const current = pp()?.currentPage;
   if (!current) return { error: 'No page is open.' };
   let shapes;
@@ -220,9 +226,27 @@ function stillHolds(paint, property, entry) {
     && (entry.gradient ? !!value('ColorGradient') : !value('ColorGradient') && (!entry.color || normalizeHex(value('Color')) === entry.color));
 }
 
+/** How see-through a fill or stroke is: one value, or one for each stop of its gradient. */
+function opacities(paint, property) {
+  const all = paint[`${property}Opacity`] ?? 1;
+  return paint[`${property}ColorGradient`]?.stops?.map((s) => (s.opacity ?? 1) * all) ?? [all];
+}
+
+// SRS-10 FR-4.4: the opacity of a fill, stroke or stop never changes silently. A link to a library colour brings the
+// colour's own opacity, and Penpot sets it again when the colour is edited, so a paint with another one is left.
+const sameOpacity = (before, after, property) => opacities(before, property)
+  .every((a) => opacities(after, property).every((b) => Math.abs(a - b) < 0.005));
+
+const OTHER_OPACITY = 'its opacity would change';
+const opacitySentence = (skipped) => {
+  const n = skipped.filter((s) => s.reason === OTHER_OPACITY).length;
+  return n ? `${n} fill(s) or stroke(s) were not changed: their opacity is not that of the new colour, and it would change.` : '';
+};
+
 /**
  * Rewrites the fills and strokes named by shapesColors entries (property, index), shape by shape,
- * and reads them back. Returns { changedShapeIds, skipped, left }. Throws when Penpot did not apply it. `next` is
+ * and reads them back. `fill`, `stroke` and `check` also get the entry. Returns { changedShapeIds, written:
+ * [{ shapeId, entry }], skipped, left }. Throws when Penpot did not apply it. `next` is
  * asked before each shape (false: stop, `left` counts the rest), `wrote` is told what was written.
  */
 async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } = {}) {
@@ -230,10 +254,13 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
   const byShape = new Map();
   for (const e of entries) for (const i of e.shapesInfo) {
     if (!byShape.has(i.shapeId)) byShape.set(i.shapeId, []);
-    byShape.get(i.shapeId).push({ ...i, entry: e });
+    // each place once: Penpot can list it more than once, as for two paragraphs of one colour
+    const places = byShape.get(i.shapeId);
+    if (!places.some((p) => p.property === i.property && p.index === i.index)) places.push({ ...i, entry: e });
   }
   const skipped = [];
   const changed = [];
+  const done = [];
   let left = byShape.size;
   for (const [shapeId, infos] of byShape) {
     if (next && !(await next())) break;
@@ -249,21 +276,29 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
     let touchedStrokes = false;
     const tokens = wrote ? { ...(shape.tokens ?? {}) } : null;
     const written = [];
+    const skip = (i, reason) => skipped.push({ shapeId, name: shape.name, property: i.property, ...(i.entry.color ? { color: i.entry.color } : {}), reason });
     for (const i of infos) {
       const paint = i.property === 'fill' ? fills?.[i.index] : i.property === 'stroke' ? strokes[i.index] : null;
       if (!paint) {
-        skipped.push({ shapeId, name: shape.name, property: i.property, reason: 'this colour property cannot be changed by the tool' });
-      } else if (!stillHolds(paint, i.property, i.entry)) {
-        skipped.push({ shapeId, name: shape.name, property: i.property, reason: 'its colour was changed while the tool ran' });
+        skip(i, 'this colour property cannot be changed by the tool');
+        continue;
+      }
+      if (!stillHolds(paint, i.property, i.entry)) {
+        skip(i, 'its colour was changed while the tool ran');
+        continue;
+      }
+      const next = (i.property === 'fill' ? fill : stroke)(paint, i.entry);
+      if (!sameOpacity(paint, next, i.property)) {
+        skip(i, OTHER_OPACITY);
+        continue;
+      }
+      written.push(i);
+      if (i.property === 'fill') {
+        fills[i.index] = next;
+        touchedFills = true;
       } else {
-        written.push(i);
-        if (i.property === 'fill') {
-          fills[i.index] = fill(paint);
-          touchedFills = true;
-        } else {
-          strokes[i.index] = stroke(paint);
-          touchedStrokes = true;
-        }
+        strokes[i.index] = next;
+        touchedStrokes = true;
       }
     }
     if (touchedFills) shape.fills = fills;
@@ -272,13 +307,14 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
       const after = page.getShapeById(shapeId);
       for (const i of written) {
         const item = i.property === 'fill' ? (Array.isArray(after.fills) ? after.fills[i.index] : null) : after.strokes?.[i.index];
-        if (item !== undefined && !check(item, i.property)) throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
+        if (item !== undefined && !check(item, i.property, i.entry)) throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
       }
       changed.push(shapeId);
+      done.push(...written.map((i) => ({ shapeId, entry: i.entry })));
       wrote?.(after, tokens, { fills: touchedFills, strokes: touchedStrokes });
     }
   }
-  return { changedShapeIds: changed, skipped, left };
+  return { changedShapeIds: changed, written: done, skipped, left };
 }
 
 const linkCheck = (libColor) => (item, prop) => (prop === 'fill' ? item.fillColorRefId : item.strokeColorRefId) === libColor.id;
@@ -516,6 +552,7 @@ export async function handleReplaceColor(payload, ctx) {
         notApplied.length && `Penpot did not apply replacing ${fromLabel} on ${notApplied.length} shape(s).`,
         damaged.length && `The colour changed on ${damaged.length} shape(s), but another value was lost (${names}). Undo, or set it again.`,
         changed && `${changed} ${result.left ? '' : 'other '}shape(s) were changed.`,
+        opacitySentence(result.skipped),
         ...unlinked,
       ].filter(Boolean).join(' '), {
         readBack: true,
@@ -532,7 +569,8 @@ export async function handleReplaceColor(payload, ctx) {
     return ok([
       `Replaced ${fromLabel} with ${toLabel} on ${changed} shape(s) in ${r.label}.`,
       gradients && `${gradients} of them in a gradient.`,
-      result.skipped.length && `${result.skipped.length} skipped.`,
+      opacitySentence(result.skipped),
+      result.skipped.some((s) => s.reason !== OTHER_OPACITY) && `${result.skipped.filter((s) => s.reason !== OTHER_OPACITY).length} skipped.`,
       ...unlinked,
     ].filter(Boolean).join(' '), {
       changed,
@@ -569,6 +607,7 @@ export async function handlePromoteToLibrary(payload, ctx) {
   const allEntries = colorsInScope(r.shapes);
   for (const p of colorPlans) p.entries = p.hex ? entriesMatching(allEntries, { hex: p.hex }) : [];
   const textPlans = typographies.map((spec) => ({ spec, texts: textsMatching(r.shapes, spec) }));
+  const page = pp().currentPage;
   const changed = new Set(link ? [...colorPlans.flatMap((p) => uniqueShapeIds(p.entries)), ...textPlans.flatMap((p) => p.texts.map((t) => t.id))] : []);
 
   return runComposite({
@@ -587,39 +626,85 @@ export async function handlePromoteToLibrary(payload, ctx) {
         const refused = await checkpointIfMany(ctx, changed.size, 'promote-to-library');
         if (refused) return refused;
       }
-      const outColors = [];
-      for (const p of colorPlans) {
+      const plans = colorPlans.map((p) => {
         const { color, status } = upsertColor(p.spec, { replaceExisting });
         if (status === 'created') ledger.add({ kind: 'library colour', id: color.id, name: p.spec.name });
-        let linked = { changedShapeIds: [], skipped: [] };
-        if (link && p.entries.length) {
-          linked = await rewriteEntries(p.entries, { fill: (f) => linkFill(f, color), stroke: (s) => linkStroke(s, color), check: linkCheck(color) });
-        }
-        outColors.push({ ...colorSummary(color), status, linkedShapes: linked.changedShapeIds.length, ...(linked.skipped.length ? { skipped: linked.skipped } : {}) });
-      }
-      const outTypos = [];
-      for (const p of textPlans) {
-        const { typography, status } = upsertTypography(p.spec, { replaceExisting });
-        if (status === 'created') ledger.add({ kind: 'library typography', id: typography.id, name: p.spec.name });
-        let applied = 0;
-        if (link) {
-          for (const t of p.texts) {
+        return { ...p, color, status };
+      });
+      const steps = inSlices(page);
+      const tokens = tokenKeeper();
+      const waiting = []; // shapes whose tokens are on the way back
+      const touched = new Set();
+      let left = 0;
+      try {
+        // all colours in one pass: a shape is written once, so its tokens are asked for once
+        const byHex = new Map(plans.map((p) => [p.hex, p.color]));
+        const linked = await rewriteEntries(link ? plans.flatMap((p) => p.entries) : [], {
+          fill: (f, e) => linkFill(f, byHex.get(e.color)),
+          stroke: (s, e) => linkStroke(s, byHex.get(e.color)),
+          check: (item, prop, e) => linkCheck(byHex.get(e.color))(item, prop),
+        }, {
+          next: () => steps.next(),
+          wrote: (shape, before, wrote) => { if (tokens.keep(shape, before, wrote)) waiting.push(shape.id); },
+        });
+        left += linked.left;
+        linked.changedShapeIds.forEach((id) => touched.add(id));
+        const outColors = plans.map((p) => {
+          const skipped = linked.skipped.filter((s) => s.color === p.hex);
+          const shapes = new Set(linked.written.filter((w) => w.entry.color === p.hex).map((w) => w.shapeId));
+          return { ...colorSummary(p.color), status: p.status, linkedShapes: shapes.size, ...(skipped.length ? { skipped } : {}) };
+        });
+        const outTypos = [];
+        for (const p of textPlans) {
+          const { typography, status } = upsertTypography(p.spec, { replaceExisting });
+          if (status === 'created') ledger.add({ kind: 'library typography', id: typography.id, name: p.spec.name });
+          let applied = 0;
+          for (const t of link ? p.texts : []) {
+            if (!(await steps.next())) {
+              left += 1;
+              continue;
+            }
+            if (!page.getShapeById(t.id)) continue; // deleted while the tool ran
             typography.applyToText(t);
-            const after = pp().currentPage.getShapeById(t.id);
+            const after = page.getShapeById(t.id);
             if (after.fontFamily !== typography.fontFamily || String(after.fontSize) !== String(typography.fontSize)) {
               throw new Error(`Penpot did not apply typography "${typography.name}" to "${t.name}"`);
             }
             applied += 1;
+            touched.add(t.id);
+          }
+          outTypos.push({ ...typographySummary(typography), status, linkedTexts: applied });
+        }
+        const damaged = [];
+        if (waiting.length) {
+          steps.hold();
+          await tokens.settle();
+          for (const shapeId of waiting) {
+            const lost = page.getShapeById(shapeId) ? tokens.missing(shapeId) : [];
+            if (lost.length) damaged.push({ shapeId, lost });
           }
         }
-        outTypos.push({ ...typographySummary(typography), status, linkedTexts: applied });
+        const n = outColors.reduce((a, c) => a + c.linkedShapes, 0) + outTypos.reduce((a, t) => a + t.linkedTexts, 0);
+        const unlinked = tokens.sentences();
+        const message = [
+          `Promoted ${outColors.length} colour(s) and ${outTypos.length} typography(ies) to the library${link ? `; ${n} shape(s) now use them` : ''}.`,
+          left && `The user opened another page, so linking stopped with ${left} layer(s) to go. Open page "${page.name}" and call it again.`,
+          opacitySentence(linked.skipped),
+          damaged.length && `Another value was lost on ${damaged.length} shape(s) (${[...new Set(damaged.flatMap((d) => d.lost))].join(', ')}). Undo, or set it again.`,
+          ...unlinked,
+        ].filter(Boolean).join(' ');
+        const payload = {
+          colors: outColors,
+          typographies: outTypos,
+          changedShapes: touched.size,
+          ...(unlinked.length ? { unlinkedTokens: tokens.unlinked } : {}),
+          ...(damaged.length ? { damaged: damaged.slice(0, 200) } : {}),
+          ...(left ? { notChanged: left } : {}),
+        };
+        return left || damaged.length ? fail(message, payload) : ok(message, payload);
+      } finally {
+        steps.end();
       }
-      const n = outColors.reduce((a, c) => a + c.linkedShapes, 0) + outTypos.reduce((a, t) => a + t.linkedTexts, 0);
-      return ok(`Promoted ${outColors.length} colour(s) and ${outTypos.length} typography(ies) to the library${link ? `; ${n} shape(s) now use them` : ''}.`, {
-        colors: outColors,
-        typographies: outTypos,
-        changedShapes: link ? changed.size : 0,
-      });
     },
   });
 }

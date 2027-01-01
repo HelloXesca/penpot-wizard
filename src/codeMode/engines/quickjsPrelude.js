@@ -115,6 +115,19 @@ function finite(key, v) {
   return v;
 }
 
+// SRS-10 FR-1.11: JSON leaves an undefined key out, so an unset asset id is refused while it can be
+// seen. A walk of its own: a replacer for stringify would run for every value of every call.
+function assetIds(v, depth) {
+  if (v === null || typeof v !== 'object' || depth > 6) return;
+  for (var key in v) {
+    var x = v[key];
+    if (x === undefined && (key === 'libraryColorId' || key === 'typographyId')) {
+      throw new TypeErrorCtor(key + ' is given and undefined; give the id or leave the key out');
+    }
+    assetIds(x, depth + 1);
+  }
+}
+
 var api = {};
 fnNames.forEach(function (name) {
   var fn = function (args) {
@@ -122,6 +135,7 @@ fnNames.forEach(function (name) {
     var json = '';
     if (args !== undefined) {
       try {
+        assetIds(args, 0);
         json = stringify(args, emptyFields && args && args.propertiesToModify ? finite : undefined);
       } catch (e) {
         return reject(new TypeErrorCtor('api.' + name + ': arguments must be JSON-serialisable (' + (e && e.message) + ')'));

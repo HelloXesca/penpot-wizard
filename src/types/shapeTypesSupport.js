@@ -44,6 +44,9 @@ export const Fill = z.object({
   fillImage: imageDataSchema.optional(),
   libraryColorId: z.string().optional().describe('Id of a library colour (get-library). The shape stays linked to it; overrides the raw colour.'),
   libraryId: z.string().optional().describe('Library of libraryColorId when it is a connected library. Omit for the local library.'),
+}).refine((f) => [f.fillColor, f.fillColorGradient, f.fillImage, f.fillColorRefId, f.libraryColorId].some(Boolean), {
+  // SRS-10 FR-1.11: a misspelt key is dropped, which would leave an empty fill and report success
+  message: 'A fill needs fillColor, fillColorGradient, fillImage or libraryColorId. Check the spelling of the keys.',
 });
 
 const strokeCapValues = [

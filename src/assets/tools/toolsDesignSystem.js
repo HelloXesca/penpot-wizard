@@ -4,7 +4,8 @@ import { ClientQueryType as T } from '@/types/types';
 import { API_TOKEN_TYPES } from '@/types/tokensTypes';
 import { pluginTool } from './pluginTool';
 
-const scope = z.object({
+// strict: an unknown key must not be dropped, which would leave the whole page as the scope
+const scope = z.strictObject({
   shapeIds: z.array(z.string()).max(2000).optional().describe('These shapes and their children.'),
   pageId: z.string().optional().describe('A whole page. Writes need the open page.'),
   selection: z.boolean().optional().describe('The shapes the user selected.'),
