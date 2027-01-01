@@ -26,7 +26,7 @@ const WALKS = 300
 
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const flush = async () => { for (let i = 0; i < 3; i += 1) await vi.advanceTimersByTimeAsync(0) }
-const seen = { threeAtOnce: false, twoWaiting: false, allDone: false, mixed: false, stoppedKeeps: false, noBudget: false, unreadDone: false, unreadEmpty: false }
+const seen = { threeAtOnce: false, twoWaiting: false, allDone: false, mixed: false, stoppedKeeps: false, noBudget: false, unreadDone: false, unreadEmpty: false, unreadStuck: false }
 
 beforeAll(() => {
   installStorage()
@@ -44,6 +44,10 @@ async function walk(seed) {
   const pick = (list) => list[Math.floor(random() * list.length)]
   const fake = createFakePenpot10()
   globalThis.penpot = fake.penpot
+  // Penpot may ignore the removal of some boards
+  const stuck = new Set() // screen indexes whose empty board stays
+  let ignores = () => false
+  fake.control.ignore = (name, id) => name === 'remove' && ignores(id)
   // something already on the page, so the row starts at a different place
   const origin = pick([0, 500, 3000])
   if (origin) {
@@ -118,6 +122,13 @@ async function walk(seed) {
       },
     })
   })
+
+  ignores = (id) => {
+    const w = [...workers.values()].find((x) => x.board === id)
+    if (!w || random() >= 0.3) return false
+    stuck.add(w.i)
+    return true
+  }
 
   let result
   const tool = buildScreens({
@@ -224,7 +235,7 @@ async function walk(seed) {
     const drawn = w?.drawn ?? 0
     expect(['done', 'failed', 'stopped']).toContain(screen.status)
     if (screen.status === 'done') expect(drawn, 'inv_done_drawn').toBeGreaterThan(0)
-    expect(screen.boardId === null, 'inv_clean').toBe(drawn === 0)
+    expect(screen.boardId === null, 'inv_clean').toBe(drawn === 0 && !stuck.has(i))
     if (screen.boardId) expect(left.has(screen.boardId), 'inv_keep').toBe(true)
     // what happened to this Drawer alone decides its result
     // an unchecked screen is stopped by a Stop that comes before the removal answered
@@ -246,6 +257,7 @@ async function walk(seed) {
   for (const w of workers.values()) {
     seen.unreadDone ||= !!w.unread && screens[w.i].status === 'done'
     seen.unreadEmpty ||= !!w.unread && screens[w.i].status === 'failed' && !w.drawn
+    seen.unreadStuck ||= !!w.unread && stuck.has(w.i)
   }
   finalizeStreaming()
 }
@@ -260,6 +272,6 @@ describe('SRS-34 FR-8: the model on the real code', () => {
         throw error
       }
     }
-    expect(seen).toEqual({ threeAtOnce: true, twoWaiting: true, allDone: true, mixed: true, stoppedKeeps: true, noBudget: true, unreadDone: true, unreadEmpty: true })
+    expect(seen).toEqual({ threeAtOnce: true, twoWaiting: true, allDone: true, mixed: true, stoppedKeeps: true, noBudget: true, unreadDone: true, unreadEmpty: true, unreadStuck: true })
   }, 120_000)
 })

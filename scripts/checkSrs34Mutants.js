@@ -82,10 +82,11 @@ const BUILD_MUTANTS = [
     guard: 'G_ALL', inv: 'inv_all', file: TOOL, from: 'await Promise.allSettled(', to: 'await Promise.race(',
     also: [{ file: TOOL, from: 'String(settled[i].reason?.message ?? settled[i].reason)', to: "String('early')" }],
   },
-  { guard: 'G_CLEAN', inv: 'inv_clean', file: BOARDS, from: '!removeCreated(board).shapeId', to: 'false' },
-  { guard: 'G_KEEP', inv: 'inv_keep', file: BOARDS, from: '!board.children?.length && ', to: '' },
+  { guard: 'G_CLEAN', inv: 'inv_clean', file: BOARDS, from: '(removeCreated(board).shapeId ? empty : removed).push(id)', to: 'kept.push(id)' },
+  { guard: 'G_KEEP', inv: 'inv_keep', file: BOARDS, from: 'board.children?.length) kept', to: 'false) kept' },
   { guard: 'G_DRAWN', inv: 'inv_done_drawn', file: TOOL, from: 'if (layers > 0) return result', to: 'return result' },
   { guard: 'G_SETTLE', inv: 'inv_drawn_done', file: TOOL, from: 'if (holds > 0) return result', to: 'if (false) return result' },
+  { guard: 'G_STUCK', inv: 'inv_done_drawn', file: BOARDS, from: '? empty : removed', to: '? kept : removed' },
 ]
 
 const SUITES = [

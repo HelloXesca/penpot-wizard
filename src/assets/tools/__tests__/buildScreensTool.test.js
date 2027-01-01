@@ -199,7 +199,7 @@ describe('SRS-34 FR-8.3: the Drawers', () => {
     const [args] = runDrawer.mock.calls[1]
     expect(args).toMatchObject({
       id: 'drawer', parentToolCallId: 'call-1:1', modelId: 'm1', turnContext: ['<project-assets/>'],
-      delegationChain: ['penpot-wizard', 'drawer'], failOnStreamError: true,
+      delegationChain: ['penpot-wizard', 'drawer'], failOnStreamError: true, failWhenCut: true,
     })
     expect(args.query).toMatchObject({
       style: 'dark', screen: { name: '2 Screen', content: 'content 2' }, otherScreens: ['1 Screen', '3 Screen'],
@@ -531,6 +531,62 @@ describe('SRS-34 FR-8.7, FR-8.8: a board that cannot be counted', () => {
       send: blind({ removal: () => ({ success: true, payload: { removed: [], kept: [] } }) }),
     })
     expect(r.payload.screens.map((s) => s.reason)).toEqual(Array(2).fill('Could not be checked: the board was not read.'))
+  })
+
+  it.each([
+    ['readable', undefined],
+    ['unreadable', notFound],
+  ])('AC-16 FR-8.8: an empty board that stayed is failed and counted (count %s)', async (_, read) => {
+    fake.control.ignore = (name) => name === 'remove'
+    const plugin = read ? blind({ read }) : send
+    const r = await run({ style: 's', screens: screens(2) }, { runDrawer: secondDrawsNothing, send: plugin })
+    expect(r.payload.screens.map((s) => s.status)).toEqual(['done', 'failed'])
+    expect(r.payload.screens[1]).toMatchObject({ reason: 'Nothing was drawn inside its board.', boardId: expect.any(String) })
+    expect(r.payload).toMatchObject({ emptyBoardsRemoved: 0, emptyBoardsLeft: 1 })
+    expect(child(1).state).toBe('error')
+  })
+
+  it.each([
+    ['ends well', () => 'report'],
+    ['fails', () => { throw new Error('boom') }],
+  ])('FR-8.7: a deleted board is said to be gone, also when its Drawer %s', async (_, after) => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: async (args) => {
+        if (args.query.screen.name === '1 Screen') return drawing(args)
+        penpot.currentPage.getShapeById(args.query.board.id).remove()
+        return after(args)
+      },
+    })
+    expect(r.payload.screens[1]).toMatchObject({
+      status: 'failed', boardId: null,
+      reason: 'Its board is gone: it was deleted during the build. Do not draw it again unless the user asks.',
+    })
+    expect(r.payload.emptyBoardsRemoved).toBe(0)
+    expect(child(1).output.message).toMatch(/^Its board is gone/)
+  })
+
+  it('FR-8.7: the director is told to look before it draws an unchecked screen again', async () => {
+    const r = await run({ style: 's', screens: screens(2) }, {
+      runDrawer: drawing, send: blind({ removal: () => ({ success: false, message: 'refused' }) }),
+    })
+    expect(r.message).toBe('0 of 2 screens built. 2 failed. A screen that could not be checked may be drawn: '
+      + 'look at its board, or ask the user, before sending it to a Drawer again.')
+  })
+
+  it('FR-8.9 FR-8.6: Stop during the layout checks: no unchecked row is left drawing', async () => {
+    const plugin = blind()
+    let atCheck
+    await run({ style: 's', screens: screens(3) }, {
+      runDrawer: drawing,
+      send: async (type, payload) => {
+        if (type === ClientQueryType.CHECK_LAYOUT && !atCheck) {
+          requestUserStop()
+          atCheck = [0, 1, 2].map((i) => child(i).state)
+        }
+        return plugin(type, payload)
+      },
+    }, { abortSignal: controller.signal })
+    expect(atCheck).toEqual(['success', 'success', 'success'])
   })
 
   it('FR-8.4: the read of one board has 3 s, and after one that cannot count there is no other', async () => {

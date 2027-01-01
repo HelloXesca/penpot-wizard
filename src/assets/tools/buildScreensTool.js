@@ -13,7 +13,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils'
 import { pageBlock } from '@/utils/pageSummary'
 import {
   BUILD_SCREENS_ID, SCREEN_CALL, MAX_DRAWERS, MIN_SCREENS, MAX_SCREENS, SKIPPED,
-  createLimiter, drawerQuery, screenResult, summaryOf, pageChangedReason,
+  createLimiter, drawerQuery, screenResult, summaryOf, pageChangedReason, UNCHECKED,
 } from '@/utils/screenBuild'
 import { ClientQueryType } from '@/types/types'
 
@@ -23,6 +23,7 @@ const REASON_CHARS = 300
 const CHECK_READ_MS = 3000
 const UNREAD_WHY = 'the board was not read.'
 const EMPTY_REASON = 'Nothing was drawn inside its board.'
+const GONE_REASON = 'Its board is gone: it was deleted during the build. Do not draw it again unless the user asks.'
 const NO_BUDGET_REASON = 'No calls to other agents are left in this message.'
 const STOPPED_ANSWER = { success: false, message: 'The user stopped this turn.' }
 
@@ -100,6 +101,8 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
       page: pageBlock(page, { ownBoard: board }),
       abortSignal: own.signal,
       failOnStreamError: true,
+      // a Drawer cut off at its step limit has not finished its screen
+      failWhenCut: true,
       screenPage,
     })
     if (isStopped()) return { status: 'stopped' }
@@ -147,9 +150,9 @@ async function confirmDrawn(ask, pageId, boardId, result) {
 function settle({ unchecked, ...result }, id, i, cleared, read) {
   let holds = read?.counts[i]
   if (!read && cleared.payload?.kept?.includes(id)) holds = 1
-  if (!read && cleared.payload?.removed?.includes(id)) holds = 0
+  if (!read && (cleared.payload?.removed?.includes(id) || cleared.payload?.empty?.includes(id))) holds = 0
   if (holds > 0) return result
-  return { ...result, status: 'failed', reason: holds === 0 ? EMPTY_REASON : `Could not be checked: ${read?.why ?? UNREAD_WHY}` }
+  return { ...result, status: 'failed', reason: holds === 0 ? EMPTY_REASON : `${UNCHECKED} ${read?.why ?? UNREAD_WHY}` }
 }
 
 /**
@@ -232,6 +235,8 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     pageId: page.pageId, removeEmpty: true, shapeIds: boards.map((b) => b.id),
   }))
   const removed = new Set(cleared.success ? cleared.payload?.removed : [])
+  const stuck = new Set(cleared.success ? cleared.payload?.empty : [])
+  const missing = new Set(cleared.success ? cleared.payload?.missing : [])
   // Not removed (another page is open, or no answer): the empty boards are counted
   const read = cleared.success
     ? undefined
@@ -243,6 +248,10 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     if (!ended[i]) return { status: 'failed', reason: String(settled[i].reason?.message ?? settled[i].reason).slice(0, REASON_CHARS) }
     if (!ended[i].unchecked) return ended[i]
     return isStopped() ? { status: 'stopped' } : settle(ended[i], boards[i].id, i, cleared, read)
+  }).map((r, i) => (r.status === 'failed' && missing.has(boards[i].id) ? { ...r, reason: GONE_REASON } : r))
+  // at once, not after the layout checks: the turn may be stored before the tool ends
+  results.forEach((r, i) => {
+    if (ended[i]?.unchecked) closeChild(children[i], { ...r, boardId: removed.has(boards[i].id) ? null : boards[i].id })
   })
 
   const final = []
@@ -250,7 +259,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   for (const [i, screen] of screens.entries()) {
     const gone = removed.has(boards[i].id)
     const { status, reason, report } = results[i]
-    if (read?.counts[i] === 0) emptyBoardsLeft += 1
+    if (read?.counts[i] === 0 || stuck.has(boards[i].id)) emptyBoardsLeft += 1
     let layout = null
     if (!gone && !isStopped()) {
       const checked = await ask(ClientQueryType.CHECK_LAYOUT, { shapeId: boards[i].id })
@@ -262,7 +271,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     closeChild(children[i], { status, boardId, layout, reason, report })
   }
 
-  return summaryOf(final, { userStopped: isStopped(), emptyBoardsRemoved: removed.size, emptyBoardsLeft })
+  return summaryOf(final, { userStopped: isStopped(), emptyBoardsRemoved: removed.size - missing.size, emptyBoardsLeft })
 }
 
 export const buildScreensTool = {

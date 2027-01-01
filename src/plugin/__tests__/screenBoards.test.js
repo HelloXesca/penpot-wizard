@@ -73,12 +73,21 @@ describe('SRS-34 FR-8.8: empty boards', () => {
     const { boards } = handleScreenBoards({ screens: [screen('A'), screen('B')] }).payload
     penpot.currentPage.getShapeById(boards[1].id).appendChild(penpot.createRectangle())
     const r = handleScreenBoards({ removeEmpty: true, shapeIds: boards.map((b) => b.id) })
-    expect(r.payload).toEqual({ removed: [boards[0].id], kept: [boards[1].id] })
+    expect(r.payload).toEqual({ removed: [boards[0].id], kept: [boards[1].id], empty: [], missing: [] })
     expect(top().map((s) => s.name)).toEqual(['B'])
   })
 
-  it('AC-16: an id that is gone counts as removed', () => {
-    expect(handleScreenBoards({ removeEmpty: true, shapeIds: ['nope'] }).payload).toEqual({ removed: ['nope'], kept: [] })
+  it('AC-16: an id that is gone counts as removed, and is named as missing', () => {
+    expect(handleScreenBoards({ removeEmpty: true, shapeIds: ['nope'] }).payload)
+      .toEqual({ removed: ['nope'], kept: [], empty: [], missing: ['nope'] })
+  })
+
+  it('AC-16: an empty board that Penpot did not remove is named apart from the kept ones', () => {
+    const { boards } = handleScreenBoards({ screens: [screen('A'), screen('B')] }).payload
+    fake.control.ignore = (name, id) => name === 'remove' && id === boards[0].id
+    const r = handleScreenBoards({ removeEmpty: true, shapeIds: boards.map((b) => b.id) })
+    expect(r.payload).toEqual({ removed: [boards[1].id], kept: [], empty: [boards[0].id], missing: [] })
+    expect(top().map((s) => s.name)).toEqual(['A'])
   })
 })
 

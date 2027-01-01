@@ -19,13 +19,15 @@ export const BUILD_SCREENS_INSTRUCTIONS = `<build_screens>
 - Do not draw new screens yourself with run-script, and do not send them one by one with send-query-to-agent. build-screens draws them at the same time. run-script stays yours for small changes to what is already there.
 - What the user says about how to work ("work in several run-script calls", "use SVG icons", "name the layers", "verify at the end") is meant for the Drawers: copy it into style. It is not a reason to draw yourself.
 - Write style once and keep each content short. Do not design the screens in words.
-- When it returns, leave the screens that are done as they are: they are checked. For a failed screen, send one query to drawer with its board id and what is missing. If its board id is null, the board is gone: give the name, size, style and content again. If the reason is that no calls are left, do not try again; tell the user. Then tell the user in a few lines which screens were built and what is left.
+- When it returns, leave the screens that are done as they are: they are checked. For a failed screen, send one query to drawer with its board id and what is missing. If its board id is null, the board is gone: give the name, size, style and content again. Not so when it could not be checked (it may be drawn: look at its board or ask the user first) or its board was deleted (draw it again only if the user asks). If the reason is that no calls are left, do not try again; tell the user. Then tell the user in a few lines which screens were built and what is left.
 - One new screen, an edit, components or tokens: work as before.
 </build_screens>`
 
 // what the plugin says to a script whose screen's page is not the open one
 export const PAGE_CHANGED = 'opened another page'
 export const pageChangedReason = (pageName) => `The user ${PAGE_CHANGED}. This screen is on page "${pageName}", so nothing was drawn.`
+
+export const UNCHECKED = 'Could not be checked:'
 
 export const SKIPPED = Object.freeze({ skipped: true })
 
@@ -111,6 +113,10 @@ export function summaryOf(screens, { userStopped = false, emptyBoardsRemoved = 0
     if (stopped) parts.push(`${stopped} stopped.`)
   }
   if (emptyBoardsLeft) parts.push(`${emptyBoardsLeft} empty ${emptyBoardsLeft === 1 ? 'board was' : 'boards were'} left on the page.`)
+  // FR-8.7: so that a screen that is there is not drawn, and paid for, a second time
+  if (screens.some((s) => s.reason?.startsWith(UNCHECKED))) {
+    parts.push('A screen that could not be checked may be drawn: look at its board, or ask the user, before sending it to a Drawer again.')
+  }
   return {
     success: !userStopped && done > 0,
     message: parts.join(' '),
