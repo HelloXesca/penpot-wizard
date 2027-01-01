@@ -62,7 +62,8 @@ export async function handleCheckLayout(payload = {}) {
     const result = analyzeLayout(tree, { maxIssues: 40 });
     const { errors, warnings } = result.counts;
     const summary = errors + warnings === 0
-      ? `No layout issues found in "${target.name}" (${result.checked} shapes checked).`
+      // SRS-37 FR-9.1: a check without findings must not sound like "all that was asked for is there"
+      ? `No layout issues found in "${target.name}" (${result.checked} shapes checked). Missing parts are not checked.`
       : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,

@@ -14,6 +14,10 @@ export { ApiError };
 export function createApiFacade({ tools, ledger, guard, penpot }) {
   const names = buildFunctionNames(tools.map((t) => t.id));
   const facade = {};
+  // Calls can overlap (no await, Promise.all): the script's child order is saved by the
+  // first open call and restored by the last one.
+  let openCalls = 0;
+  let orderBefore;
 
   for (const tool of tools) {
     const fn = names.get(tool.id);
@@ -28,22 +32,27 @@ export function createApiFacade({ tools, ledger, guard, penpot }) {
 
       let ok = false;
       let flags;
-      let hasFlag = false;
-      let previous;
+      let counted = false;
       try {
         flags = penpot && penpot.flags;
-        hasFlag = !!flags && 'naturalChildOrdering' in flags;
-        previous = hasFlag ? flags.naturalChildOrdering : undefined;
         const data = parseToolArgs(tool, fn, args);
 
-        if (hasFlag) flags.naturalChildOrdering = false;
+        if (flags && 'naturalChildOrdering' in flags) {
+          if (openCalls === 0) orderBefore = flags.naturalChildOrdering;
+          openCalls += 1;
+          counted = true;
+          flags.naturalChildOrdering = false;
+        }
 
         const payload = await invokeTool(tool, fn, data, notePage(ledger));
         for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
         ok = true;
         return payload;
       } finally {
-        if (hasFlag) flags.naturalChildOrdering = previous;
+        if (counted) {
+          openCalls -= 1;
+          if (openCalls === 0) flags.naturalChildOrdering = orderBefore;
+        }
         done(ok);
         if (ok) guard.checkNow();
       }
