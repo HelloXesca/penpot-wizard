@@ -3,7 +3,7 @@
 **Document ID:** SRS-37
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
 **Version:** 0.2 (U-12 and FR-13 added; the switch file and the release check have their names)
-**Status:** For review. Nothing of it is in `develop` yet; the switch file and the release check are built on a branch (part 6.16). The three formal models pass (§8)
+**Status:** For review. The switch file and the release check are built (part 6.16). The product owner decided D-0, the order of D-2 and, for `develop`, D-3; D-1 and D-4 to D-8 are provisional. The three formal models pass (§8)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, undo), SRS-25 and SRS-36 (moving components), SRS-26 (reuse), SRS-34 (speed), [the execution plan](../plans/plan-srs-execution.md)
@@ -82,15 +82,17 @@ Not in the table: Font weight 500 with "Source Sans Pro" is refused with the lis
 
 ## 4. The switches
 
-| Feature | Switch on 1 January 2027 | Its SRS |
-|---|---|---|
-| Moving components | `src/utils/relocationSwitch.js` | SRS-25, SRS-36 |
-| Fixes by code | none yet; the engine has no button | SRS-34 phase 5 |
-| Scripts and drawing helpers | `CODE_MODE_AGENTS` in `src/codeMode/agentMode.js`; the one for the helpers comes with part 6.8 | SRS-34 phase 2 |
-| Several screens at once | `BUILD_SCREENS_AGENT_IDS` in `src/utils/screenBuild.js` | SRS-34 phase 3 |
-| Fast edits | `src/utils/fastEditSwitch.js` | SRS-34 phase 6 |
+All switches are in one file, `src/utils/switches.js` ("the switch file"), each with the numbers of its faults in §3 (part 6.16). The table of [the test guide](../../../docs/testing.md#before-a-release-to-main) says which are on. Read that table and the comments of the file only after the blind comparison.
 
-Part 6.16 brings them together (built on a branch on 1 January 2027, not merged yet) in one file, `src/utils/switches.js` ("the switch file"): `relocation`, `buildScreens`, `fastEdits`, `fixNow`, `scriptsComponentBuilder`, `scriptsModifier` and `drawingHelpers`, with the known faults as comments. So scripts have one switch per agent, and the helpers their own. The numbers of §3 (FR-1.2) are not in it yet. Read its comments, and the table of switches in `docs/testing.md`, only after the blind comparison.
+| Feature | Line of the switch file | Faults of §3 | Its SRS |
+|---|---|---|---|
+| Moving components | `relocation` | 1 to 13, 36, 37 | SRS-25, SRS-36 |
+| Fixes by code | `fixNow` | 14 to 16 | SRS-34 phase 5 |
+| Scripts and drawing helpers | `scriptsComponentBuilder`, `scriptsModifier`, `drawingHelpers` | 31, 18, 17 | SRS-34 phase 2 |
+| Several screens at once | `buildScreens` | 19 to 24 | SRS-34 phase 3 |
+| Fast edits | `fastEdits` | 25 to 30 | SRS-34 phase 6 |
+
+The lines of `fixNow`, of the two for scripts and of `drawingHelpers` are read by no code until their parts are built.
 
 ## 5. Faults that no SRS covers
 
@@ -117,7 +119,7 @@ Part 6.16 brings them together (built on a branch on 1 January 2027, not merged 
 
 ### FR-1: Switches
 
-- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file; scripts have one per agent, and the drawing helpers their own. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
+- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file, `src/utils/switches.js`; scripts have one per agent, and the drawing helpers their own. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
 - **FR-1.2 Faults beside the switch.** Each switch names its known faults: the numbers of §3. Every fault that somebody meets in a feature goes on its list, also a small one.
 - **FR-1.3 One line, one feature.** Each switch goes off by changing one line. The other features work as before. When a feature is off, no text, button or tool speaks of it.
 - **FR-1.4 Protections stay.** Switching on never removes or weakens a lock, an approval by the user, undo, the sandbox of scripts or a limit. It does not raise a limit of the product. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.
@@ -139,10 +141,10 @@ Part 6.16 brings them together (built on a branch on 1 January 2027, not merged 
 
 ### FR-4: Before a release to `main`
 
-- **FR-4.1 One answer per feature.** Before each release the product owner says yes or no for each switch. Before the answer, the list of its known faults is shown. Without an answer for every switch there is no release. This comes before the release steps of SRS-35 FR-5.2. What has no yes is off in `main`. The answers stand in `release-decisions.json`, and `npm run check:release` checks them (part 6.16, not merged yet). `npm run test:all` runs it only on `main`, on `release/*` or with `RELEASE=1`, and there is no automatic check on the server, so it is run by hand before each release. It does not see yet whether an answer is still fresh (FR-4.2): an old yes passes. Until it does, a person compares.
+- **FR-4.1 One answer per feature.** Before each release the product owner says yes or no for each switch. Before the answer, the list of its known faults is shown. Without an answer for every switch there is no release. This comes before the release steps of SRS-35 FR-5.2. What has no yes is off in `main`. The answers stand in `release-decisions.json`, and `npm run check:release` checks them (part 6.16, not merged yet). `npm run test:all` runs it only on `main`, on `release/*` or with `RELEASE=1`, and there is no automatic check on the server, so it is run by hand before each release. Each answer has its date and the commit it was given for; the check fails when `src` or the list of §3 changed since that commit (FR-4.2).
 - **FR-4.2 A fresh answer.** An answer counts for the code and the list that were shown. If either changes, the question is asked again.
 - **FR-4.3 Apart.** A yes for one feature says nothing about another. `develop` keeps its own switches.
-- **FR-4.4 Faults without a switch.** The faults of §5, and numbers 31 to 35 of §3, belong to no switch, also when a feature that has one can meet them. They are shown at the same moment and do not block the release by themselves. Whether the version in `main` has them was not checked.
+- **FR-4.4 Faults without a switch.** The faults of §5, and numbers 32 to 35 of §3, belong to no switch, also when a feature that has one can meet them. They are shown at the same moment and do not block the release by themselves. Whether the version in `main` has them was not checked.
 
 ### FR-5: Undo and saving (U-1, U-2, U-3, U-11)
 
@@ -201,14 +203,14 @@ For `develop` only, the decision of 1 January 2027 goes before the conditions fo
 | ID | Question | Recommendation | State |
 |---|---|---|---|
 | D-0 | Everything that is built is on in `develop`. Only a fault that loses or silently damages a design, outside the known ones, stops a switch. The product owner decides about each feature again before `main` | As in FR-1.1, FR-2.1, FR-2.2, FR-4.1 | Decided by the product owner, 1 January 2027 |
-| D-1 | How many tries in Penpot are enough? | 5 of 5 without a model, 3 of 3 with one, as SRS-36 AC-6 and the plan (§6) already ask | Open |
-| D-2 | What goes first if the plugin file gets too big? | The order of FR-1.5. Note: moving components takes about 20 KB, fast edits nothing and several screens 0.9 KB (SRS-34 §10 and FR-8, when they were built), so leaving out the last ones frees little | Order decided by the product owner, 1 January 2027. That the first one is kept longest is how it was passed on; to confirm |
-| D-3 | Fast edits send names and texts of layers to a company. Is the user's own setting also on from the start in `develop`? | No. The feature is there to try, and the setting stays off until the user turns it on and has read what is sent (SRS-34 FR-11.9) | Open |
-| D-4 | U-7: is a sentence in the page check enough, or should it look for the missing parts itself? | The sentence and FR-9.2 first. A check that knows the request is a feature of its own | Open |
-| D-5 | Number 35 of §3: should SRS-26 FR-1.5 also compare the places inside a part? | Yes, as a small part under SRS-26. How far is "clearly other" is measured first on the test pages of SRS-26 | Open |
-| D-6 | The spike cannot make U-1 or U-2 happen again | They stay on the list as "seen on one day, not again", with the number of tries. No repair on a guess | Open |
-| D-7 | Rules that the product owner has not decided: if in doubt a fault is new (FR-2.1); only the product owner switches on again after a stop (FR-2.3); what evidence is (FR-3.1, FR-3.3, FR-3.4); no release without an answer for every switch, and a fresh one (FR-4.1, FR-4.2); faults without a switch do not block (FR-4.4) | As written | Open |
-| D-8 | FR-5.5: after how long must drawn work be saved? | 10 s, a placeholder until the spike of FR-5.4 | Open |
+| D-1 | How many tries in Penpot are enough? | 5 of 5 without a model, 3 of 3 with one, as SRS-36 AC-6 and the plan (§6) already ask | Provisional: the recommendation |
+| D-2 | What goes first if the plugin file gets too big? | The order of FR-1.5. Note: moving components takes about 20 KB, fast edits nothing and several screens 0.9 KB (SRS-34 §10 and FR-8, when they were built), so leaving out the last ones frees little | Order decided by the product owner, 1 January 2027. Provisional: the order means that the first one is kept longest, and several screens goes first |
+| D-3 | Fast edits send names and texts of layers to a company. Is the user's own setting also on from the start in `develop`? | No. The feature is there to try, and the setting stays off until the user turns it on and has read what is sent (SRS-34 FR-11.9) | Decided for `develop`, 1 January 2027: on from the start, a stored "off" stays. Open for `main` |
+| D-4 | U-7: is a sentence in the page check enough, or should it look for the missing parts itself? | The sentence and FR-9.2 first. A check that knows the request is a feature of its own | Provisional: the recommendation |
+| D-5 | Number 35 of §3: should SRS-26 FR-1.5 also compare the places inside a part? | Yes, as a small part under SRS-26. How far is "clearly other" is measured first on the test pages of SRS-26 | Provisional: the recommendation |
+| D-6 | The spike cannot make U-1 or U-2 happen again | They stay on the list as "seen on one day, not again", with the number of tries. No repair on a guess | Provisional: the recommendation |
+| D-7 | Rules that the product owner has not decided: if in doubt a fault is new (FR-2.1); only the product owner switches on again after a stop (FR-2.3); what evidence is (FR-3.1, FR-3.3, FR-3.4); no release without an answer for every switch, and a fresh one (FR-4.1, FR-4.2); faults without a switch do not block (FR-4.4) | As written | Provisional: the recommendation |
+| D-8 | FR-5.5: after how long must drawn work be saved? | 10 s, a placeholder until the spike of FR-5.4 | Provisional: the recommendation |
 | D-9 | FR-13.1: how large may one read of a page be? | 24,000 characters, about 7,000 tokens, as SRS-8 FR-6.3 has for the skill tools. The two pages that were measured would then need at least 16 and 20 parts. An agent that reads them all can reach its limit of steps (20 for most agents; U-10), so it should read one board, not every part. AC-15 measures that | Open |
 
 ## 8. Formal verification
