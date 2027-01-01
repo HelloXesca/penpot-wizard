@@ -1,4 +1,4 @@
-// SRS-25 FR-6.2: the six health rules of the first version. Pure: each rule gives drafts from the data of
+// SRS-25 FR-6.2: the health rules. Pure: each rule gives drafts from the data of
 // sources.toDs; runHealth makes the findings, in one order for one file whatever the order of the reads (FR-4.5).
 // A finding has no layers: `subject` names the asset (SRS-26 FR-2.4).
 import { findingKey } from '../../plugin/beautyRules/shared';
@@ -8,11 +8,20 @@ import { relocationBuilt } from '../relocationSwitch';
 import { HOME, familyOf, inHome, placeKind, placesWords, strayTarget } from '../dsHome';
 import { GENERIC_NAME_WORDS } from '../surfaceTree';
 import { safeName } from '../selectionContext';
-import { colourOf, resolveThemes } from './tokenResolver';
+import { colourOf, resolveThemes, viewedSets } from './tokenResolver';
 
 export const FEW_UNITS = 5;
 export const MAX_PAIRS = 2000;
 export const THIS_FILE = 'this file';
+// The thresholds of H-2 and H-5 are placeholders, named in the rule export
+export const SYSTEM_SHARE = 0.8;
+export const SYSTEM_ASSETS = 5;
+export const GAP_MIN = 0.75;
+/** The same list as the line about states of the skill `ui-components` (FR-3.2). */
+export const INTERACTIVE = Object.freeze(['button', 'input', 'select', 'checkbox', 'radio', 'toggle', 'tab', 'link']);
+const INTERACTIVE_WORD = new RegExp(`^(${INTERACTIVE.join('|')})(s|es)?$`);
+const STATE_WORDS = { disabled: ['disabled'], focus: ['focus', 'focused'] };
+const REFERENCE = /^\{[^{}"]+\}$/;
 /** The errors of File.validate() that are about a component or a variant (D-5.2-8). */
 export const COMPONENT_ERROR = /component|variant|main|copy|instance|slot|head/i;
 const DEFAULT_NAME = new RegExp(`^(${[...GENERIC_NAME_WORDS, 'Component'].join('|')})( \\d+)?$`);
@@ -33,8 +42,8 @@ const mainOf = (ds, c) => {
 const component = (ds, c) => subjectOf(ds, 'component', c, mainOf(ds, c));
 
 /** One draft; `value` is what makes it a new finding when it changes (FR-6.7). */
-const draft = ({ level = 'warning', variant, value = variant, subject, ids = [subject.id], ratios, message, todo, measured = {} }) =>
-  ({ level, variant, value, subject, ids, ratios, message, todo, measured });
+const draft = ({ level = 'warning', variant, value = variant, subject, ids = [subject.id], ratios, message, todo, measured = {}, ask }) =>
+  ({ level, variant, value, subject, ids, ratios, message, todo, measured, ask });
 
 /** A plain component, or a variant set as one: its members by unit id (the set), in Penpot's order. */
 function unitGroups(ds) {
@@ -71,6 +80,170 @@ function outOfPlace(ds) {
     const todo = (away && WHAT_TO_DO.otherPage) || (moves && kind === 'W-2' && WHAT_TO_DO.secondBoard) || WHAT_TO_DO['H-1'];
     return draft({ variant: kind, value: `${kind}:${top.id}`, subject: component(ds, c), message, todo });
   }).filter(Boolean);
+}
+
+const foldersOf = (path) => String(path ?? '').split('/').map((p) => p.trim()).filter(Boolean);
+
+/** W-3: a colour or text style outside the first folder that at least 80% of them share. */
+function outsideSystemFolder(ds) {
+  const items = [...ds.colours.map((a) => ['colour', a]), ...ds.typographies.map((a) => ['typography', a])];
+  if (items.length < SYSTEM_ASSETS) return [];
+  const first = (a) => foldersOf(a.path)[0] ?? '';
+  const spellings = new Map();
+  for (const [, a] of items) {
+    const key = first(a).toLowerCase();
+    if (!spellings.has(key)) spellings.set(key, []);
+    spellings.get(key).push(first(a));
+  }
+  const [key, found] = [...spellings].find(([k, list]) => k && list.length >= SYSTEM_SHARE * items.length) ?? [];
+  if (!key) return [];
+  const folder = [...found].sort()[0];
+  return items.filter(([, a]) => first(a).toLowerCase() !== key).map(([type, a]) => {
+    const to = [folder, ...foldersOf(a.path)].join(' / ');
+    return draft({
+      level: 'hint', variant: 'W-3', value: `W-3:${a.path}`, subject: subjectOf(ds, type, a), measured: { to },
+      message: MESSAGES.outsideFolder(shown(a), safeName(first(a)), safeName(folder)), todo: WHAT_TO_DO.move(safeName(to)),
+    });
+  });
+}
+
+/** W-4: a component outside the folder that more than half of its family is in. */
+function outsideFamilyFolder(ds) {
+  const families = new Map();
+  for (const [unit] of unitGroups(ds)) {
+    const name = foldersOf(unit.path).at(-1) ?? foldersOf(unit.name)[0];
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!families.has(key)) families.set(key, { name, units: [] });
+    families.get(key).units.push(unit);
+  }
+  const at = (u) => foldersOf(u.path).join(' / ').toLowerCase();
+  const out = [];
+  for (const { name, units } of families.values()) {
+    const counts = new Map();
+    for (const u of units) counts.set(at(u), (counts.get(at(u)) ?? 0) + 1);
+    // no folder is no folder of the family
+    const held = units.find((u) => at(u) && counts.get(at(u)) * 2 > units.length);
+    if (!held) continue;
+    const to = foldersOf(held.path).join(' / ');
+    for (const u of units.filter((v) => at(v) !== at(held))) {
+      out.push(draft({
+        level: 'hint', variant: 'W-4', value: `W-4:${u.path}`, subject: component(ds, u), measured: { to },
+        message: MESSAGES.outsideFamily(shown(u), safeName(u.path), safeName(name), safeName(to)), todo: WHAT_TO_DO.move(safeName(to)),
+      }));
+    }
+  }
+  return out;
+}
+
+const kindOfToken = (t) => {
+  const value = String(t.value ?? '').trim();
+  if (REFERENCE.test(value)) return 'reference';
+  // a value with a reference and something else is of no kind
+  return value && !value.includes('{') ? 'plain' : null;
+};
+
+/** W-5: a plain value in a set of references, or a reference in a set of plain values. */
+function wrongKindOfSet(ds) {
+  const viewed = viewedSets(ds);
+  const out = [];
+  for (const set of ds.sets.filter((s) => viewed.has(s.setId))) {
+    const kinds = set.tokens.map((t) => [t, kindOfToken(t)]).filter(([, k]) => k);
+    if (kinds.length < SYSTEM_ASSETS) continue;
+    const role = ['reference', 'plain'].find((k) => kinds.filter(([, x]) => x === k).length >= SYSTEM_SHARE * kinds.length);
+    if (!role) continue;
+    for (const [t, kind] of kinds) {
+      if (kind === role) continue;
+      out.push(draft({
+        level: 'hint', variant: 'W-5', value: `W-5:${set.name}`, subject: tokenSubject(ds, t.name, { tokenId: t.id, setName: set.name }),
+        message: MESSAGES.wrongSet(safeName(t.name), safeName(set.name), kind === 'plain'), todo: WHAT_TO_DO.otherSet, ask: false,
+      }));
+    }
+  }
+  return out;
+}
+
+const wrongFolder = (ds) => [...outsideSystemFolder(ds), ...outsideFamilyFolder(ds), ...wrongKindOfSet(ds)];
+
+export const isInteractive = (family) => family.toLowerCase().split(/[^a-z0-9]+/).some((w) => INTERACTIVE_WORD.test(w));
+
+/** The units by family (§4 of SRS-25). */
+function familiesOf(ds) {
+  const families = new Map();
+  for (const members of unitGroups(ds)) {
+    const family = familyOf(members[0].path, members[0].name);
+    if (!family) continue;
+    const key = family.toLowerCase();
+    if (!families.has(key)) families.set(key, { family, units: [] });
+    families.get(key).units.push(members);
+  }
+  return [...families.values()];
+}
+
+/** The combinations of a variant set that do not exist, when only a few are missing; else null. */
+function gapsOf(members) {
+  const props = members.map((m) => m.props).filter(Boolean);
+  const keys = Object.keys(props[0] ?? {}).sort();
+  if (keys.length < 2) return null;
+  const valuesOf = (p) => keys.map((k) => String(p[k] ?? ''));
+  const values = keys.map((k, i) => [...new Set(props.map((p) => valuesOf(p)[i]))].sort());
+  const total = values.reduce((n, list) => n * list.length, 1);
+  const have = new Set(props.map((p) => JSON.stringify(valuesOf(p))));
+  if (have.size >= total || have.size < GAP_MIN * total) return null;
+  const all = values.reduce((rows, list) => rows.flatMap((row) => list.map((v) => [...row, v])), [[]]);
+  const missing = all.filter((row) => !have.has(JSON.stringify(row))).map((row) => row.map((v, i) => `${keys[i]}=${v}`).join(', '));
+  return { total, missing };
+}
+
+function missingStates(ds) {
+  const out = [];
+  const todo = WHAT_TO_DO['H-5'];
+  for (const { family, units } of familiesOf(ds)) {
+    const members = units.flat().sort(byId);
+    // a single component has no states to compare
+    if (isInteractive(family) && members.length > 1) {
+      const words = new Set(members.flatMap((m) => [labelOf(m), ...Object.values(m.props ?? {})])
+        .flatMap((text) => String(text).toLowerCase().split(/[^a-z]+/)));
+      const missing = Object.keys(STATE_WORDS).filter((state) => !STATE_WORDS[state].some((w) => words.has(w))).sort();
+      if (missing.length) {
+        out.push(draft({
+          level: 'hint', variant: 'states', value: `states:${missing.join()}`, subject: component(ds, members[0]),
+          message: MESSAGES.noState(safeName(family), missing), todo,
+        }));
+      }
+    }
+    for (const list of units.filter((u) => u[0].set)) {
+      const gaps = gapsOf(list);
+      if (!gaps) continue;
+      out.push(draft({
+        level: 'hint', variant: 'gaps', value: `gaps:${gaps.missing.join(';')}`, subject: component(ds, list[0]), todo,
+        message: MESSAGES.gaps(safeName(family), gaps.total - gaps.missing.length, gaps.total, gaps.missing.map((m) => safeName(m))),
+      }));
+    }
+  }
+  return out;
+}
+
+const DOCUMENTATION = [HOME.documentation, HOME.documentationOld].map((n) => n.toLowerCase());
+
+function notDocumented(ds) {
+  const out = [];
+  const homePages = new Set((ds.home.places ?? []).map((p) => p.pageId));
+  const documented = ds.pages.some((p) => homePages.has(p.id) && (p.boards ?? []).some((b) => DOCUMENTATION.includes(String(b.name).trim().toLowerCase())));
+  // a home that was not found from every component says nothing about its boards
+  if (ds.homeKnown && !documented) {
+    out.push(draft({
+      level: 'hint', variant: 'board', subject: subjectOf(ds, 'library', { id: ds.file.id, name: THIS_FILE }),
+      message: MESSAGES.noBoard, todo: WHAT_TO_DO.noBoard,
+    }));
+  }
+  for (const { family, units } of familiesOf(ds)) {
+    if (!isInteractive(family)) continue;
+    for (const members of units.filter((u) => u.every((m) => !String(m.note ?? '').trim()))) {
+      out.push(draft({ level: 'hint', variant: 'note', subject: component(ds, members[0]), message: MESSAGES.noNote(shown(members[0])), todo: WHAT_TO_DO['H-9'] }));
+    }
+  }
+  return out;
 }
 
 function unclearNames(ds) {
@@ -263,10 +436,13 @@ function brokenInPenpot(ds) {
 
 export const HEALTH_RULES = Object.freeze([
   { id: 'H-1', area: 'place', run: outOfPlace, needsSystem: true },
+  { id: 'H-2', area: 'place', run: wrongFolder, needsSystem: true },
   { id: 'H-3', area: 'names', run: unclearNames, needsSystem: true },
   { id: 'H-4', area: 'duplicates', run: duplicates, needsSystem: true },
+  { id: 'H-5', area: 'variants', run: missingStates, needsSystem: true },
   { id: 'H-6', area: 'tokens', run: brokenTokens },
   { id: 'H-8', area: 'contrast', run: lowContrast, needsSystem: true },
+  { id: 'H-9', area: 'documentation', run: notDocumented, needsSystem: true },
   { id: 'H-10', area: 'integrity', run: brokenInPenpot },
 ]);
 
@@ -294,8 +470,9 @@ export function runHealth(ds, { rules, anySize = false } = {}) {
   const seen = new Set();
   for (const rule of HEALTH_RULES) {
     if ((rules && !rules.includes(rule.id)) || (few && rule.needsSystem)) continue;
-    const own = rule.run(ds, resolved).map(({ level, variant, value, subject, ids, ratios, message, todo, measured }) => ({
+    const own = rule.run(ds, resolved).map(({ level, variant, value, subject, ids, ratios, message, todo, measured, ask }) => ({
       rule: rule.id, level, variant, area: rule.area, shapes: [], subject, message, fix: { text: todo }, measured,
+      ...(ask === false ? { ask } : {}),
       key: findingKey({ rule: rule.id, variant: value, shapeIds: ids, ...(ratios ? { ratios } : {}) }),
     }));
     own.sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || compare(labelOf(a.subject), labelOf(b.subject)) || compare(a.key, b.key));

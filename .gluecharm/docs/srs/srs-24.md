@@ -1094,10 +1094,13 @@ Draft texts, for the product owner to review. At most 90 characters each. Some r
 | R-5 | Detached by the agent | Later changes to the component do not reach it. |
 | R-6 | Value has a token | When the token changes, this value stays behind. |
 | H-1 | Component out of place | People and agents look in one place, miss it there, and build it again. |
+| H-2 | Wrong folder or set | People look in the other folder and do not find it. |
 | H-3 | Unclear name | People cannot find it by its name, so they build it again. |
 | H-4 | Duplicate in the system | Some people use one and some the other, so the design drifts apart. |
+| H-5 | Missing variants or states | People draw the missing state by hand, each time a little differently. |
 | H-6 | Broken token | What uses this token can get a wrong value, or none. |
 | H-8 | Low contrast between roles | Text in these colours is hard to read wherever the pair is used. |
+| H-9 | Not documented | People have to guess when and how to use it. |
 | H-10 | Broken in Penpot | Copies may no longer follow the component. |
 | J:proximity | Related items apart | People connect items with the wrong neighbour. |
 | J:structure | Unclear structure | People cannot see how the content is organised. |

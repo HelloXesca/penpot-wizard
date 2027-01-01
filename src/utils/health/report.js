@@ -8,19 +8,22 @@ import { ruleName } from '../beautyRulesInfo';
 import { cleanLine, subjectPart } from '../beautySuggestions';
 import { safeName } from '../selectionContext';
 import { groupId } from '../findingGroups';
-import { homeText, mixedFile } from '../dsHome';
+import { familyOf, homeText, mixedFile } from '../dsHome';
 import { relocationBuilt } from '../relocationSwitch';
-import { fewUnits } from './rules';
+import { fewUnits, isInteractive } from './rules';
 import { viewedSets } from './tokenResolver';
 
 export { areaText, headlineText };
 
 export const AREAS = Object.freeze([
-  { id: 'place', rules: ['H-1'], reads: ['names', 'places'], items: 'components', few: true },
+  // H-2 reads the tokens for W-5
+  { id: 'place', rules: ['H-1', 'H-2'], reads: ['names', 'places', 'tokens'], items: 'components', few: true },
   { id: 'names', rules: ['H-3'], reads: ['names', 'extras'], items: 'components', few: true },
   { id: 'duplicates', rules: ['H-4'], reads: ['names', 'extras'], items: 'assets', few: true },
+  { id: 'variants', rules: ['H-5'], reads: ['names', 'extras'], items: 'variants', few: true },
   { id: 'tokens', rules: ['H-6'], reads: ['tokens'], items: 'tokens' },
   { id: 'contrast', rules: ['H-8'], reads: ['tokens'], items: 'pairs', few: true },
+  { id: 'documentation', rules: ['H-9'], reads: ['names', 'places'], items: 'components', few: true },
   { id: 'integrity', rules: ['H-10'], reads: ['names', 'errors', 'places'], items: 'integrity' },
 ].map((a) => Object.freeze({ ...a, name: AREA_NAMES[a.id] })));
 
@@ -80,16 +83,17 @@ function hasItems(area, ds) {
     case 'assets': return assetCount(ds) > 0;
     case 'tokens': return viewedCount(ds) > 0;
     case 'pairs': return ds.coverage.pairs > 0;
+    case 'variants': return ds.components.some((c) => c.set || isInteractive(familyOf(c.path, c.name)));
     default: return ds.components.length > 0 || ds.errors.length > 0;
   }
 }
 
 const labelOf = (s) => (s.path ? `${s.path} / ${s.name}` : s.name);
-const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-1': 2, 'H-3': 3, 'H-4': 3 };
+const RANK = { 'H-6': 0, 'H-10': 0, 'H-8': 1, 'H-5': 1, 'H-1': 2, 'H-2': 2, 'H-3': 3, 'H-4': 3, 'H-9': 3 };
 const LEVEL_RANK = { warning: 0, hint: 1 };
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** FR-4.6: broken, then contrast, then place, then the rest; Warnings first; then the name (D-5.2-11). */
+/** FR-4.6: broken, then contrast and states, then place, then the rest; Warnings first; then the name (D-5.2-11). */
 export const fixOrder = (findings) => [...findings].sort((a, b) => RANK[a.rule] - RANK[b.rule]
   || LEVEL_RANK[a.level] - LEVEL_RANK[b.level]
   || compare(labelOf(a.subject), labelOf(b.subject))

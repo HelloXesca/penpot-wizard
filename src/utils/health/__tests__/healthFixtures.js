@@ -33,7 +33,7 @@ export function ds({ components = plainFive(), colours = [], typographies = [], 
     items,
     tops,
     names: {
-      components: components.map(({ id, name, path, set: s }) => ({ id, name, path, set: s })),
+      components: components.map(({ id, name, path, set: s, props, note }) => ({ id, name, path, set: s, props, note })),
       colors: colours,
       typographies: typographies.map(({ id, name, path, fontFamily, fontSize }) => ({ id, name, path, fontFamily, fontSize })),
     },

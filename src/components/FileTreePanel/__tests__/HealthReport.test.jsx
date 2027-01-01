@@ -99,6 +99,18 @@ describe('SRS-25 FR-4.8 the report view', () => {
     expect(text()).toContain('Component out of place')
   })
 
+  it('AC-10 (FR-4.7): H-5 offers Ask the agent; a token in the wrong kind of set only says what to do', () => {
+    const roles = [...Array.from({ length: 5 }, (_, i) => token(`role.${i}`, `{base.${i}}`)), token('odd', '#0000ff')]
+    const input = ds({
+      components: [...plainFive(), comp('a', 'Button / A'), comp('b', 'Button / B')],
+      sets: [set('light', roles)],
+    })
+    show({ report: reportOf(READ, false, input) })
+    expect(inside(findingOf('Missing variants or states'), 'Ask the agent')).toBeDefined()
+    expect(findingOf('Wrong folder or set').textContent).toContain("Move it to a set of its kind")
+    expect(inside(findingOf('Wrong folder or set'), 'Ask the agent')).toBeUndefined()
+  })
+
   it('AC-10 (FR-4.7): each finding has the button of FR-6.2: Ask the agent, or none for H-1 and H-10', () => {
     show({ report: reportOf() })
     expect(inside(findingOf('Broken token'), 'Ask the agent')).toBeDefined()
@@ -128,7 +140,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
 
   it('AC-8: a partial area is never shown as healthy, and the headline lists what is missing', () => {
     show({ report: reportOf({ ...READ, tokens: 'failed' }) })
-    expect(text()).toContain('Partial. Not read in full: Tokens, Contrast.')
+    expect(text()).toContain('Partial. Not read in full: Place, Tokens, Contrast.')
     expect(text()).toContain('Tokens: partial. Could not be read.')
     expect(text()).not.toContain('Tokens: healthy')
   })

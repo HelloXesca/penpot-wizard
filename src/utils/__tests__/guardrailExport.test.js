@@ -13,7 +13,7 @@ import { judgementBlock } from '../guardrailExport';
 import { lintFixtures, lintFixture, confirmedRun, confirmedOpts, opinionRun } from '../guardrailExportFixtures';
 import { lintDesign } from '../../plugin/beautyLint';
 
-const PINNED_VERSION = '1.1h8xclh';
+const PINNED_VERSION = '1.yz8o1f';
 const exp = buildGuardrailExport();
 const byId = Object.fromEntries(exp.rules.map((r) => [r.id, r]));
 const samples = exp.rules.flatMap((r) => r.levels.map((l) => ({ rule: r, ...l })));
@@ -32,8 +32,8 @@ describe('SRS-20 AC-15 FR-13.3 version', () => {
 });
 
 describe('SRS-20 AC-15 FR-13.3 rules', () => {
-  it('SRS-20 AC-15 FR-13.3 has the 55 rules in registry order, with slug and name', () => {
-    expect(exp.rules).toHaveLength(55);
+  it('SRS-20 AC-15 FR-13.3 has the 58 rules in registry order, with slug and name', () => {
+    expect(exp.rules).toHaveLength(58);
     expect(exp.rules.map((r) => r.id)).toEqual(GUARDRAIL_RULES.map((r) => r.id));
     for (const [i, r] of exp.rules.entries()) {
       expect(r.slug).toBe(ruleSlug(r.id));
@@ -41,10 +41,10 @@ describe('SRS-20 AC-15 FR-13.3 rules', () => {
     }
   });
 
-  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 86 samples, 48 lint, 38 opinion, 4 confirmed', () => {
+  it('SRS-20 AC-15 FR-13.3 lists exactly the reported levels: 89 samples, 51 lint, 38 opinion, 4 confirmed', () => {
     for (const rule of GUARDRAIL_RULES) expect(byId[rule.id].levels.map((l) => l.level)).toEqual(rule.reports);
-    expect(samples).toHaveLength(86);
-    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(48);
+    expect(samples).toHaveLength(89);
+    expect(samples.filter((s) => s.rule.type === 'lint')).toHaveLength(51);
     expect(samples.filter((s) => s.rule.type === 'opinion')).toHaveLength(38);
     expect(samples.filter((s) => s.confirmed)).toHaveLength(4);
     expect(byId['B-3'].levels.map((l) => l.level)).toEqual(['warning']);

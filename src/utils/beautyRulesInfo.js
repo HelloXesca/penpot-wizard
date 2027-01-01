@@ -71,14 +71,20 @@ export const BEAUTY_RULES = [
     description: 'A corner radius, gap, padding, font size or stroke width equals an active token of that type, but no token is applied.' },
   { id: 'H-1', group: 'health', name: 'Component out of place', levels: ['warning'], show: true, suggest: false,
     description: 'A component is not in the home of the design system.' },
+  { id: 'H-2', group: 'health', name: 'Wrong folder or set', levels: ['hint'], show: true, showHint: false, suggest: false,
+    description: "A colour, text style or component is outside the folder of its system or family, or a token is in a set of the other kind." },
   { id: 'H-3', group: 'health', name: 'Unclear name', levels: ['warning', 'hint'], show: true, showHint: false, suggest: false,
     description: 'A component has a default name, an empty part, a family written in two ways, or a variant name that Penpot calls invalid.' },
   { id: 'H-4', group: 'health', name: 'Duplicate in the system', levels: ['warning', 'hint'], show: true, showHint: false, suggest: true,
     description: 'Two assets have the same folder and name, colours of one folder have one value, or two text styles are equal.' },
+  { id: 'H-5', group: 'health', name: 'Missing variants or states', levels: ['hint'], show: true, showHint: false, suggest: false,
+    description: 'An interactive family has no focus or disabled state, or a variant set has a few combinations missing.' },
   { id: 'H-6', group: 'health', name: 'Broken token', levels: ['warning'], show: true, suggest: true,
     description: 'A token refers to a token that does not exist or to itself, or has no value in a theme.' },
   { id: 'H-8', group: 'health', name: 'Low contrast between roles', levels: ['warning', 'hint'], show: true, showHint: false, suggest: true,
     description: 'A text colour token on a surface colour token is below 4.5:1 in a theme.' },
+  { id: 'H-9', group: 'health', name: 'Not documented', levels: ['hint'], show: true, showHint: false, suggest: false,
+    description: 'The design system has no documentation board, or an interactive component has no note.' },
   { id: 'H-10', group: 'health', name: 'Broken in Penpot', levels: ['warning'], show: true, suggest: true,
     description: 'A component has no main component, or Penpot reports an error about a component or variant.' },
 ];
@@ -97,7 +103,7 @@ export const isReuseRule = (id) => ruleInfo(id).group === 'reuse';
 
 export const isHealthRule = (id) => ruleInfo(id).group === 'health';
 /** SRS-25 FR-6.2: the health findings whose main button is "Ask the agent". */
-export const asksAgent = (f) => isHealthRule(f?.rule) && f.rule !== 'H-1' && f.rule !== 'H-10';
+export const asksAgent = (f) => isHealthRule(f?.rule) && f.rule !== 'H-1' && f.rule !== 'H-10' && f.ask !== false;
 /** SRS-25 FR-6.5: never sent to the agent after a turn, whatever their switches say. H-3 until AC-15 has its rates. */
 export const HEALTH_NOT_SENT = Object.freeze(['H-1', 'H-3']);
 

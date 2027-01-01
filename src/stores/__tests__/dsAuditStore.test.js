@@ -16,7 +16,7 @@ import { takeDsBaseline } from '@/plugin/dsReads'
 import { $dsHome } from '../dsHomeStore'
 import { $beautyFile, ignoreFindings, restoreIgnored } from '../beautyLintStore'
 import { $guardrailsV2 } from '../settingsStore'
-import { withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
+import { withLevelSwitch, withTypeOn, emptyGuardrailsV2 } from '@/utils/guardrailSettings'
 
 let fake
 let calls
@@ -181,7 +181,7 @@ describe('SRS-25 FR-4 the audit', () => {
       return reply
     }
     await runAudit()
-    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(6).fill('partial'))
+    expect($dsAudit.get().report.areas.map((a) => a.state)).toEqual(Array(8).fill('partial'))
   })
 
   it('AC-8: an edit after the report marks it "May be out of date", and Check again clears it', async () => {
@@ -297,6 +297,20 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect(result.fresh.filter((f) => f.level === 'warning').map(nameOf)).toEqual(['H-4 Accent'])
     expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
     expect($healthTurn.get()).toMatchObject({ turnId: 1, findings: result.fresh })
+  })
+
+  it('AC-15 (FR-6.5): a new H-5 Hint is not sent to the agent', async () => {
+    // the switch "Show me" brings the rule into the check after a turn; Send to agent stays off
+    $guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'H-5', 'hint', 'show', true))
+    const result = await turn((lib) => {
+      for (const name of ['Button / A', 'Button / B']) {
+        const main = fake.penpot.createBoard()
+        main.name = name
+        lib.createComponent([main])
+      }
+    })
+    expect(result.fresh.map((f) => f.rule)).toContain('H-5')
+    expect(result.send.map((f) => f.rule)).not.toContain('H-5')
   })
 
   it('AC-15 (FR-6.7): a problem that was there before the turn is not new', async () => {
