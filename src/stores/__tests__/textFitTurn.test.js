@@ -49,8 +49,6 @@ vi.mock('@/stores/activeConversationStore', async () => {
 vi.mock('@/utils/pluginUtils', () => ({
   sendMessageToPlugin: async (type, payload) => {
     const { dispatchClientQuery } = await import('@/plugin/dispatch')
-    const { turnMisfits } = await import('@/plugin/textFit')
-    if (type === 'TEXT_FIT') return { success: true, payload: turnMisfits() }
     return dispatchClientQuery(type, payload)
   },
 }))

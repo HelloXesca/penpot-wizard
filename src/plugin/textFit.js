@@ -4,6 +4,7 @@ import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
 import { takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
+import { linesBox } from './beautyRules/containers';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
 const MAX_TEXTS = 50;
@@ -18,7 +19,16 @@ let turn = new Map(); // id -> the text as the agent left it
 let turnKey = null;
 
 const shapeOf = (id) => pp()?.currentPage?.getShapeById(id);
-const stamp = (s) => [s.characters, s.fontSize, s.width, s.height, s.growType].join('\n');
+// the text and what gives it its room: one that was changed since is not the one the agent left
+const STAMPED = ['characters', 'fontSize', 'fontId', 'fontFamily', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'width', 'height', 'growType'];
+const stamp = (s) => STAMPED.map((k) => s[k]).join('\n');
+const NAMES = 5;
+const short = (name) => (name.length > 40 ? `${name.slice(0, 37)}...` : name);
+
+function hidden(shape) {
+  for (let s = shape; s; s = s.parent) if (s.hidden) return true;
+  return false;
+}
 
 function note(seen, shape) {
   if (shape?.type === 'text' && !seen.has(shape.id)) seen.set(shape.id, shape.growType);
@@ -26,25 +36,29 @@ function note(seen, shape) {
 
 /** FR-7.1 against the own box: the width unless it grows in width, the height only when fixed. */
 function misfit(s) {
-  const tb = s.textBounds;
-  if (s.rotation || !(tb && tb.width > 0 && tb.height > 0)) return { notMeasured: true };
+  const bounds = s.textBounds;
+  if (s.rotation || !(bounds && bounds.width > 0 && bounds.height > 0)) return { notMeasured: true };
+  const tb = linesBox(bounds, s.fontSize, s.lineHeight);
   const out = (a, al, b, bl) => {
     const over = Math.max(a - b, b + bl - (a + al));
     return over > EPS ? Math.ceil(over) : 0;
   };
   const overW = s.growType === 'auto-width' ? 0 : out(s.x, s.width, tb.x, tb.width);
-  const overH = s.growType === 'fixed' ? out(s.y, s.height, tb.y, tb.height) : 0;
+  // by height alone: where the bounds start depends on the letters
+  const overH = s.growType === 'fixed' && tb.height - s.height > EPS ? Math.ceil(tb.height - s.height - EPS) : 0;
   return overW || overH ? { ...(overW && { overW }), ...(overH && { overH }) } : null;
 }
 
-const quoted = (list) => list.map((t) => `"${t.name}"`).join(', ');
+// the first few, and how many there are besides
+const listed = (list, say1) => `${list.slice(0, NAMES).map(say1).join(', ')}${list.length > NAMES ? ` and ${list.length - NAMES} more` : ''}`;
+const quoted = (list) => listed(list, (t) => `"${short(t.name)}"`);
 
 function say(list, more) {
   const over = list.filter((t) => t.overW || t.overH);
   const parts = [];
   if (over.length) {
-    const by = over.map((t) => `"${t.name}" (${[t.overW && `${t.overW} px too wide`, t.overH && `${t.overH} px too tall`].filter(Boolean).join(', ')})`);
-    parts.push(`The words do not fit the box of ${by.join(', ')}. Set growType "auto-height", make the box bigger, or make the words shorter or smaller.`);
+    const by = listed(over, (t) => `"${short(t.name)}" (${[t.overW && `${t.overW} px too wide`, t.overH && `${t.overH} px too tall`].filter(Boolean).join(', ')})`);
+    parts.push(`The words do not fit the box of ${by}. Set growType "auto-height", make the box bigger, or make the words shorter or smaller.`);
   }
   const stopped = list.filter((t) => t.stoppedGrowing);
   if (stopped.length) parts.push(`No longer grows with its words: ${quoted(stopped)}. Set growType again unless you meant it.`);
@@ -64,7 +78,7 @@ function measure(seen, { waited, made = new Set(), script = false }) {
   let more = 0;
   for (const [id, before] of seen) {
     const s = shapeOf(id);
-    if (s?.type !== 'text') continue;
+    if (s?.type !== 'text' || hidden(s)) continue;
     if (++count > MAX_TEXTS) { more += 1; continue; }
     const found = waited === 'ok' ? misfit(s) : { notMeasured: true };
     turn.set(id, stamp(s));
@@ -152,9 +166,9 @@ export function turnMisfits() {
   const names = [];
   for (const [id, left] of turn) {
     const s = shapeOf(id);
-    if (s?.type !== 'text' || stamp(s) !== left) continue;
+    if (s?.type !== 'text' || hidden(s) || stamp(s) !== left) continue;
     const found = misfit(s);
     if (found && !found.notMeasured) names.push(s.name);
   }
-  return { names };
+  return names.length ? { names: names.slice(0, NAMES).map(short), more: Math.max(0, names.length - NAMES) } : {};
 }

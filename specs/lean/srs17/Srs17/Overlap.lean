@@ -54,4 +54,36 @@ example : collide 5 ⟨0, 0, 1000, 1000⟩ ⟨1000, 0, 2000, 1000⟩ = false := 
 example : overflows 5 ⟨0, 0, 12000, 3200⟩ ⟨800, 800, 12100, 2400⟩ = true := by decide
 example : overflows 5 ⟨0, 0, 12000, 3200⟩ ⟨800, 800, 11200, 2400⟩ = false := by decide
 
+/-! ## Height of a text against its own box (FR-7.1)
+
+`textBounds` are as tall as the letters, which is taller than a line when the line height is small.
+So a text is measured by its lines: `line` is font size x line height, `h` the height of the bounds. -/
+
+/-- Lines of a text: `h / line`, rounded half up, at least one. -/
+def lines (h line : Int) : Int := if (2 * h + line) / (2 * line) < 1 then 1 else (2 * h + line) / (2 * line)
+
+def linesHeight (h line : Int) : Int := if h ≤ lines h line * line then h else lines h line * line
+
+def tooTall (eps box h line : Int) : Bool := decide (eps < linesHeight h line - box)
+
+theorem linesHeight_le_bounds (h line : Int) : linesHeight h line ≤ h := by
+  unfold linesHeight; split <;> omega
+
+/-- One line (bounds under 1.5 lines) in a box that holds the line is quiet, however tall its letters. -/
+theorem one_line_quiet (eps box h line : Int) (hl : 0 < line) (h1 : 2 * h < 3 * line)
+    (fits : line ≤ box + eps) : tooTall eps box h line = false := by
+  have hq : (2 * h + line) / (2 * line) < 2 := Int.ediv_lt_of_lt_mul (by omega) (by omega)
+  have hn : lines h line = 1 := by unfold lines; split <;> omega
+  have : linesHeight h line ≤ line := by unfold linesHeight; rw [hn]; split <;> omega
+  simp [tooTall]; omega
+
+/- Real numbers: 20 px and 28 px at line height 1.2, and 20 px at 1 and 1.5. -/
+example : tooTall 5 2400 2600 2400 = false := by decide
+example : tooTall 5 3400 3600 3360 = false := by decide
+example : tooTall 5 3400 6960 3360 = true := by decide
+example : tooTall 5 2400 4600 2400 = true := by decide
+example : tooTall 5 2000 2600 2000 = false := by decide
+example : tooTall 5 3000 2600 3000 = false := by decide
+example : tooTall 5 2000 4400 2000 = true := by decide
+
 end Srs17.Overlap

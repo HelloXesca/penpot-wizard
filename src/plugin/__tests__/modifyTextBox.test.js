@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { dispatchClientQuery } from '../dispatch'
+import { applyModifyParamsToShape } from '../drawHandlers/helpers'
 import { ClientQueryType as T } from '@/types/types'
 
 afterEach(() => { delete globalThis.penpot })
@@ -30,6 +31,30 @@ describe('SRS-40 AC-1 modify-text and the box of a text', () => {
       expect(box).toEqual(['auto-height', width, 24])
       expect(reply.payload.heightNotUsed).toBeUndefined()
     }
+  })
+
+  it('auto-width asked for together with a width: the result says what it became', async () => {
+    const { box, reply } = await modify('auto-height', { growType: 'auto-width', width: 200 })
+    expect(box).toEqual(['auto-height', 200, 24])
+    expect(reply.payload.notAutoWidth).toBe(true)
+    expect(reply.message).toContain('not auto-width')
+  })
+
+  it('a width together with a "fill" layout field: the resize comes first, so the fill stays', async () => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    const board = fake.penpot.createBoard()
+    board.addFlexLayout()
+    const text = fake.penpot.createText('Own style text')
+    board.appendChild(text)
+    text.growType = 'auto-height'
+    const order = []
+    const layout = { set horizontalSizing(v) { order.push(`fill:${v}`) } }
+    const seen = new Proxy(fake.penpot.currentPage.getShapeById(text.id), {
+      get: (o, k) => (k === 'resize' ? (...a) => { order.push('resize'); o.resize(...a) } : k === 'layoutChild' ? layout : o[k]),
+    })
+    applyModifyParamsToShape(seen, { width: 200, layoutChild: { horizontalSizing: 'fill' } })
+    expect(order).toEqual(['resize', 'fill:fill'])
   })
 
   it.each(['auto-width', 'auto-height'])('%s with a height does not use it, and says so', async (growType) => {

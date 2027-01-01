@@ -177,7 +177,7 @@ export function writeReport(done, shape, params) {
   return { message: `${done}, but ${what} ${verb} not applied.`, extra: { notApplied: missed.map(([key]) => key) } };
 }
 
-export function setParamsToShape(shape, params) {
+export function setParamsToShape(shape, params, grows = false) {
   checkLayoutCell(params.layoutCell, params.parentId, shape);
   const resolved = resolveLibraryColors(params);
   const { parentX, parentY, parentId, parentIndex, width, height, layoutChild, layoutCell, tokens, typographyId, libraryId, ...withInputOnly } = resolved.params;
@@ -204,6 +204,8 @@ export function setParamsToShape(shape, params) {
 
   if (width || height) {
     shape.resize(width ?? shape.width, height ?? shape.height);
+    // SRS-40 FR-1.2: before the layout fields, as `resize` takes a "fill" off them
+    if (grows) shape.growType = 'auto-height';
   }
 
   let arrivedInGrid = false; // a new child of a grid: placeInParent gave it its cell
@@ -315,11 +317,11 @@ const GROWING = ['auto-width', 'auto-height'];
 // box grow in height only), so a growing box is not resized with the other properties
 function splitBox(shape, params) {
   if (shape.type !== PenpotShapeType.TEXT || !GROWING.includes(params.growType ?? shape.growType)) return { params };
-  const { width, height, ...rest } = params;
-  return { params: rest, width, height };
+  const { height, ...rest } = params;
+  return { params: rest, grows: !!rest.width, height };
 }
 
-/** `notes.heightNotUsed` is set when a height was given for a box that grows with its words. */
+/** `notes.heightNotUsed` and `notes.notAutoWidth` say what of a growing box was not done as asked. */
 export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = [], notes = {}) {
   if (!params || typeof params !== 'object') {
     return shape;
@@ -412,11 +414,8 @@ export function applyModifyParamsToShape(shape, params = {}, paramsToRemove = []
     return shape;
   }
   const box = splitBox(shape, filteredParams);
-  setParamsToShape(shape, box.params);
-  if (box.width) {
-    shape.resize(box.width, shape.height);
-    shape.growType = 'auto-height';
-  }
+  setParamsToShape(shape, box.params, box.grows);
+  if (box.grows && filteredParams.growType === 'auto-width') notes.notAutoWidth = true;
   if (box.height) notes.heightNotUsed = true;
   return shape;
 }
