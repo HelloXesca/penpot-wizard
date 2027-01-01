@@ -204,11 +204,13 @@ export function mayGo(lock, verdicts, when = 'found') {
 function changedElsewhere(lock, reads, verdicts) {
   const around = aroundOf(lock, reads);
   const asked = new Set(lock.units.filter((u) => unsettled(verdicts[u.id])).map((u) => u.p));
-  const sets = lock.units.filter((u) => u.bare && around.left.has(u.id));
+  // only a layout moves anything when a set leaves
+  const sets = lock.units.filter((u) => u.bare && u.l && around.left.has(u.id));
   return lock.units.some((u) => {
     const read = reads[u.id];
     const kept = lock.rest?.[u.p];
-    // a component that was moved and checked, and since then deleted, moved on or resized
+    // a component that was deleted, or was moved and checked and since then moved on or resized
+    if (!read?.main) return true;
     if (u.st === 'checked' && (verdicts[u.id].state === 'gone' || !sameBox(read.main.box.slice(2), u.box.slice(2)))) return true;
     return !!u.s && !asked.has(u.p) && !reflowedBy(sets, u) && !!read && !!kept && !read.gone && !asKept(read, kept, around);
   });

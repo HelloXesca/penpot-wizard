@@ -231,6 +231,19 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect([out.summary.elsewhere, answers(out.summary).restore]).toEqual([true, false])
   })
 
+  it('FR-3.4: the component in progress that somebody deletes takes the version away', () => {
+    const units = [unit(), unit({ id: 'x' })]
+    const out = judge({ file: lock(units) }, { m: read(HOLE), x: read({ ...HOLE, main: null }) })
+    expect(answers(out.summary).restore).toBe(false)
+  })
+
+  it.each([[null, false], [{}, true]])('FR-3.4: a screen a set left is not compared only where it has a layout (%j)', (l, restore) => {
+    const other = { s: rest, o: { ...rest, kids: [['q', 0, 0, 10, 10, 0]] } }
+    const units = [unit(), unit({ id: 'q', p: 'o', s: 'o', bare: true, copy: null, st: 'checked', l })]
+    const q = read({ main: { parent: 'home', box: [-600, 0, 120, 40, 0] }, f: [99, 30, 600, 600, 0, 0, 0], copies: [], kids: [] })
+    expect(answers(judge({ file: lock(units, { rest: other }) }, { m: read(HOLE), q }).summary).restore).toBe(restore)
+  })
+
   it('with nothing unfinished and no version, says why', () => {
     const none = interruptedText({ moved: 1, total: 2, faults: [] }, { go: true, restore: false, back: false })
     expect(none.note).toContain("so the plugin doesn't restore a version")
