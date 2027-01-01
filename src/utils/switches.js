@@ -25,7 +25,7 @@ export const SWITCHES = Object.freeze({
   // four equal texts becomes 15 px (real-s7-6); the plugin closed during a fix can leave undo dead for about a
   // minute. SRS-34 §10.
   // SRS-37 faults: 14-16.
-  fixNow: false,
+  fixNow: true,
   // Scripts for the Component Builder. Known faults: missed its 20% mark (18% faster, 41% cheaper); opens another
   // page and does not come back (older fault).
   // SRS-37 faults: 31.

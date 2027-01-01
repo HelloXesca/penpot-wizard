@@ -3,7 +3,9 @@ import { useStore } from '@nanostores/react'
 import BeautyUnitTree from './BeautyUnitTree'
 import { Section, IgnoredGroups, Collapsible } from './FindingSections'
 import { $beautyLint, $beautyView, $beautyPage, checkAgain } from '@/stores/beautyLintStore'
-import { $fix, clearFixResult } from '@/stores/fixStore'
+import { $fix, $moveRunning, FIX_NOW_ID, clearFixResult, fixNow, refusalOf, refusalOfText } from '@/stores/fixStore'
+import { fixNowBuilt } from '@/utils/fixNowSwitch'
+import { FIX_ACTIONS } from '@/utils/fixPlan'
 import { notComparedText } from '@/utils/reuseAssets'
 import { routeShow } from '@/utils/guardrailRouting'
 import { $isStreaming } from '@/stores/streamingMessageStore'
@@ -15,7 +17,7 @@ import { lintWanted } from '@/utils/guardrailRouting'
 import { fixRequest } from '@/utils/beautySuggestions'
 import { placesText } from '@/utils/fixActions'
 import { requestCards } from '@/utils/findingGroups'
-import { PAGE, scopeText } from '@/assets/reviewTexts'
+import { FIX_NOW, PAGE, scopeText } from '@/assets/reviewTexts'
 import { refreshLibraryLists } from '@/stores/reuseSource'
 import { showInChat } from '@/stores/aiReviewStore'
 import { useAiBox } from './useAiBox'
@@ -30,6 +32,7 @@ const BeautyList = forwardRef(function BeautyList({ onClose, onKeyDown, onAsk, o
   const page = useStore($beautyPage)
   const box = useAiBox()
   const fix = useStore($fix)
+  const moving = useStore($moveRunning)
   // SRS-26 FR-4.6: opening the list sees a library connected or disconnected since; a change starts a check
   useEffect(() => { refreshLibraryLists() }, [])
   const [unitSwitch, setByUnit] = useState(false)
@@ -41,6 +44,12 @@ const BeautyList = forwardRef(function BeautyList({ onClose, onKeyDown, onAsk, o
   // SRS-25 FR-6.5: the health Warnings are asked for too; fixRequest leaves H-1 out and puts them last
   const request = fixRequest([...requestCards(view), ...view.health.warnings], 'page')
   const health = [...view.health.warnings, ...view.health.hints]
+
+  // SRS-34 FR-9.1: offered when an open finding names a fix that code knows
+  const fixable = fixNowBuilt() && [...view.issues, ...view.warnings, ...view.hints].some((f) => FIX_ACTIONS.includes(f.fix?.action))
+  const fixing = fix.running === FIX_NOW_ID
+  const refused = fixing ? null : refusalOf({ pageId: null }, { streaming, running: fix.running, moving })
+  const refusedText = refused ? refusalOfText({}, refused) : undefined
 
   const openReport = () => {
     setFileTreeView('system')
@@ -125,17 +134,31 @@ const BeautyList = forwardRef(function BeautyList({ onClose, onKeyDown, onAsk, o
           {view.ignored.length > 0 && <Section title="Ignored" items={view.ignored} mode="ignored" />}
         </Collapsible>
       )}
-      {request.list.length > 0 && (
+      {(request.list.length > 0 || fixable) && (
         <div className={styles.footerBar}>
-          <button
-            type="button"
-            className={styles.smallButton}
-            aria-disabled={streaming}
-            title={streaming ? 'Wait for the agent to finish' : undefined}
-            onClick={ask}
-          >
-            {request.label}
-          </button>
+          {fixable && (
+            <button
+              type="button"
+              className={styles.smallButton}
+              aria-disabled={!!refused || fixing}
+              aria-busy={fixing}
+              title={refusedText}
+              onClick={() => { if (!refused && !fixing) fixNow() }}
+            >
+              {fixing ? FIX_NOW.running : FIX_NOW.label}
+            </button>
+          )}
+          {request.list.length > 0 && (
+            <button
+              type="button"
+              className={styles.smallButton}
+              aria-disabled={streaming}
+              title={streaming ? 'Wait for the agent to finish' : undefined}
+              onClick={ask}
+            >
+              {request.label}
+            </button>
+          )}
         </div>
       )}
       {box.lines.length > 0 && (

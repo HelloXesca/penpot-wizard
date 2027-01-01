@@ -13,6 +13,7 @@ const readers = async (switches) => {
     relocation: (await import('../relocationSwitch')).relocationBuilt(),
     buildScreens: (await import('../screenBuild')).BUILD_SCREENS_AGENT_IDS.length > 0,
     fastEdits: (await import('../fastEditSwitch')).fastEditsBuilt(),
+    fixNow: (await import('../fixNowSwitch')).fixNowBuilt(),
   }
 }
 
@@ -24,12 +25,12 @@ describe('SRS-25 AC-11 the list of switches', () => {
   })
 
   it.each([false, true])('every reader follows its line: %s', async (on) => {
-    expect(await readers(all(on))).toEqual({ relocation: on, buildScreens: on, fastEdits: on })
+    expect(await readers(all(on))).toEqual({ relocation: on, buildScreens: on, fastEdits: on, fixNow: on })
   })
 
   // FR-1.3: one line, one feature
-  it.each(['relocation', 'buildScreens', 'fastEdits'])('SRS-37 FR-1.3: %s off alone leaves the others on', async (key) => {
-    expect(await readers({ ...all(true), [key]: false })).toEqual({ relocation: true, buildScreens: true, fastEdits: true, [key]: false })
+  it.each(['relocation', 'buildScreens', 'fastEdits', 'fixNow'])('SRS-37 FR-1.3: %s off alone leaves the others on', async (key) => {
+    expect(await readers({ ...all(true), [key]: false })).toEqual({ relocation: true, buildScreens: true, fastEdits: true, fixNow: true, [key]: false })
   })
 })
 

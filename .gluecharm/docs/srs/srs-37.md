@@ -87,12 +87,12 @@ All switches are in one file, `src/utils/switches.js` ("the switch file"), each 
 | Feature | Line of the switch file | Faults of §3 | Its SRS |
 |---|---|---|---|
 | Moving components | `relocation` | 1 to 13, 36, 37 | SRS-25, SRS-36 |
-| Fixes by code | `fixNow` | 14 to 16 | SRS-34 phase 5 |
+| Fixes by code (the button **Fix now**) | `fixNow` | 14 to 16 | SRS-34 phase 5 |
 | Scripts and drawing helpers | `scriptsComponentBuilder`, `scriptsModifier`, `drawingHelpers` | 31, 18, 17 | SRS-34 phase 2 |
 | Several screens at once | `buildScreens` | 19 to 24 | SRS-34 phase 3 |
 | Fast edits | `fastEdits` | 25 to 30 | SRS-34 phase 6 |
 
-The lines of `fixNow`, of the two for scripts and of `drawingHelpers` are read by no code until their parts are built.
+The lines of the two for scripts and of `drawingHelpers` are read by no code until their parts are built.
 
 ## 5. Faults that no SRS covers
 

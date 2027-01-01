@@ -1,11 +1,18 @@
 // SRS-26 FR-3: runs a fix from a button, only on the user's click (FR-3.12). Only the plugin is asked.
 import { atom } from 'nanostores';
-import { $beautyLint, $beautyPage, checkAgain, sendFromPanel } from '@/stores/beautyLintStore';
+import { $beautyFile, $beautyLint, $beautyPage, checkAgain, sendFromPanel } from '@/stores/beautyLintStore';
+import { $guardrailsV2 } from '@/stores/settingsStore';
 import { $isStreaming } from '@/stores/streamingMessageStore';
 import { actionId, needsPreview, textsOf, previewOf, refusalText, resultText } from '@/utils/fixActions';
+import { fixNowBuilt } from '@/utils/fixNowSwitch';
+import { lintRuleIds } from '@/utils/guardrailRouting';
+import { effectiveIgnored } from '@/utils/reuseIgnore';
+import { fixNowText } from '@/assets/reviewTexts';
 import { ClientQueryType } from '@/types/types';
 
-/** running: the id of the action being applied; preview: { id, action, choice, parts, refusal }; result: the last text. */
+export const FIX_NOW_ID = 'fix-now';
+
+/** running: the id of the action being applied, or FIX_NOW_ID; preview: { id, action, choice, parts, refusal }; result: the last text. */
 export const $fix = atom({ running: null, preview: null, result: null });
 
 const set = (patch) => $fix.set({ ...$fix.get(), ...patch });
@@ -117,6 +124,54 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
   fixed = { ids: new Set(reply.fixed ?? []), asset: action.asset?.id ?? null, seen: $beautyLint.get().result };
   set({ result: text });
   return text;
+}
+
+/** What the user ignored, a group of a library asset included, and what an agent dismissed (SRS-34 FR-9.3). */
+function leftAlone() {
+  const { ignored, dismissed } = $beautyFile.get();
+  const result = $beautyLint.get().result;
+  const found = [...(result?.findings ?? []), ...(result?.cut ?? [])];
+  return new Set([...Object.keys(effectiveIgnored(ignored, found, result?.scope.pageId)), ...Object.keys(dismissed)]);
+}
+
+/**
+ * SRS-34 FR-9.1: one click fixes what code can work out, on what the list covers. One write, one undo step, checked on
+ * the real page (utils/fixRun.js). It stops when a turn starts or the page or file changes (FR-9.8).
+ */
+export async function fixNow() {
+  const why = refusalOf({ pageId: null });
+  if (!fixNowBuilt() || why) return;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const { fileId } = $beautyFile.get();
+  const stop = [
+    $isStreaming.listen((streaming) => { if (streaming) abort(); }),
+    $beautyPage.listen(abort),
+    $beautyFile.listen((file) => { if (file.fileId !== fileId) abort(); }),
+  ];
+  fixed = null;
+  set({ running: FIX_NOW_ID, preview: null, result: null });
+  let text;
+  try {
+    const { runFix: fixByCode } = await import('@/utils/fixRun');
+    const scope = $beautyLint.get().result?.scope;
+    text = fixNowText(await fixByCode({
+      shapeIds: scope?.kind === 'selection' ? scope.shapeIds : undefined,
+      rules: lintRuleIds($guardrailsV2.get()),
+      skipKeys: leftAlone(),
+      signal: controller.signal,
+      fromPanel: true,
+    }));
+  } catch (error) {
+    console.warn('fix now did not run', error);
+    text = fixNowText({ status: 'failed' });
+  }
+  try {
+    await checkAgain();
+  } finally {
+    stop.forEach((off) => off());
+    set({ running: null, result: text });
+  }
 }
 
 let fixed = null;
