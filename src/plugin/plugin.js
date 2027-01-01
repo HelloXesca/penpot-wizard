@@ -25,7 +25,6 @@ import { configureLintPause } from './lintPause';
 import { configureTokenHandlers } from './drawHandlers/tokenHandlers';
 import { CONTENT_SAVE } from '../utils/beautyEvents';
 import { markScriptWrite, setWriteNotifier } from './projectAssets';
-import { isSrs23Probe, handleSrs23Probe } from './e2eSrs23Probe';
 import { isSrs34Probe, handleSrs34Probe } from './e2eSrs34Probe';
 import { TRIALS_PROBE, handleTrialsProbe } from './e2eTrialsProbe';
 
@@ -166,16 +165,9 @@ penpot.ui.onMessage(async (message) => {
     return;
   }
 
-  // E2E build made with build:e2e:srs23 only (SRS-23 research). Every other build drops this block and the import.
+  // E2E build only (SRS-34 speed runs).
   // It stays outside the try below: Rollup does not tree-shake inside try blocks. The probe never throws.
-  if (import.meta.env.MODE === 'e2e' && import.meta.env.VITE_E2E_SRS23 === '1' && isSrs23Probe(type)) {
-    const reply = await handleSrs23Probe(type, payload, penpot, privateRefs.now, privateRefs);
-    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
-    return;
-  }
-
-  // E2E build only (SRS-34 speed runs). build:e2e:srs23 leaves it out to stay under the size limit.
-  if (import.meta.env.MODE === 'e2e' && import.meta.env.VITE_E2E_SRS23 !== '1' && isSrs34Probe(type)) {
+  if (import.meta.env.MODE === 'e2e' && isSrs34Probe(type)) {
     const reply = await handleSrs34Probe(type, payload, penpot, privateRefs.now, privateRefs);
     penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
