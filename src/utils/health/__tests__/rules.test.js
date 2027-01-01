@@ -424,8 +424,8 @@ describe('SRS-25 FR-6.2 H-7 not used in this file', () => {
 
   it('AC-15 (H-7): a component without a copy, a colour without a reference and a token no layer carries', () => {
     const found = of({ colours: [colour('k1', 'Used'), colour('k2', 'Spare', '#000000')], sets: [set('a', [token('color.on', '#111111'), token('color.off', '#222222')])], uses: uses({ components: every().slice(1), colours: ['k1'], tokens: ['color.on'] }) }, 'H-7')
-    expect(found.map((f) => [f.subject.assetType, f.subject.name])).toEqual([['colour', 'Spare'], ['component', 'One'], ['token', 'color.off']])
-    expect(found[1]).toMatchObject({ level: 'hint', variant: 'unused', ask: false, message: 'Card / One is not used in this file.', fix: { text: 'Other files may use it.' } })
+    expect(found.map((f) => [f.subject.assetType, f.subject.name])).toEqual([['component', 'One'], ['colour', 'Spare'], ['token', 'color.off']])
+    expect(found[0]).toMatchObject({ level: 'hint', variant: 'unused', ask: false, message: 'Card / One is not used in this file.', fix: { text: 'Other files may use it.' } })
   })
 
   it('AC-15 (H-7): a token that only another token refers to is used, also from a set that is off', () => {

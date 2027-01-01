@@ -46,7 +46,7 @@ describe('SRS-25 AC-8 coverage', () => {
     r = report(messy(), { read: { places: { ...places, capped: true } } })
     expect(area(r, 'place').why).toBe('the limit of 20,000 layers was reached')
     r = report(messy(), { read: { changed: 'places' } })
-    expect(partialIds(r)).toEqual(['place', 'documentation', 'integrity'])
+    expect(partialIds(r)).toEqual(['place', 'use', 'documentation', 'integrity'])
     expect(area(r, 'integrity').why).toBe('the design changed during the check')
     expect(partialIds(report(messy(), { read: { changed: 'all' } }))).toHaveLength(9)
     r = report(messy(), { read: { names: 'indexing' } })
@@ -65,7 +65,7 @@ describe('SRS-25 AC-8 coverage', () => {
     expect(r.headline).toBe('complete')
     expect(headlineText(r)).toBe('Complete')
     const partial = report(messy(), { read: { changed: 'places' } })
-    expect(headlineText(partial)).toBe('Partial. Not read in full: Place, Documentation, File integrity.')
+    expect(headlineText(partial)).toBe('Partial. Not read in full: Place, Use, Documentation, File integrity.')
   })
 })
 
@@ -162,7 +162,7 @@ describe('SRS-25 FR-4.9 the text for the agent', () => {
   it('AC-8: a partial report says what is missing first', () => {
     const r = report(messy(), { read: { changed: 'places' } })
     const lines = reportForAgent(r, { old: true }).split('\n')
-    expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), Documentation (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
+    expect(lines[0]).toBe('Design system check: Partial. Not read in full: Place (the design changed during the check), Use (the design changed during the check), Documentation (the design changed during the check), File integrity (the design changed during the check). It may be out of date.')
     expect(lines[1]).toBe("Home: board COMPONENTS on page Design system (this file's own structure).")
     expect(lines.slice(2, 11)).toEqual(r.areas.map(areaText))
   })

@@ -151,7 +151,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
 
   it('AC-8: a partial area is never shown as healthy, and the headline lists what is missing', () => {
     show({ report: reportOf({ ...READ, tokens: 'failed' }) })
-    expect(text()).toContain('Partial. Not read in full: Place, Tokens, Contrast.')
+    expect(text()).toContain('Partial. Not read in full: Place, Tokens, Use, Contrast.')
     expect(text()).toContain('Tokens: partial. Could not be read.')
     expect(text()).not.toContain('Tokens: healthy')
   })

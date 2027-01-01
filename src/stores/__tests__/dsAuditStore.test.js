@@ -649,7 +649,8 @@ describe('SRS-25 repair: new since the turn began', () => {
     changingOnce()
     const result = await begin(duplicate)
     expect(result.fresh.map(nameOf)).toContain('H-4 Accent')
-    expect($dsAudit.get().report.headline).toBe('complete')
+    // all but the uses, which the check after a turn does not read
+    expect($dsAudit.get().report.missing.map((m) => m.area)).toEqual(['Use'])
     expect(calls.filter((c) => c.payload.part === 'home')).toHaveLength(3)
   })
 
