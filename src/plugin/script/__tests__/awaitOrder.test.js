@@ -6,6 +6,7 @@ import { createScriptRunner } from '../scriptRunner'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { resetTurnState } from '@/plugin/api10/turnState'
+import { createGuardedPenpot, createLedger } from '../guardedPenpot'
 
 // as in the plugin bundle: a tool's message is handled in the same realm
 vi.mock('@/utils/pluginUtils', () => import('@/plugin/inRealmPluginUtils'))
@@ -48,5 +49,70 @@ describe('SRS-37 U-8: a call without await, then raw shapes', () => {
   // meanwhile put its shape at the back ('third', 'second', 'first', 'back', 'after' before the repair)
   it('without await the order is the same', async () => {
     expect(await order(script(false))).toEqual(['first', 'back', 'second', 'third', 'after'])
+  })
+})
+
+const rect = (name) => `api.createRectangle({ name: '${name}', parentId: board.id, x: 0, y: 0, width: 10, height: 10 })`
+const overlapping = {
+  'calls awaited together': [`
+    ${raw('r0')}
+    await Promise.all([${rect('a')}, ${rect('b')}, ${rect('c')}]);
+    ${raw('r1')}
+    ${raw('r2')}
+  `, ['r0', 'a', 'b', 'c', 'r1', 'r2']],
+  'two calls open at once': [`
+    ${raw('r0')}
+    const p = ${rect('a')};
+    ${raw('r1')}
+    const q = ${rect('b')};
+    ${raw('r2')}
+    await p;
+    ${raw('r3')}
+    await q;
+    ${raw('r4')}
+  `, ['r0', 'a', 'r1', 'b', 'r2', 'r3', 'r4']],
+  'a call that fails while another is open': [`
+    ${raw('r0')}
+    const p = ${rect('a')};
+    const q = api.createRectangle({ width: 'x' }).catch(() => 0);
+    ${raw('r1')}
+    await q;
+    ${raw('r2')}
+    await p;
+    ${raw('r3')}
+    await ${rect('c')};
+    ${raw('r4')}
+  `, ['r0', 'a', 'r1', 'r2', 'r3', 'c', 'r4']],
+}
+
+describe('SRS-37 U-8: calls that overlap', () => {
+  it.each(Object.keys(overlapping))('%s: the order is that of the code', async (name) => {
+    const [body, expected] = overlapping[name]
+    expect(await order(`const board = penpot.createBoard(); board.name = 'Card';${body}`)).toEqual(expected)
+  })
+})
+
+describe('SRS-37 U-8: writing children while a call holds the order flag false', () => {
+  /** As in Penpot: with the flag false, `children` is read and written top first. */
+  function boardWhileACallRuns() {
+    let kids = ['a', 'b', 'c'].map((name) => ({ name }))
+    const flags = { naturalChildOrdering: false }
+    const inOrder = (list) => (flags.naturalChildOrdering ? [...list] : [...list].reverse())
+    const board = { get children() { return inOrder(kids) }, set children(v) { kids = inOrder(v) } }
+    const guard = { checkNow() {}, state: () => ({}) }
+    const guarded = createGuardedPenpot({ flags, board }, { guard, ledger: createLedger() })
+    return { guarded, names: () => kids.map((k) => k.name) }
+  }
+
+  it('writing back what was read changes nothing', () => {
+    const { guarded, names } = boardWhileACallRuns()
+    guarded.board.children = guarded.board.children
+    expect(names()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('board.children.reverse() reverses once, as in Penpot\'s types', () => {
+    const { guarded, names } = boardWhileACallRuns()
+    guarded.board.children = guarded.board.children.reverse()
+    expect(names()).toEqual(['c', 'b', 'a'])
   })
 })

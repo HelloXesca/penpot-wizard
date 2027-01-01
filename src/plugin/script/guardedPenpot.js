@@ -457,7 +457,7 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
         if (isDenied(key)) throw denyError(path, String(key));
         if (typeof key === 'symbol') throw denyError(path, 'Symbol');
         if (!path.startsWith('penpot.utils')) notify(ownerOf(), String(key), null, path);
-        return Reflect.set(real, key, unwrapArg(value, 0));
+        return natural(() => Reflect.set(real, key, unwrapArg(value, 0)));
       },
       has(_t, key) {
         if (key === 'then' || typeof key === 'symbol') return false;
