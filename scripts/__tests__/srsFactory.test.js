@@ -459,12 +459,34 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
         expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 206, body, type: 'video/mp4', range: `bytes ${sent}/10` })
       }
       for (const range of ['bytes=10-', 'bytes=-0']) expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 416, body: '', range: 'bytes */10' })
-      for (const range of ['bytes=5-2', 'bytes=0-1,3-4', 'bytes=-']) expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 200, body: '0123456789' })
+      for (const range of ['bytes=5-2', 'bytes=0-1,3-4', 'bytes=-', `bytes=${'9'.repeat(5000)}-`]) expect(await get('/shots/done/v.mp4', range)).toMatchObject({ status: 200, body: '0123456789' })
       expect((await get('/shots/other.mp4', 'bytes=0-1')).status).toBe(404)
     } finally {
       server.kill()
     }
   })
+
+  it('sends the whole video to a reader that pauses for longer than a request may take', async () => {
+    const port = 20000 + ((process.pid + 2) % 20000)
+    const size = 32 * 1024 * 1024
+    mkdirSync(join(state, 'shots'))
+    writeFileSync(join(state, 'shots/big.mp4'), Buffer.alloc(size, 'v'))
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ parts: { 0.1: { pictures: [{ image: 'big.mp4' }] } } }))
+    const server = spawn('python3', ['server.py'], { cwd: DIR, env: { ...env(), SRS_FACTORY_PORT: String(port) } })
+    const get = (path, onResponse) => new Promise((ok, no) => request({ host: '127.0.0.1', port, path, headers: { Host: `localhost:${port}` } }, (r) => onResponse(r, ok, no)).on('error', no).end())
+    try {
+      await expect.poll(() => get('/', (r, ok) => { r.resume(); ok(r.statusCode) }).catch(() => 0), { timeout: 4000 }).toBe(200)
+      const got = await get('/shots/big.mp4', (r, ok, no) => {
+        let length = 0
+        r.on('data', (d) => { length += d.length }).on('end', () => ok(length)).on('error', no).on('aborted', () => ok(length))
+        r.pause()
+        setTimeout(() => r.resume(), 12000)
+      })
+      expect(got).toBe(size)
+    } finally {
+      server.kill()
+    }
+  }, 30000)
 
   it('names finished parts without a text, until a valid text is saved', () => {
     const file = join(state, 'text.json')
@@ -736,6 +758,21 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(doc.querySelector('#p1\\.1').textContent).toContain('No explanation has been written yet.')
     expect(doc.querySelector('#p1\\.1').textContent).not.toContain('Switched on today')
     expect(doc.querySelector('#list').textContent).toContain('No part is off or left out.')
+    dom.window.close()
+  })
+
+  it('shows /done when a picture entry has only before and after', async () => {
+    py('update.py', '0.1', 'merged')
+    writeFileSync(join(state, 'done.json'), JSON.stringify({ groups: [{ id: 'new', title: 'New' }], parts: { 0.1: { title: 'Search', group: 'new', result: 'Finds', pictures: [{ before: 'a.png', after: 'b.png' }, { text: 'Clip', image: 'v.mp4' }] } } }))
+    const data = JSON.parse(py('-c', 'import json,off;print(json.dumps(off.finished()))'))
+    const dom = new JSDOM(readFileSync(join(DIR, 'done.html'), 'utf8'), {
+      url: 'http://localhost/done',
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.fetch = async () => ({ ok: true, json: async () => data })
+      },
+    })
+    await vi.waitFor(() => expect(dom.window.document.querySelector('video')?.getAttribute('aria-label')).toBe('Video: Clip'))
     dom.window.close()
   })
 

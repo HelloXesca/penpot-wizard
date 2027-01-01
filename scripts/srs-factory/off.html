@@ -25,7 +25,7 @@ function part(p){const A=el('article');A.id='p'+p.id
  row('What it should do',p.goal);row(p.result.faults?'Known faults':'What went wrong',p.happened||!p.result.faults&&p.note||'No explanation has been written yet.');row('Why',p.why);row('What is missing',p.missing);row('Size of the work',p.size);A.append(D)
  if(p.how){const h=el('p',p.how+' ','key');h.append(el('b','Good'),' marks what is right, ',el('b','Bad','no'),' marks what is wrong.');A.append(h)}
  for(const x of p.pictures||[]){const s=el('section');s.append(el('h3',x.title));if(x.text)s.append(el('p',x.text));if(x.points){const u=el('ul',null,'pts');for(const q of x.points){const l=el('li');l.append(el('b',q.n),el('span',q.text));u.append(l)}s.append(u)}
-  if(x.before&&x.after){const g=el('div',null,'pair');g.append(pic(x.before,x.title+', before','Before',x.marksBefore),pic(x.after,x.title+', after','After',x.marksAfter));s.append(g)}else if(x.image){const f=x.image.endsWith('.mp4')?el('figure'):pic(x.image,x.title);if(x.image.endsWith('.mp4'))f.append(video(x.image,x.text||x.title));f.className='one';s.append(f)}
+  if(x.before&&x.after){const g=el('div',null,'pair');g.append(pic(x.before,x.title+', before','Before',x.marksBefore),pic(x.after,x.title+', after','After',x.marksAfter));s.append(g)}else if(x.image){const f=x.image.endsWith('.mp4')?el('figure'):pic(x.image,x.title);if(x.image.endsWith('.mp4'))f.append(video(x.image,x.title||x.text));f.className='one';s.append(f)}
   A.append(s)}
  return A}
 const L=document.getElementById('list')
