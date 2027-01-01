@@ -24,9 +24,13 @@ export class StreamHandler {
    * @param {import('./usageRecorder').UsageRecorder} [usage] - SRS-14 FR-1.1: records each step's cost
    * @param {object} [options]
    * @param {object} [options.timers] - tests only: the clocks of createDrawGate
+   * @param {() => boolean} [options.isCurrent] - SRS-37 FR-6.2: false once the chat closed this answer's
+   *   bubble; from then on nothing is written to the one that is streaming
    */
-  constructor(stream, parentToolCallId, usage, { timers } = {}) {
+  constructor(stream, parentToolCallId, usage, { timers, isCurrent = () => true } = {}) {
     this.stream = stream;
+    this.isCurrent = isCurrent;
+    this.toolCalls = []; // the calls of this level, for an answer that comes after its bubble closed
     this.parentToolCallId = parentToolCallId;
     this.usage = usage;
     this.fullResponse = '';
@@ -41,10 +45,25 @@ export class StreamHandler {
         : (text) => updateStreamingContent(text),
       canDraw: () => {
         const current = $streamingMessage.get();
-        return !!current && current.id === messageId
+        return !!current && current.id === messageId && isCurrent()
           && (!parentToolCallId || !!getToolCallById(parentToolCallId));
       },
     });
+  }
+
+  #addCall(call) {
+    this.toolCalls.push(call);
+    if (this.isCurrent()) addToolCall(call, this.parentToolCallId);
+  }
+
+  #updateCall(toolCallId, updates) {
+    this.toolCalls = this.toolCalls.map((c) => (c.toolCallId === toolCallId ? { ...c, ...updates } : c));
+    if (this.isCurrent()) updateToolCall(toolCallId, updates);
+  }
+
+  #fail(error) {
+    const info = classifyModelError(error.cause);
+    if (this.isCurrent()) setStreamingError(`Error: ${formatModelErrorForChat(info.type === 'Unknown' ? { ...info, message: error.message } : info)}`, info);
   }
 
   async handleStream() {
@@ -77,7 +96,7 @@ export class StreamHandler {
             state: 'started',
             input: chunk.input
           };
-          addToolCall(newToolCall, this.parentToolCallId);
+          this.#addCall(newToolCall);
 
           this.pendingToolCalls.set(chunk.toolCallId, {
             toolName: chunk.toolName,
@@ -94,7 +113,7 @@ export class StreamHandler {
           // SRS-8 FR-7.3: store what the tool allows (skill tools drop file text).
           output = storedToolOutput(chunk.toolName, output);
 
-          updateToolCall(chunk.toolCallId, { 
+          this.#updateCall(chunk.toolCallId, { 
             state: 'success', 
             output: output 
           });
@@ -112,7 +131,7 @@ export class StreamHandler {
             : { success: false, message: rawError };
           
           if (chunk.toolCallId) {
-            updateToolCall(chunk.toolCallId, {
+            this.#updateCall(chunk.toolCallId, {
               state: 'error',
               error: rawError,
               output: errorOutput,
@@ -165,7 +184,7 @@ export class StreamHandler {
             const errorOutput = validationPayload
               ? { success: false, payload: validationPayload }
               : { success: false, message: errorMessage };
-            updateToolCall(toolCallId, {
+            this.#updateCall(toolCallId, {
               state: 'error',
               error: errorMessage,
               output: errorOutput,
@@ -188,14 +207,13 @@ export class StreamHandler {
             // to avoid unblocking the chat input while Director is still waiting
             this.streamError = errorMessage;
             if (this.parentToolCallId) {
-              updateToolCall(this.parentToolCallId, {
+              this.#updateCall(this.parentToolCallId, {
                 state: 'error',
                 error: `Error: ${errorMessage}`,
                 output: { success: false, error: errorMessage }
               });
             } else {
-              const info = classifyModelError(error);
-              setStreamingError(`Error: ${formatModelErrorForChat(info.type === 'Unknown' ? { ...info, message: errorMessage } : info)}`, info);
+              this.#fail({ cause: error, message: errorMessage });
             }
           }
         }
@@ -206,10 +224,10 @@ export class StreamHandler {
       // This handles cases where validation fails before the tool executes
       // and the SDK doesn't emit a tool-result or error chunk with toolCallId
       // A stopped turn leaves its calls without a result: that is the reason, not their input.
-      if (this.pendingToolCalls.size > 0 && isUserStopRequested()) {
+      if (this.pendingToolCalls.size > 0 && (isUserStopRequested() || !this.isCurrent())) {
         for (const toolCallId of this.pendingToolCalls.keys()) {
           const message = wasStoppedWaiting(toolCallId) ? STOPPED_BEFORE_CREATING : STOPPED_BEFORE_RESULT;
-          updateToolCall(toolCallId, { state: 'error', error: message, output: { success: false, message } });
+          this.#updateCall(toolCallId, { state: 'error', error: message, output: { success: false, message } });
         }
         this.pendingToolCalls.clear();
       }
@@ -239,7 +257,7 @@ export class StreamHandler {
             success: false,
             message: errorMessage,
           };
-          updateToolCall(toolCallId, {
+          this.#updateCall(toolCallId, {
             state: 'error',
             error: errorMessage,
             output: errorOutput,
@@ -264,7 +282,7 @@ export class StreamHandler {
           message: errorMsg,
         };
         for (const [toolCallId] of this.pendingToolCalls) {
-          updateToolCall(toolCallId, {
+          this.#updateCall(toolCallId, {
             state: 'error',
             error: errorMsg,
             output: errorOutput,
@@ -275,14 +293,13 @@ export class StreamHandler {
       // When nested (subagent), update parent tool call instead of global state
       // to avoid unblocking the chat input while Director is still waiting
       if (this.parentToolCallId) {
-        updateToolCall(this.parentToolCallId, {
+        this.#updateCall(this.parentToolCallId, {
           state: 'error',
           error: errorMsg,
           output: { success: false, error: errorMsg }
         });
       } else {
-        const info = classifyModelError(error);
-        setStreamingError(`Error: ${formatModelErrorForChat(info.type === 'Unknown' ? { ...info, message: errorMsg } : info)}`, info);
+        this.#fail({ cause: error, message: errorMsg });
       }
       throw error;
     }

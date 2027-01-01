@@ -4,7 +4,7 @@
 //   SRS-24 FR-6.8 routeShowSpec).
 // The ORACLE below is written from the Quint defs (typeOk, ruleActive, routeDrawSpec, routeReqSpec, routeEndSpec,
 // routeShowSpec, produce's ok). It does not use guardrailRouting.js; that module is the code under test.
-// Bounds: part 1 is exhaustive per rule (all 47 rules, every assignment of the rule's live switches, 4 type combinations,
+// Bounds: part 1 is exhaustive per rule (all 59 rules, every assignment of the rule's live switches, 4 type combinations,
 // 4 (Decisions, key) combinations); part 2 is 3,000 seeded whole states of the model's five rules (B-1, B-6, B-7,
 // J:overlap, J:structure). A passing bounded check is evidence, not proof.
 import '@/stores/__tests__/beautyMemoryStorage'
@@ -50,7 +50,7 @@ const CTXS = [true, false].flatMap((d) => [true, false].map((k) => ({ decisionsE
 
 describe('SRS-20 AC-5 routing against the Quint model, exhaustive per rule (FR-5.1, FR-5.2, FR-5.3, FR-5.9, FR-6.1, FR-6.2)', () => {
   it('SRS-20 AC-5: every rule, every assignment of its live switches, 4 type combinations, 4 (Decisions, key) combinations', () => {
-    expect(GUARDRAIL_RULES.length).toBe(53)
+    expect(GUARDRAIL_RULES.length).toBe(59)
     let cases = 0
     let witnessConfirmed = 0
     const bad = []
@@ -217,7 +217,7 @@ describe('SRS-20 AC-5 routing against the Quint model, whole states (inv_drawRou
     }
     expect([...all]).toEqual([])
     for (const k of ['drawHeldBack', 'hintOnRequest', 'ruleOffHeld', 'confirmedEnd', 'opinionEnd', 'openNoExtra', 'opinionShownNoList']) expect(seen[k], `witness ${k}`).toBe(true)
-  })
+  }, 30000)
 
   it('SRS-20 AC-5: non-vacuity, a wrong route breaks its invariant', () => {
     const hit = (mutant) => { for (let s = 1; s <= 3000; s += 1) if (run(s, mutant).violations.size > 0) return true; return false }

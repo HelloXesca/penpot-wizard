@@ -1,7 +1,7 @@
 // SRS-25 FR-1.6: the note about a component outside the home, and the way back to the user's page.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  withHomeNote, withPageReturn, returnToUserPage, builderRun, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
+  withHomeNote, withPageReturn, returnToUserPage, builderRun, scriptPages, turnStarts, __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME,
 } from '../dsToolHooks.js'
 import { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } from '../dsHomeStore.js'
 import { dispatchClientQuery } from '../../plugin/dispatch.js'
@@ -233,14 +233,6 @@ describe('the way back to the user\'s page', () => {
     expect(opened()).toEqual([])
   })
 
-  it('AC-4: open-page by another agent returns nobody', async () => {
-    await build(other)
-    await returnToUserPage()
-    await builderRun('penpot-wizard')()
-    expect(opened()).toEqual([])
-    expect(sent).toEqual([])
-  })
-
   it('AC-4: a build on the open page opens nothing', async () => {
     await openPage({ pageId: b.pageIds[0] }, builder)
     await returnToUserPage()
@@ -278,5 +270,160 @@ describe('the way back to the user\'s page', () => {
     b.f.penpot.currentFile.pages[0].remove()
     await returnToUserPage()
     expect(opened()).toEqual([])
+  })
+})
+
+// SRS-37 FR-7: the same for every agent, and for every tool call that opens a page.
+describe('SRS-37 AC-8: back on the page where the turn began', () => {
+  const drawer = { experimental_context: { delegationChain: ['drawer'] } }
+  const moves = (index, result) => async () => {
+    b.f.setActivePage(b.pageIds[index])
+    changePage(b.pageIds[index])
+    await settle()
+    return { success: true, payload: {}, ...result() }
+  }
+  const page = (index) => () => ({ payload: { pageId: b.pageIds[index] } })
+  const openedPage = (index) => () => ({ payload: { openedPage: { id: b.pageIds[index] } } })
+  const call = (toolId, index, result, input = {}, options = drawer) => withPageReturn(toolId, moves(index, result))(input, options)
+
+  it('AC-8: a drawing agent that opened a page', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a variant set made on another page (row 31)', async () => {
+    await call('create-variant-set', 1, openedPage(1), {}, builder)
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a variant set on the open page moves nobody', async () => {
+    await call('create-variant-set', 0, () => ({}))
+    await returnToUserPage()
+    expect(opened()).toEqual([])
+  })
+
+  it('AC-8: a deleted page that was open: back from its neighbour', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('delete-page', 2, openedPage(2), { pageId: b.pageIds[1] })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+
+  it('AC-8: a user who asked to see a page stays there', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1], forUser: true })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[1])
+  })
+
+  it('AC-8: and also after the agent had opened another page', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('open-page', 2, page(2), { pageId: b.pageIds[2], forUser: true })
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-8: shapes shown on another page: the user stays with them', async () => {
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await call('focus-shapes', 2, openedPage(2))
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[2])
+  })
+
+  it('AC-8: the end of a build does not move the user while the turn that called it has its own page open', async () => {
+    const end = builderRun('component-builder')
+    await call('open-page', 1, page(1), { pageId: b.pageIds[1] })
+    await end()
+    expect(b.f.activePageId()).toBe(b.pageIds[1])
+    await returnToUserPage()
+    expect(b.f.activePageId()).toBe(b.pageIds[0])
+  })
+})
+
+describe('SRS-37 FR-7.1: a turn that ends while something still runs', () => {
+  const cur = () => b.pageIds.indexOf(globalThis.penpot.currentPage.id)
+  const wait = async () => { for (let i = 0; i < 8; i++) await settle() }
+  const go = (i) => { b.f.setActivePage(b.pageIds[i]); changePage(b.pageIds[i]) }
+
+  it('the wizard opened a page and a build is still unwinding', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const end = builderRun('component-builder')
+    await returnToUserPage()
+    expect(cur()).toBe(1)
+    await end(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop while open-page runs', async () => {
+    const slow = withPageReturn('open-page', async ({ pageId }) => { await wait(); go(1); return { success: true, payload: { pageId } } })
+    const call = slow({ pageId: b.pageIds[1] }, other)
+    await settle(); await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop before the call has read the open page', async () => {
+    const slow = withPageReturn('open-page', async ({ pageId }) => { await wait(); go(1); return { success: true, payload: { pageId } } })
+    const call = slow({ pageId: b.pageIds[1] }, other)
+    await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a new turn is not moved by what the turn before left running', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const end = builderRun('component-builder')
+    await returnToUserPage()
+    turnStarts()
+    await end(); await wait()
+    expect(cur()).toBe(1)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a variant set that fails after it opened the page', async () => {
+    const f = withPageReturn('create-variant-set', async () => { go(1); return { success: false, message: 'Penpot did not combine', payload: { openedPage: { id: b.pageIds[1] } } } })
+    await f({}, builder); await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('FR-7.2: create-page with forUser leaves the user on the new page', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    const make = withPageReturn('create-page', async () => { go(2); return { success: true, payload: { pageId: b.pageIds[2] } } })
+    await make({ name: 'X', open: true, forUser: true }, other)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(2)
+  })
+
+  const script = (result) => scriptPages(other, async () => { go(1); await settle(); return result() })
+  const out = () => ({ success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[0], ids: [b.pageIds[1]] } })
+
+  it('a script that opened a page: the turn goes back, and the agent does not get the note', async () => {
+    expect(await script(out)).toEqual({ success: true })
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('a script that opens a page after open-page is not taken for a move of the user', async () => {
+    await openPage({ pageId: b.pageIds[2] }, other)
+    await script(out)
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('open-page earlier in the turn, then one script that opens two pages', async () => {
+    await openPage({ pageId: b.pageIds[1] }, other)
+    await scriptPages(other, async () => {
+      go(2); go(1)
+      await settle()
+      return { success: true, openedPage: { id: b.pageIds[1], from: b.pageIds[1], ids: [b.pageIds[2], b.pageIds[1]] } }
+    })
+    await returnToUserPage(); await wait()
+    expect(cur()).toBe(0)
+  })
+
+  it('Stop while the script runs', async () => {
+    const call = scriptPages(other, async () => { await wait(); go(1); return out() })
+    await returnToUserPage(); await call; await wait()
+    expect(cur()).toBe(0)
   })
 })

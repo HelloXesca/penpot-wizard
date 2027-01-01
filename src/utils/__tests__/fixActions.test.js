@@ -110,6 +110,27 @@ describe('SRS-26 AC-2 the contract', () => {
   })
 })
 
+describe('SRS-26 FR-1.7 the preview of a near colour', () => {
+  it('AC-2: says the change of colour and what is lost', () => {
+    const near = action('a', { lossless: false, expects: [[{ ...paint, color: '#d92d21' }]] })
+    expect(previewOf(near, { fixed: ['a'] })).toMatchObject({
+      changes: 'Colour: #D92D21 to #D92D20, linked to Danger / Red (Acme DS)',
+      stays: 'The opacity and the other fills stay.',
+      lost: ['The colour #D92D21.'],
+    })
+  })
+
+  it('AC-2: stays names what the targets have: fills, strokes or both; a text style says what is lost under a heading', () => {
+    const stroke = { ...paint, property: 'stroke' }
+    const stays = (expects) => previewOf(action('a', { lossless: false, expects }), { fixed: ['a'] }).stays
+    expect(stays([[paint, stroke]])).toBe('The colour, its opacity, the stroke width and the other fills stay.')
+    expect(stays([[stroke]])).toBe('The colour, its opacity and the stroke width stay.')
+    expect(stays([[{ ...paint, color: '#d92d21' }, { ...stroke, color: '#d92d21' }]])).toBe('The opacity, the stroke width and the other fills stay.')
+    const text = actionFor('use-text-style', { targets: [{ type: 'layer', id: 't' }], asset: { type: 'typography', id: 'h', libraryName: 'this file', name: 'Body', value: {} }, expects: [[{}]], lossless: false })
+    expect(previewOf(text, { fixed: ['t'] }).lost).toEqual(['The values above. The text may wrap differently.'])
+  })
+})
+
 describe('SRS-26 FR-3.1 a kind of its own words', () => {
   it('AC-2: asset targets without an asset: label, name, preview data and result come from the kind', () => {
     registerKindTexts('test-rename', {
@@ -169,5 +190,84 @@ describe('SRS-26 a replacement that lost its page', () => {
   it('AC-3: says that an extra instance may be there', () => {
     const a = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 'a' }], expects: [[]], asset: { type: 'component', id: 'k', libraryId: 'l', libraryName: 'L', name: 'C' }, lossless: false })
     expect(resultText(a, { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toContain('An extra instance may be there.')
+  })
+})
+
+describe('SRS-26 FR-5.5 use-token texts', () => {
+  const tk = (over = {}) => ({ type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 }, ...over })
+  const a = actionFor('use-token', { targets: [{ type: 'layer', id: 'a' }], expects: [[{ property: 'radius', value: 8 }]], asset: tk(), lossless: true })
+
+  it('AC-2: label, preview and what a theme loses', () => {
+    expect(a.label).toBe('Use token radius.md')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({ changes: 'Token radius.md on corner radius 8', stays: 'The value stays 8.', lost: 'Nothing is lost' })
+    expect(previewOf(a, { fixed: ['a'] }, tk({ themed: true })).lost).toBe('Nothing now. The value can change when the theme changes.')
+    expect(accessibleName(a, { layerName: 'Card' })).toBe('Link Card to token radius.md')
+  })
+})
+
+describe('SRS-26 FR-5.2 use-text-style texts', () => {
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+  const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: six }
+  const now = { ...six, fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0 }
+  const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[now]], asset: style, lossless: false })
+
+  it('AC-2: one line per value that changes, and what stays and is lost', () => {
+    expect(a.label).toBe('Use Body')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({
+      changes: ['Font size: 15 to 16'],
+      stays: 'Content, colour, alignment and position stay.',
+      lost: ['The values above. The text may wrap differently.'],
+      count: '1 text',
+    })
+    expect(resultText(a, { fixed: ['a'], skipped: [], failed: [] })).toContain('Changed 1 text.')
+  })
+})
+
+describe('SRS-26 FR-5.2 the preview of a case', () => {
+  it('AC-2: "Case: none to uppercase"', () => {
+    const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+    const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Caps', value: { ...six, textTransform: 'uppercase' } }
+    const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[six]], asset: style, lossless: false })
+    expect(previewOf(a, { fixed: ['a'] }).changes).toEqual(['Case: none to uppercase'])
+  })
+})
+
+describe('SRS-25 FR-6.3 the texts of the asset kinds', () => {
+  const entry = (over) => [{ assetType: 'component', name: 'Primary', path: 'button', field: 'path', to: 'Button', ...over }]
+  const action = (kind, entries) => actionFor(kind, { targets: entries.map((_, i) => ({ type: 'asset', id: `a${i}`, libraryId: 'f' })), expects: entries, lossless: false })
+
+  it('one asset is named by the button, several are counted', () => {
+    const one = action('rename-asset', [entry()])
+    expect(one.label).toBe('Rename to Button / Primary')
+    expect(accessibleName(one)).toBe('Rename to Button / Primary: button / Primary')
+    const all = action('move-asset-folder', [entry({ assetType: 'colour', path: 'Misc', to: 'Acme / Misc' }), entry({ assetType: 'colour', name: 'Red', path: '', to: 'Acme' })])
+    expect([all.label, accessibleName(all)]).toEqual(['Move all 2', 'Move all 2 assets'])
+  })
+
+  it('FR-3.5: the preview says the change, the layers that are renamed and the other files', () => {
+    const rename = previewOf(action('rename-asset', [entry({ variantSet: true })]), { fixed: ['a0'] })
+    expect(rename).toMatchObject({ changes: ['Name: button / Primary to Button / Primary'], lost: 'Nothing is lost', effects: 'Every file that uses this library gets the change.', usable: 1, count: '1 asset' })
+    expect(rename.stays.join(' ')).toMatch(/layer name.*renamed by hand keep theirs.*whole variant set/)
+    const move = previewOf(action('move-asset-folder', [entry({ assetType: 'typography', path: '', to: 'Text' })]), { fixed: [] })
+    expect(move.changes).toEqual(['Folder: none to Text'])
+    expect(move.stays).toEqual(['Ids, values and the layers that use them stay.'])
+    expect(move.blocked).toBe('It changed since the check. Check again.')
+  })
+})
+
+describe('SRS-25 FR-6.3 repairs of the asset texts', () => {
+  const colour = (i) => [{ assetType: 'colour', name: `C${i}`, path: 'Misc', field: 'path', to: 'Acme / Misc' }]
+  const action = (from, n, total) => actionFor('move-asset-folder', {
+    targets: Array.from({ length: n }, (_, i) => ({ type: 'asset', id: `a${from + i}`, libraryId: 'f' })),
+    expects: Array.from({ length: n }, (_, i) => colour(from + i)), lossless: false, ...(total ? { total } : {}),
+  })
+  const finding = (a) => ({ rule: 'H-3', level: 'hint', action: a })
+
+  it('R4: a group counts also the assets that a finding cut off', () => {
+    expect(bulkAction([finding(action(0, 20, 25)), finding(action(100, 1))]).label).toBe('Move the first 20 of 26')
+  })
+
+  it('R5: a refusal of another file never says "undefined"', () => {
+    expect(resultText(action(0, 1), { reason: 'foreign' })).toBe('This belongs to another file. Open that file to change it.')
   })
 })

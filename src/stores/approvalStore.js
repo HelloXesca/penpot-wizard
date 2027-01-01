@@ -4,6 +4,8 @@
 // (comments, layer names, skills) cannot approve a call.
 import { atom } from 'nanostores';
 import { needsApproval } from '@/assets/tools/approvalTools';
+import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { ClientQueryType } from '@/types/types';
 
 /** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel?, alwaysLabel? }. */
 export const $pendingApprovals = atom([]);
@@ -63,28 +65,41 @@ export function declineAllApprovals() {
   for (const { id } of $pendingApprovals.get()) settle(id, false);
 }
 
-/** One line for the approval card: what the call will do, from the tool's own input. */
-export function summarizeToolCall(toolId, input = {}) {
-  const v = (key) => input?.[key];
+/** One line for the approval card: what the call will do, with the names read from the file (SRS-38 FR-3.3). */
+export function summarizeToolCall(toolId, target = {}) {
+  const name = quote(target.name);
   switch (toolId) {
     case 'delete-page':
-      return `Delete page ${quote(v('pageId'))} and everything on it.`;
+      return `Delete page ${name} and everything on it.`;
     case 'restore-version':
-      return `Restore the whole file to version ${quote(v('label'))} saved at ${v('createdAt') ?? '(no date)'}. Changes made since then are replaced for everyone.`;
+      return `Restore the whole file to version ${name} saved at ${target.createdAt}. Changes made since then are replaced for everyone.`;
     case 'delete-component':
-      return `Delete component ${quote(v('componentId'))} from this file's library.`;
+      return `Delete component ${name} from this file's library. Its copies stay without an original.`;
     case 'remove-tokens-set':
-      return `Remove token set ${quote(v('setId'))} and its tokens.`;
+      return `Remove token set ${name} and its tokens (${target.tokens}).`;
     case 'delete-token-theme':
-      return `Delete token theme ${quote(v('themeId'))}.`;
+      return `Delete token theme ${name}. Its token sets are kept.`;
     case 'delete-comment':
-      return `Delete comment thread #${v('seqNumber') ?? '?'}.`;
+      return `Delete comment thread #${target.seqNumber}, started by ${quote(target.author)}: ${name}, with its replies.`;
     default:
       return `Run ${toolId}.`;
   }
 }
 
-const quote = (v) => (v == null ? '(not named)' : `"${String(v).slice(0, 80)}"`);
+const quote = (v) => `"${String(v ?? '').slice(0, 80)}"`;
+
+/** The names for the card, read from the file by the ids in `input`: { payload } or { refusal }. */
+async function readTarget(toolId, input) {
+  try {
+    const res = await sendMessageToPlugin(ClientQueryType.READ_APPROVAL_TARGET, { toolId, input, fromPanel: true });
+    if (res?.success && res.payload?.name !== undefined) return { payload: res.payload };
+    // the general timeout text speaks of a change that may have been applied; a read applies none
+    if (res?.payload?.outcomeUnknown) return { refusal: 'Its name could not be read: the plugin did not answer in time.' };
+    return { refusal: res?.message || 'Its name could not be read.' };
+  } catch (error) {
+    return { refusal: `Its name could not be read: ${error.message}` };
+  }
+}
 
 /**
  * Wraps a tool's execute function so it runs only after the user approves it. Tools that do
@@ -93,10 +108,15 @@ const quote = (v) => (v == null ? '(not named)' : `"${String(v).slice(0, 80)}"`)
 export function withApproval(toolId, execute) {
   if (!needsApproval(toolId)) return execute;
   return async (input, options) => {
+    const { payload, refusal } = await readTarget(toolId, input);
+    if (refusal) {
+      const message = `${refusal} Nothing was changed.`;
+      return { success: false, message, payload: { error: message } };
+    }
     const approved = await requestApproval({
       toolId,
       toolCallId: options?.toolCallId,
-      summary: summarizeToolCall(toolId, input),
+      summary: summarizeToolCall(toolId, payload),
       input,
       signal: options?.abortSignal,
     });

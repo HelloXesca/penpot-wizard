@@ -49,7 +49,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 import { resolveLimits, PROBE_TIMEOUT_MS } from '../config.js';
 import { buildFunctionNames } from '../naming.js';
-import { ApiError, apiError, parseToolArgs, invokeTool, collectCreatedIds } from '../facadeCore.js';
+import { ApiError, apiError, parseToolArgs, invokeTool, collectCreatedIds, notePage } from '../facadeCore.js';
 import { createLedger } from '@/plugin/script/guardedPenpot';
 import { buildPreludeSource, PRELUDE_FILENAME, SCRIPT_FILENAME, SLEEP_FN } from './quickjsPrelude.js';
 import { registerEngine } from './selectEngine.js';
@@ -462,7 +462,7 @@ export function createQuickjsEngine(deps = {}) {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args, { dropEmpty });
-          const payload = await invokeTool(tool, name, data);
+          const payload = await invokeTool(tool, name, data, notePage(ledger));
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);
@@ -771,15 +771,23 @@ export function createQuickjsEngine(deps = {}) {
     const created = ledger.ids();
     let rolledBack = false;
     let rollbackFailures;
+    let fit = {};
+    let ungrouped;
     if (begun || rollback) {
       const payload = { runId };
-      if (rollback && created.length) payload.deleteShapeIds = created;
+      if (created.length) payload.madeIds = created; // SRS-40 FR-2.1: also the texts it made
+      if (rollback) payload.deleteShapeIds = created; // also when empty: the plugin names what it leaves
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
       if (e.ok) {
         const p = e.res.payload;
         if (p.undoGrouped === false) grouped = false;
+        if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
         if (rollback) {
           rolledBack = true;
+          for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);
+          if (p.ungrouped) ungrouped = p.ungrouped;
+          // a rollback that keeps something says what and why
+          for (const f of p.deleteFailures ?? []) if (f?.error) logs.note('pw', `${f.id}: ${f.error}`);
           rollbackFailures = Array.isArray(p.deleteFailures)
             ? p.deleteFailures.map((f) => (isObj(f) ? String(f.id) : String(f)))
             : [];
@@ -798,10 +806,13 @@ export function createQuickjsEngine(deps = {}) {
       opsSucceeded: ledger.opsSucceeded,
       createdShapeIds: created,
       undo: { grouped, rolledBack },
+      ...fit,
       durationMs: Math.max(0, now() - t0),
       loadMs,
     };
     if (rollbackFailures && (rolledBack || rollback)) outcome.undo.rollbackFailures = rollbackFailures;
+    if (ungrouped) outcome.undo.ungrouped = ungrouped;
+    if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
     if (error) outcome.error = error;
     else if (result !== undefined) outcome.result = result;
     return outcome;

@@ -2,6 +2,9 @@
 import { parseColour, rgbToHsv } from '../colourMath';
 import { GUARD, cleanName, differs, fmt, mode, r2, same } from './shared';
 import { bound, libraryOf, ownsPair, scopeParents, summariesOf, unitKids, unitsOf } from './parts';
+import { boundTo, insideCopy, PAINTS } from './componentParts';
+import { actionFor, LIMITS } from '../../utils/fixActions';
+import { safeName } from '../../utils/selectionContext';
 
 /** Lean Consistency.nearValue (Align.nearMiss). */
 export const nearValue = (eps, near, a, b) => differs(a, b, eps) && Math.abs(a - b) <= near + GUARD;
@@ -64,6 +67,43 @@ function nearNumbers(ctx, u) {
   }
 }
 
+/** SRS-26 FR-1.7: the layers of a unit that use `hex` without a link or a token, and the paints that do. */
+function unlinked(unit, hex) {
+  const found = [];
+  const walk = (info) => {
+    const n = info.node;
+    if (info.inScope && !n.isPage && !insideCopy(info) && !(n.mixed && n.type === 'text')) {
+      const expects = PAINTS.filter((k) => !boundTo(n, k.tokens)).flatMap((k) => k.list(n)
+        .filter((p) => p.kind === 'solid' && !p.refId && p.color?.toLowerCase() === hex)
+        .map((p) => ({ property: k.property, index: p.i, color: hex, opacity: p.opacity, refId: null, token: false })));
+      if (expects.length) found.push({ node: n, expects });
+    }
+    info.children.forEach(walk);
+  };
+  walk(unit);
+  return found;
+}
+
+/** SRS-26 FR-1.7, FR-5.1: the R-1 button on a finding that advises a colour of this file's library. Lossy. */
+function linkAction(ctx, unit, hex, other) {
+  const colour = ctx.options.reuse?.colours?.find((c) => c.local && c.color === hex);
+  const found = colour ? unlinked(unit, other) : [];
+  if (!found.length) return null;
+  const taken = found.slice(0, LIMITS['link-colour']);
+  return actionFor('link-colour', {
+    targets: taken.map((t) => ({ type: 'layer', id: t.node.id })),
+    expects: taken.map((t) => t.expects),
+    pageId: ctx.options.reuse.pageId ?? null,
+    asset: {
+      type: 'colour', id: colour.id, libraryId: colour.libraryId, libraryName: safeName(colour.libraryName), name: safeName(colour.name),
+      value: { color: colour.color, opacity: colour.opacity },
+    },
+    lossless: false,
+    main: taken.some((t) => t.node.component === 'main'),
+    ...(found.length > 1 ? { total: found.length } : {}),
+  });
+}
+
 function nearColours(ctx, u) {
   const lib = libraryOf(ctx);
   const all = u.info.summary.p4.all;
@@ -93,6 +133,7 @@ function nearColours(ctx, u) {
         text = `Use ${keep.hex}`;
       }
       const other = keep === a ? b : a;
+      const action = a.inLib !== b.inLib ? linkAction(ctx, u.info, keep.hex, other.hex) : null;
       const word = hueName(a.rgb) === hueName(b.rgb) ? hueName(a.rgb) : 'colour';
       ctx.report({
         rule: 'B-9', variant: `colour:${a.hex}:${b.hex}`, level: 'warning', shapes: [a.first, b.first], container: u.info, ownerIds: [u.id], unitLevel: false,
@@ -102,6 +143,7 @@ function nearColours(ctx, u) {
         fix: { action: 'colour', shapeId: other.first.node.id, value: keep.hex, text },
         keyNumbers: {},
         message: `${a.hex} and ${b.hex} are almost the same ${word} (on ${a.n} and ${b.n} shapes)`,
+        ...(action ? { action } : {}),
       });
     }
   }

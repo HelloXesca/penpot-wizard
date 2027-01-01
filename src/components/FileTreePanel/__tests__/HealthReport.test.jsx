@@ -30,7 +30,7 @@ const button = (name) => qa('button').find((b) => b.textContent === name)
 const click = async (el) => { await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 30)) }) }
 const text = () => container.textContent
 
-const READ = { names: true, tokens: true, extras: true, errors: true, places: { done: 9, total: 9, layers: 9 }, changed: false }
+const READ = { names: true, tokens: true, extras: true, errors: true, uses: true, places: { done: 9, total: 9, layers: 9 }, changed: false }
 const data = () => ds({
   components: [...plainFive(), comp('x', 'Rectangle'), comp('n', 'Card / Lost', { noMain: true }), comp('y', 'Button / Ghost', { top: 'screen' })],
   stored: '{"v":1,"home":{"pageId":"p1","boardId":"home"}}',
@@ -84,7 +84,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
     show({ report: reportOf(READ, false, ds({ components: [] })) })
     expect(text()).toContain('No design system in this file yet.')
     expect(button('Ask the agent to design one')).toBeDefined()
-    show({ report: { ...reportOf(), empty: 'library-only', libraries: { used: ['Acme DS'], notConnected: [] } } })
+    show({ report: { ...reportOf(), empty: 'library-only', libraries: { used: ['Acme DS'], notConnected: [], checkable: [] } } })
     expect(text()).toContain('This file has no design system of its own. It uses Acme DS.')
     expect(text()).toContain('Open that file and check it there.')
     show({ report: reportOf() })
@@ -93,10 +93,33 @@ describe('SRS-25 FR-4.8 the report view', () => {
     expect(qa('li').filter((li) => /^File integrity: needs work/.test(li.textContent))).toHaveLength(1)
   })
 
+  it('FR-4.3: Check the rest is offered when reading again can help, and gives its focus to the main button', () => {
+    show({ report: reportOf(), rest: true })
+    button('Check the rest').focus()
+    show({ status: 'running', report: reportOf(), progress: { page: 4, of: 12 } })
+    expect(button('Check the rest')).toBeUndefined()
+    expect(document.activeElement).toBe(button('Checking…'))
+    expect(qa('[role="status"]').map((e) => e.textContent)).toContain('Reading page 4 of 12')
+    show({ report: reportOf(), rest: true, old: true })
+    expect(button('Check the rest')).toBeUndefined()
+  })
+
   it('AC-10: with Show me off for H-1 the finding is in the report', () => {
     $guardrailsV2.set(withLevelSwitch(emptyGuardrailsV2(), 'H-1', 'warning', 'show', false))
     show({ report: reportOf() })
     expect(text()).toContain('Component out of place')
+  })
+
+  it('AC-10 (FR-4.7): H-5 offers Ask the agent; a token in the wrong kind of set only says what to do', () => {
+    const roles = [...Array.from({ length: 5 }, (_, i) => token(`role.${i}`, `{base.${i}}`)), token('odd', '#0000ff')]
+    const input = ds({
+      components: [...plainFive(), comp('a', 'Button / A'), comp('b', 'Button / B')],
+      sets: [set('light', roles)],
+    })
+    show({ report: reportOf(READ, false, input) })
+    expect(inside(findingOf('Missing variants or states'), 'Ask the agent')).toBeDefined()
+    expect(findingOf('Wrong folder or set').textContent).toContain("Move it to a set of its kind")
+    expect(inside(findingOf('Wrong folder or set'), 'Ask the agent')).toBeUndefined()
   })
 
   it('AC-10 (FR-4.7): each finding has the button of FR-6.2: Ask the agent, or none for H-1 and H-10', () => {
@@ -128,7 +151,7 @@ describe('SRS-25 FR-4.8 the report view', () => {
 
   it('AC-8: a partial area is never shown as healthy, and the headline lists what is missing', () => {
     show({ report: reportOf({ ...READ, tokens: 'failed' }) })
-    expect(text()).toContain('Partial. Not read in full: Tokens, Contrast.')
+    expect(text()).toContain('Partial. Not read in full: Place, Tokens, Use, Contrast.')
     expect(text()).toContain('Tokens: partial. Could not be read.')
     expect(text()).not.toContain('Tokens: healthy')
   })
@@ -342,4 +365,56 @@ describe('SRS-25 FR-5.13 a system in a file of screens', () => {
     expect(text()).not.toContain('This file holds both screens')
   })
 
+})
+
+describe('SRS-25 FR-6.3 the buttons of the report', () => {
+  const inFile = (...folders) => {
+    const fake = createFakePenpot10()
+    globalThis.penpot = fake.penpot
+    const assets = folders.map((path, i) => Object.assign(fake.penpot.library.local.createColor(), { name: `C${i}`, path }))
+    __setBeautyTransport(async (type, payload) => structuredClone(await dispatchClientQuery(type, payload)))
+    const input = ds({ colours: assets.map((a) => colour(a.id, `${a.path} / ${a.name}`, `#00000${a.name.slice(1)}`)) })
+    input.file = { id: fake.penpot.library.local.id }
+    show({ report: reportOf(READ, false, input) })
+    return assets
+  }
+  const byLabel = (name) => qa('button').find((b) => b.getAttribute('aria-label') === name)
+
+  it('AC-10 (FR-6.3): nothing is written before the button of the preview, which names the other files', async () => {
+    const assets = inFile(...Array(8).fill('Acme'), 'Misc')
+    const odd = assets.at(-1)
+    await click(byLabel('Move to Acme / Misc: Misc / C8'))
+    expect(odd.path).toBe('Misc')
+    const preview = q('[data-testid="fix-preview"]')
+    expect(preview.textContent).toContain('Every file that uses this library gets the change.')
+    expect(preview.textContent).toContain('Folder: Misc to Acme / Misc')
+    await click(inside(preview, 'Move to Acme / Misc'))
+    expect(odd.path).toBe('Acme / Misc')
+    expect(q('[data-testid="health-fix-result"]').textContent).toMatch(/^Moved 1 asset\./)
+  })
+
+  it('FR-3.11: a group of findings has one button for all of them', async () => {
+    const assets = inFile(...Array(16).fill('Acme'), 'Misc', 'Old')
+    const group = q('[data-testid="beauty-group"]')
+    expect(inside(group, 'Move all 2')).toBeDefined()
+    await click(inside(group, 'Move all 2'))
+    await click(inside(q('[data-testid="fix-preview"]'), 'Move all 2'))
+    expect(assets.slice(-2).map((a) => a.path)).toEqual(['Acme / Misc', 'Acme / Old'])
+  })
+})
+
+describe('SRS-25 FR-4.1 Check of a connected library', () => {
+  it('only in the library-only state: one button per library, then the time and a report with no button on a finding', async () => {
+    const colours = ['a', 'b'].map((id) => ({ id, name: 'Blue', path: 'Brand', color: '#2563eb', opacity: 1 }))
+    const components = [1, 2, 3, 4, 5].map((n) => ({ id: `c${n}`, name: `C${n}`, path: 'Card' }))
+    const fake = createFakePenpot10({ connected: [{ id: 'acme', name: 'Acme DS', colors: colours, components, typographies: [] }] })
+    globalThis.penpot = fake.penpot
+    __setDsAuditTransport(async (type, payload) => structuredClone(await dispatchClientQuery(type, payload)))
+    await act(async () => { await runAudit() })
+    await click(button('Check Acme DS'))
+    expect(text()).toMatch(/Acme DS: checked at \d\d:\d\d\. Open that file to change it\./)
+    const group = q('[data-testid="beauty-group"], [data-testid="beauty-finding"]')
+    expect(group.textContent).toContain('Duplicate')
+    for (const name of ['Ask the agent', 'Ignore', 'Show']) expect(inside(group, name)).toBeUndefined()
+  })
 })

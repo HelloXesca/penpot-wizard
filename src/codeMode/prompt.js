@@ -12,7 +12,7 @@
 
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { buildFunctionNames } from './naming.js';
-import { uiTexts } from './uiHelpers.js';
+import { UI_PROMPT } from './uiHelpers.js';
 
 const SINGLE_TOOLS_RULE = '- Use run-script for bulk work (many shapes, loops, repeated rows); use the single tools for one-off edits.';
 // SRS-34 FR-6.1: the rules of an agent that has no single tools; its instructions still name them
@@ -41,7 +41,7 @@ Raw Penpot plugin API (global \`penpot\`), usable in scripts:
 - Fills: shape.fills = [{ fillColor: "#3366ff", fillOpacity: 1 }]. Strokes: shape.strokes = [{ strokeColor: "#222222", strokeWidth: 1, strokeAlignment: "inner" }]. Colors are "#rrggbb".
 - Hierarchy: board.appendChild(child) (child position stays absolute: set x/y after appending, relative to the board origin plus board.x/board.y). Boards clip content with board.clipContent. Remove with shape.remove().
 - Flex layout: const flex = board.addFlexLayout(); flex.dir = "column" | "row"; flex.rowGap / columnGap = 12; flex.topPadding / horizontalPadding / verticalPadding = 16; flex.alignItems = "center"; flex.justifyContent = "start" | "center" | "space-between"; flex.horizontalSizing / verticalSizing = "fix" | "auto". A child's layoutChild.horizontalSizing = "fill" makes it stretch.
-- Text: text.characters = "Hello"; text.fontSize = "16" (a STRING); text.fontWeight = "700" (string); text.fontFamily = "Inter"; text.align = "left" | "center" | "right"; text.verticalAlign; text.growType = "auto-width" | "auto-height" | "fixed"; text.fills = [{ fillColor: "#111111" }]. For centered text in a board use growType "fixed" and the board's width.
+- Text: text.characters = "Hello"; text.fontSize = "16"; text.fontWeight = "700" (both STRINGS); text.fontFamily = "Inter"; text.align = "left" | "center" | "right"; text.verticalAlign; text.growType = "auto-width" | "auto-height" | "fixed"; text.fills = [{ fillColor: "#111111" }]. For centered text in a board use growType "fixed" and the board's width. New size or words need no resize; resize can stop a box growing, so set growType again after it.
 - Find: penpot.currentPage.findShapes({ name: "Card" }); penpot.currentPage.getShapeById(id) (null if missing). penpot.selection is the array of selected shapes.
 - Vector art: penpot.createShapeFromSvg(svgString) creates a group from inline SVG (icons, illustrations); the shape keeps the SVG size, so call shape.resize(w, h) after. Also: penpot.group([a, b]), shape.clone(), shape.shadows = [{ style: "drop-shadow", offsetX: 0, offsetY: 4, blur: 12, spread: 0, color: { color: "#000000", opacity: 0.12 } }], gradient fills { fillColorGradient: { type: "linear", startX: 0, startY: 0, endX: 1, endY: 1, width: 1, stops: [{ color: "#4f46e5", offset: 0 }, { color: "#06b6d4", offset: 1 }] } }.
 - Do not use penpot.history, penpot.ui, penpot.on, storage or file APIs; they are blocked.
@@ -112,7 +112,7 @@ export function buildCodeModePrompt({ surface = 'both', tools = scriptableTools,
     parts.push(
       `<api_functions>\nAsync functions on \`api\` (args are the same as the tool of that name in kebab-case; each returns the tool payload and throws on failure). Call describe-api({ names | group }) for signatures. Helpers: utils.range, chunk, clamp, lerp, hexToRgb, rgbToHex, lighten, darken, grid, sleep, yield.\n${list}\n</api_functions>\n`
     );
-    if (ui) parts.push(uiTexts().prompt);
+    if (ui) parts.push(UI_PROMPT);
   }
   if (showRaw) parts.push(EXAMPLE_RAW);
   if (showApi) parts.push(EXAMPLE_API);

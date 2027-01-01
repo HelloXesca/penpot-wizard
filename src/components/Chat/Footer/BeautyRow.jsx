@@ -104,9 +104,10 @@ function BeautyRow({ focusMessageBox }) {
 
   // SRS-24 FR-11.3: after a check that was cut off, the row says so and always opens the list
   const partial = !!view.scope.truncated
-  const full = noFindings ? PAGE.none(at) : PAGE.row({ ...at, counts })
-  const part = noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts })
-  const summary = `${partial ? part : full}${inSystem ? PAGE.healthCount(inSystem) : ''}`
+  const health = inSystem ? PAGE.healthCount(inSystem) : ''
+  const full = noFindings ? PAGE.none({ ...at, health }) : `${PAGE.row({ ...at, counts })}${health}`
+  const part = `${noFindings ? PAGE.partNone(at) : PAGE.partRow({ ...at, counts })}${health}`
+  const summary = partial ? part : full
 
   const toggle = (text) => (
     <button

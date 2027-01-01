@@ -37,7 +37,7 @@
 //     logs: string[],       '[level] text', capped by maxLogLines/maxLogBytes, runner notes last
 //     ops, opsSucceeded, iterations,
 //     createdShapeIds,      ledger IDs (intercepted creates + facade) then untrackedShapeIds
-//     untrackedShapeIds,    findShapes before/after diff minus the ledger (reported, never rolled back)
+//     untrackedShapeIds,    made besides the ledger, as inside a clone (reported, never deleted by itself)
 //     undo: { grouped, rolledBack, rollbackFailures?, ungrouped? },
 //     saved: true | false | 'timeout' | 'unsupported',
 //     durationMs }
@@ -45,7 +45,7 @@
 // RUN WRAPPER ORDER (plan 3.1, adjusted by the Quint review)
 //   Busy check (one run at a time; set synchronously) -> payload/engine checks
 //   -> waitForLayoutUpdate (bounded by layoutWaitMs, raced; failures logged, not fatal; abortable)
-//   -> findShapes snapshot -> flags on the REAL penpot (throwValidationErrors = true,
+//   -> flags on the REAL penpot (throwValidationErrors = true,
 //   naturalChildOrdering = true; the facade forces naturalChildOrdering false per call)
 //   -> undoBlockBegin -> evaluate with endowments { penpot: guarded proxy, api, utils, console,
 //   Promise (per-run handled subclass), __pwChk, __pwAwait }, raced by guard.race (deadline + abort)
@@ -56,23 +56,25 @@
 //   step; it also makes the save wait short) -> undoBlockFinish EXACTLY once (if begun).
 //   Every api.* call counts as an op, so a script that only reads through api.* waits too. The
 //   QuickJS engine has no such wait (an older gap).
-//   -> findShapes diff -> rollback (only a failed run with onError 'rollback'; AFTER the undo
+//   -> rollback (only a failed run with onError 'rollback'; AFTER the undo
 //   block is closed, as in the Quint model, so each deletion may add its own undo entry)
 //   -> flags restored (every path) -> waitForSave (bounded by saveWaitMs, raced) -> respond.
 //
 // ROLLBACK DECISIONS
-//   - Only ledger IDs are deleted, newest first (ledger.rollback). Diff-only IDs (clone
-//     children, component instances, a collaborator's shapes) are never deleted.
+//   - Only ledger IDs are deleted, newest first (ledger.rollback). What was made inside them
+//     (ledger.inner) counts as the script's; any other layer, drawn meanwhile or older, does not.
 //   - A ledger shape that is already gone (deleted with a rolled-back parent, or by the
 //     script) counts as deleted.
 //   - A ledger shape with a descendant the script did not create (e.g. `group` or a board
 //     the script moved pre-existing shapes into) is NOT deleted, because deleting it would
 //     delete those shapes. A group is ungrouped instead when penpot.ungroup exists (listed in
 //     undo.ungrouped); anything else is kept and reported in rollbackFailures with a log note.
-//     "Created" = ledger IDs plus the findShapes diff.
+//     "Created" = ledger IDs plus ledger.inner (api10/ownShapes.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
+import { removeOwn, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
+import { beginRun, endRun, noteRunWrite } from '../textFit';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
@@ -420,52 +422,6 @@ function componentIds(penpot) {
   }
 }
 
-function snapshotIds(penpot) {
-  try {
-    const page = penpot.currentPage;
-    if (!page || typeof page.findShapes !== 'function') return null;
-    const ids = new Set();
-    for (const shape of page.findShapes()) {
-      try {
-        if (shape && typeof shape.id === 'string') ids.add(shape.id);
-      } catch {
-        // skip
-      }
-    }
-    return ids;
-  } catch {
-    return null;
-  }
-}
-
-function findForeignDescendant(shape, createdSet) {
-  const queue = [];
-  const push = (s) => {
-    let kids;
-    try {
-      kids = s.children;
-    } catch {
-      kids = null;
-    }
-    if (kids && typeof kids.length === 'number') for (const k of kids) queue.push(k);
-  };
-  push(shape);
-  let visited = 0;
-  while (queue.length && visited < 10000) {
-    const s = queue.shift();
-    visited += 1;
-    let id;
-    try {
-      id = s.id;
-    } catch {
-      id = undefined;
-    }
-    if (typeof id === 'string' && !createdSet.has(id)) return id;
-    push(s);
-  }
-  return null;
-}
-
 // ---------------------------------------------------------------------------
 // runner
 
@@ -576,6 +532,7 @@ export function createScriptRunner(deps = {}) {
       for (const w of run.abortWaiters.splice(0)) w();
     };
     active = run; // set synchronously: a concurrent SCRIPT_RUN sees Busy
+    beginRun(); // SRS-40 FR-2
 
     const limits = normalizeLimits(p.limits);
     const surface = p.surface === 'api' || p.surface === 'penpot' ? p.surface : 'both';
@@ -599,6 +556,7 @@ export function createScriptRunner(deps = {}) {
     let componentsBefore = null;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
+    let laidOut = 'missing'; // what the wait after the script said
 
     try {
       // 1. layout (bounded, abortable, not fatal)
@@ -612,8 +570,7 @@ export function createScriptRunner(deps = {}) {
       // SRS-34 FR-8: a script of one screen starts only with its page open (raw penpot is not gated)
       if (p.pageId && penpot.currentPage?.id !== p.pageId) throw makeError('Aborted', 'PW_PAGE: The user opened another page.', 'PW_ABORTED');
 
-      // 2. snapshot for the side-effect diff
-      const before = snapshotIds(penpot);
+      // 2. the components before the run
       componentsBefore = componentIds(penpot);
 
       // 3. flags on the REAL penpot (scripts cannot touch flags: denied in the proxy)
@@ -659,9 +616,10 @@ export function createScriptRunner(deps = {}) {
           return !s.ended && !s.tripped;
         };
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
-          guard, ledger, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
+          guard, ledger, helpers: { insideOf, foreignIn }, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
           onWrite: (info) => {
             wroteRaw = true;
+            noteRunWrite(info);
             (deps.onWrite ?? noteScriptWrite)(info); // SRS-15 FR-21.2: raw writes count as touched
           },
         });
@@ -707,6 +665,7 @@ export function createScriptRunner(deps = {}) {
         if ((wroteRaw || ledger.ops > 0) && !run.aborted && typeof penpot.waitForLayoutUpdate === 'function') {
           const ms = Math.min(limits.layoutWaitMs, AFTER_LAYOUT_WAIT_MS);
           const r = await boundedWait(() => penpot.waitForLayoutUpdate(ms), ms, run);
+          laidOut = r.status;
           if (r.status === 'timeout') logs.note('pw', 'waitForLayoutUpdate after the script did not settle within ' + ms + ' ms');
           if (r.status === 'error') logs.note('pw', 'waitForLayoutUpdate after the script failed: ' + r.message);
         }
@@ -721,38 +680,19 @@ export function createScriptRunner(deps = {}) {
         }
       }
 
-      // 5. side-effect diff (reporting only)
-      const after = before ? snapshotIds(penpot) : null;
-      if (before && after) {
-        for (const id of after) if (!before.has(id) && !ledger.has(id)) untracked.push(id);
-      }
+      // 5. made besides the ledger (reporting only)
+      untracked = ledger.inner();
 
       // 6. rollback: failed runs with onError 'rollback' only, after the undo block is closed
       if (failed && onError === 'rollback') {
-        const createdSet = new Set([...ledger.ids(), ...untracked]);
-        const rb = ledger.rollback((id) => {
-          const page = penpot.currentPage;
-          const shape = page.getShapeById(id);
-          if (!shape) return true; // already gone
-          const foreign = findForeignDescendant(shape, createdSet);
-          if (foreign) {
-            if (shape.type === 'group' && typeof penpot.ungroup === 'function') {
-              penpot.ungroup(shape);
-              const gone = !page.getShapeById(id);
-              if (gone) {
-                ungrouped.push(id);
-                logs.note('pw', 'rollback ungrouped ' + id + ' instead of deleting it (it contains ' + foreign + ', which the script did not create)');
-              }
-              return gone;
-            }
-            logs.note('pw', 'rollback kept ' + id + ': it contains ' + foreign + ', which the script did not create');
-            return false;
-          }
-          shape.remove();
-          return !page.getShapeById(id);
-        });
+        const rb = ledger.rollback(removeOwn(penpot, ledger.own(), ledger.held, (text) => logs.note('pw', text), ungrouped));
         rolledBack = true;
         rollbackFailures = rb.rollbackFailures;
+        for (const id of stillThere(penpot, ledger.wrappers)) {
+          if (rollbackFailures.includes(id)) continue;
+          rollbackFailures.push(id);
+          logs.note('pw', 'rollback kept ' + id + ' (' + LEFT + ')');
+        }
       }
     } catch (err) {
       // only reachable before the script started (abort during the layout wait)
@@ -798,6 +738,7 @@ export function createScriptRunner(deps = {}) {
         saved,
         durationMs: 0,
       };
+      Object.assign(outcome, endRun(createdAll, laidOut));
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
       if (componentsBefore && !rolledBack) {
         const had = new Set(componentsBefore);
@@ -805,6 +746,7 @@ export function createScriptRunner(deps = {}) {
         if (made.length) outcome.createdComponentIds = made.slice(0, MAX_CHECKED_COMPONENTS);
       }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
+      if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
       else {

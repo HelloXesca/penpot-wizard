@@ -60,3 +60,10 @@ describe('SRS-34 FR-5.5: the ui helpers in the prompt', () => {
     process.stdout.write(`\nprompt tokens: ${estimatePromptTokens(off)} without ui, ${estimatePromptTokens(on)} with ui\n`)
   })
 })
+
+describe('SRS-40 AC-4 the guide and the box of a text', () => {
+  it('says that resize can stop a text box from growing', () => {
+    const text = buildCodeModePrompt({ scriptableTools: [], mode: 'hybrid', engine: 'plugin' })
+    expect(text).toContain('New size or words need no resize; resize can stop a box growing, so set growType again after it.')
+  })
+})

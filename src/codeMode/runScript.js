@@ -240,6 +240,9 @@ function shapeOutcome(outcome, { engineId, code, prepared, headLength, limits, a
     },
   };
   if (o.createdComponentIds?.length) out.createdComponentIds = o.createdComponentIds;
+  if (o.openedPage) out.openedPage = o.openedPage;
+  // SRS-40 FR-2: texts that do not fit their box after the run
+  if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;
   if (Number.isFinite(o.loadMs)) out.stats.loadMs = o.loadMs;
   if (Array.isArray(o.undo?.rollbackFailures)) out.undo.rollbackFailures = o.undo.rollbackFailures.slice(0, MAX_CREATED_IDS).map(String);

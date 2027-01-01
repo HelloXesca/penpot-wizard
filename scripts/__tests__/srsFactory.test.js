@@ -11,7 +11,7 @@ const DIR = resolve(__dirname, '../srs-factory')
 const SECRET = 'sk-test-0123456789abcdef'
 const hasPython = spawnSync('python3', ['--version']).status === 0
 let state
-const env = () => ({ ...process.env, SRS_FACTORY_STATE: state, SRS_FACTORY_LOGS: join(state, 'logs'), PYTHONDONTWRITEBYTECODE: '1' })
+const env = () => ({ ...process.env, SRS_FACTORY_STATE: state, SRS_FACTORY_LOGS: join(state, 'logs'), SRS_FACTORY_POSTS: join(state, 'posts'), PYTHONDONTWRITEBYTECODE: '1' })
 const py = (...args) => execFileSync('python3', args, { cwd: DIR, env: env(), encoding: 'utf8' })
 const status = () => JSON.parse(py('status.py', '--json'))
 
@@ -163,7 +163,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
   })
 
   it('shows a part that is off as finished but not working, until its repair works', () => {
-    py('update.py', '0.1', 'switched-off', '--pr', '7')
+    py('update.py', '0.1', 'switched-off', '--pr', '7', '--spike', '1.2')
     py('update.py', '0.1', '--repair', '1.1')
     const results = () => status().stages.flatMap((s) => s.parts.map((p) => p.result))
     const before = status()
@@ -287,7 +287,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(text).toContain('Running parts with a repair of a kind not recorded: 0.1 (1), 1.1 (6)\n')
     expect(status()).toMatchObject({ big_limit: 3, stages: [{ parts: [{ rounds: 1, small: 0, big: 0, no_kind: 1 }] }, { parts: [{ rounds: 6, no_kind: 6 }, { rounds: null, no_kind: null }] }] })
     expect(status()).not.toHaveProperty('rounds_limit')
-    py('update.py', '0.1', 'switched-off')
+    py('update.py', '0.1', 'switched-off', '--spike', '1.2')
     expect(py('status.py')).toContain('not working (switched off), 1 repair (kind not recorded) |')
     expect(py('status.py')).toContain('not recorded: 1.1 (6)\n')
   })
@@ -403,14 +403,14 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
   })
 
   it('plans no second spike for a repair part at the limit', () => {
-    py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+    py('update.py', '0.1', 'switched-off', '--repair', '1.1', '--spike', '1.2')
     py('update.py', '1.1', 'coding')
     const big = () => back('1.1', '--kind', 'big', '--by', 'reviewer')
     big()
     big()
     for (const out of [big(), big()]) {
-      expect(out).toContain('This is already a repair part, so add no second spike: the product owner decides (update.py PART --owner TEXT).')
-      expect(out).not.toContain('add a spike part')
+      expect(out).toContain('This problem already has its spike, so add no second one: the product owner decides (update.py PART --owner TEXT).')
+      expect(out).not.toContain('adds a spike')
     }
   })
 
@@ -508,6 +508,206 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
     expect(slow.eta_ms).toBeGreaterThan(one.eta_ms)
   })
 
+  const byId = (id) => progress().parts.find((p) => p.id === id)
+  const noSpike = () => status().no_spike
+
+  it('adds a spike for a part that is switched off, in its stage and with more hours for it', () => {
+    const hours = () => progress().stages.find((s) => s.id === '1').hours
+    patch('1.1', { lane: 'A' })
+    const before = hours()
+    expect(py('update.py', '1.1', 'switched-off')).toContain('1.1: spike 1.3 created. The orchestrator starts it next.')
+    expect(byId('1.3')).toEqual({ id: '1.3', stage: '1', lane: 'A', name: 'Spike: why SRS-1 step 1 is off', status: 'waiting', updated: null, pr: null, note: '', is_spike: true })
+    expect(progress().parts.map((p) => p.id)).toEqual(['0.1', '1.1', '1.2', '1.3'])
+    expect(byId('1.1').spike).toBe('1.3')
+    expect(hours()).toBe(Math.round((before * 3 / 2) * 1e4) / 1e4)
+    expect(py('update.py', '0.1', 'left-out')).toContain('0.1: spike 0.2 created.')
+    expect(progress().parts.map((p) => p.id)).toEqual(['0.1', '0.2', '1.1', '1.2', '1.3'])
+    expect(noSpike()).toEqual([])
+    expect(py('status.py')).toContain('Off without a spike: none')
+  })
+
+  it('links a spike that is named, and refuses one that is unknown or the part itself', () => {
+    const before = saved()
+    for (const wrong of ['9.9', '0.1', '']) {
+      const r = run('0.1', 'switched-off', '--spike', wrong)
+      expect(r.status).not.toBe(0)
+      expect(r.stderr).toContain('unknown spike part')
+    }
+    expect(run('--spike', '1.1').stderr).toContain('need a part')
+    expect(saved()).toBe(before)
+    expect(py('update.py', '0.1', 'switched-off', '--spike', '1.2')).not.toContain('created')
+    expect(byId('0.1').spike).toBe('1.2')
+    expect(progress().parts).toHaveLength(3)
+  })
+
+  it('adds no second spike for one problem', () => {
+    py('update.py', '0.1', 'switched-off', '--repair', '1.1')
+    const count = () => progress().parts.length
+    expect(count()).toBe(4)
+    for (const to of ['switched-off', 'left-out']) py('update.py', '0.1', to)
+    py('update.py', '0.1', 'coding')
+    py('update.py', '0.1', 'switched-off')
+    expect(count()).toBe(4)
+    expect(py('update.py', '1.1', 'switched-off')).toContain('1.1: shares spike 0.2 with 0.1 (once per problem).')
+    expect([byId('1.1').spike, count()]).toEqual(['0.2', 4])
+    expect(py('update.py', '0.2', 'switched-off')).not.toContain('Off without a spike')
+    expect([count(), noSpike()]).toEqual([4, []])
+  })
+
+  it('links the part that waits for a repair that goes off without a spike', () => {
+    patch('0.1', { status: 'switched-off', repair: '1.1', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+    expect(noSpike()).toEqual(['0.1'])
+    expect(py('status.py')).toContain('Off without a spike: 0.1')
+    expect(py('update.py', '--spend', '0')).toContain('Off without a spike: 0.1. Link one with: update.py PART --spike SPIKE_PART')
+    py('update.py', '1.1', 'switched-off')
+    expect([byId('0.1').spike, byId('1.1').spike, noSpike()]).toEqual(['1.3', '1.3', []])
+  })
+
+  it('leaves the file unchanged when the text of a part that goes off is wrong', () => {
+    const before = saved()
+    writeFileSync(join(state, 'text.json'), '{}')
+    expect(run('0.1', 'switched-off', '--text', join(state, 'text.json')).status).not.toBe(0)
+    expect(saved()).toBe(before)
+  })
+
+  it('gives two parts that are switched off at once their own spikes', async () => {
+    const later = (id) => new Promise((done) => spawn('python3', ['update.py', id, 'switched-off'], { cwd: DIR, env: env() }).on('close', done))
+    await Promise.all(['1.1', '1.2'].map(later))
+    expect([byId('1.1').spike, byId('1.2').spike].sort()).toEqual(['1.3', '1.4'])
+  })
+
+  it('says at the limit whether a spike follows or the product owner decides', () => {
+    py('update.py', '1.1', 'coding')
+    for (let i = 0; i < 2; i++) back('1.1', '--kind', 'big', '--by', 'reviewer')
+    expect(back('1.1', '--kind', 'big', '--by', 'reviewer')).toContain('update.py then adds a spike by itself; one repair part follows when the spike finds a solution.')
+    py('update.py', '1.1', '--spike', '1.2')
+    expect(back('1.1', '--kind', 'big', '--by', 'reviewer')).toContain('This problem already has its spike')
+  })
+
+  const offAt = { status: 'switched-off', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' }
+  const more = (...ids) => {
+    const j = progress()
+    for (const id of ids) j.parts.push({ ...j.parts[2], id })
+    writeFileSync(join(state, 'progress.json'), JSON.stringify(j))
+  }
+  const refused = (why, ...args) => {
+    const before = saved()
+    const r = run(...args)
+    expect(r.status).not.toBe(0)
+    expect(r.stderr).toContain(why)
+    expect(saved()).toBe(before)
+  }
+
+  it('refuses a part that is off as a spike, unless it is a spike already', () => {
+    patch('1.2', offAt)
+    refused('part 1.2 is off, so it cannot be the spike', '0.1', 'switched-off', '--spike', '1.2')
+    py('update.py', '1.1', 'switched-off')
+    py('update.py', '1.3', 'switched-off')
+    py('update.py', '0.1', 'switched-off', '--spike', '1.3')
+    expect(byId('0.1').spike).toBe('1.3')
+  })
+
+  it('gives a spike no spike, so that no links go in a circle', () => {
+    py('update.py', '0.1', 'switched-off', '--spike', '1.1')
+    refused('part 1.1 is a spike itself', '1.1', '--spike', '0.1')
+    py('update.py', '1.2', 'switched-off')
+    refused('part 1.3 is a spike itself', '1.3', '--spike', '1.1')
+  })
+
+  it('removes a spike that nobody started once no part names it, with its hours', () => {
+    const hours = () => progress().stages.find((s) => s.id === '1').hours
+    const before = hours()
+    py('update.py', '1.1', 'switched-off')
+    expect(py('update.py', '1.1', '--spike', '1.2')).toContain('1.1: spike 1.3 removed, no part needs it any more.')
+    expect(byId('1.3')).toBeUndefined()
+    expect(hours()).toBeCloseTo(before, 3)
+  })
+
+  it.each([
+    ['another part names it as its spike', () => patch('0.1', { spike: '1.3' })],
+    ['another part names it as its repair', () => patch('0.1', { repair: '1.3' })],
+    ['it has started', () => patch('1.3', { started: '2026-01-31T09:00' })],
+    ['it is not waiting', () => patch('1.3', { status: 'trial', updated: '2026-01-31T09:00' })],
+    ['it is not marked as a spike', () => patch('1.3', { is_spike: false })],
+  ])('keeps the old spike when %s', (_, change) => {
+    py('update.py', '1.1', 'switched-off')
+    change()
+    expect(py('update.py', '1.1', '--spike', '1.2')).not.toContain('removed')
+    expect(byId('1.3')).toBeDefined()
+  })
+
+  it('counts all parts that repair links connect as one problem', () => {
+    more('1.4', '1.5')
+    // 0.1 and 1.2 are both repaired by 1.1, which is repaired by 1.4.
+    patch('0.1', { ...offAt, repair: '1.1' })
+    patch('1.2', { ...offAt, repair: '1.1' })
+    patch('1.1', { repair: '1.4' })
+    py('update.py', '1.4', 'switched-off')
+    const spike = byId('1.4').spike
+    expect([byId('0.1').spike, byId('1.2').spike]).toEqual([spike, spike])
+    expect(py('update.py', '1.1', 'switched-off')).toContain(`1.1: shares spike ${spike} with`)
+    expect(progress().parts.filter((p) => p.is_spike)).toHaveLength(1)
+    expect(status().stages.flatMap((s) => s.parts).filter((p) => p.had_spike).map((p) => p.id)).toEqual(['0.1', '1.1', '1.2', '1.4', spike])
+  })
+
+  it('finds the parts of a problem past cycles and unknown ids', () => {
+    const code = 'import json,off;f=[{"id":"a","repair":"b"},{"id":"b","repair":"a"},{"id":"c","repair":"b"},{"id":"d","repair":"z"}];print(json.dumps([sorted(off.problem(p,f)) for p in f]))'
+    expect(JSON.parse(py('-c', code))).toEqual([['a', 'b', 'c'], ['a', 'b', 'c'], ['a', 'b', 'c'], ['d']])
+  })
+
+  it('adds no spike for a part that goes off after its repair is merged', () => {
+    py('update.py', '1.1', 'merged')
+    expect(py('update.py', '0.1', 'switched-off', '--repair', '1.1')).not.toContain('created')
+    expect(progress().parts).toHaveLength(3)
+    expect(noSpike()).toEqual([])
+  })
+
+  it('counts a part that is on with known faults apart: finished, not off, with no spike, card or post to write', async () => {
+    py('update.py', '0.1', 'switched-off')
+    const spike = status().stages[0].parts.find((p) => p.id === '0.1').spike
+    const out = py('update.py', '0.1', 'on-with-faults', '--pr', '12', '--note', 'Small fault')
+    expect(out).not.toMatch(/Off without a spike|changelog post yet/)
+    expect(out).toContain('Not described yet: 0.1')
+    py('update.py', '1.1', 'on-with-faults')
+    py('update.py', '1.2', 'merged')
+    const now = status()
+    expect(now).toMatchObject({ successful: 1, not_working: 0, with_faults: 2, no_spike: [] })
+    expect(now.stages[0].parts[0]).toMatchObject({ status: 'on-with-faults', spike, pr: '12', result: { faults: true, label: 'On in develop, known faults' } })
+    // 1.1 was never off, so it got no spike.
+    expect(now.stages.flatMap((s) => s.parts).find((p) => p.id === '1.1').spike).toBeUndefined()
+    const text = py('status.py')
+    expect(text).toContain('1 successful, 2 on in develop with known faults.')
+    expect(text).toContain('Finished but without a changelog post: 1.2\n')
+    expect(text).toContain('Off or left out, but with a post: none')
+    expect(text).toContain('not described on /done or /off: 0.1, 1.1, 1.2')
+    expect(text).toContain('| 1 of 2 (1 on with known faults) |')
+    expect(now.stages[0]).toMatchObject({ with_faults: 1 })
+  })
+
+  it('keeps the faults of a part that is on readable on /off, under their own heading', async () => {
+    writeFileSync(join(state, 'off.json'), JSON.stringify({ '0.1': { title: 'Moves', why: 'Slow', happened: 'A copy moved' } }))
+    py('update.py', '0.1', 'on-with-faults')
+    // A part without a text: its note is not a fault.
+    py('update.py', '1.1', 'on-with-faults', '--note', 'Switched on today')
+    const data = JSON.parse(py('-c', 'import json,off;print(json.dumps(off.collect()))'))
+    const dom = new JSDOM(readFileSync(join(DIR, 'off.html'), 'utf8'), {
+      url: 'http://localhost/off',
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.fetch = async () => ({ ok: true, json: async () => data })
+      },
+    })
+    const doc = dom.window.document
+    await vi.waitFor(() => expect(doc.querySelector('#on')).not.toBeNull())
+    expect(doc.querySelector('#on').textContent).toBe('On in develop, known faults')
+    expect([...doc.querySelectorAll('#p0\\.1 dt')].map((d) => d.textContent)).toContain('Known faults')
+    expect(doc.querySelector('#list').textContent).toContain('A copy moved')
+    expect(doc.querySelector('#p1\\.1').textContent).toContain('No explanation has been written yet.')
+    expect(doc.querySelector('#p1\\.1').textContent).not.toContain('Switched on today')
+    expect(doc.querySelector('#list').textContent).toContain('No part is off or left out.')
+    dom.window.close()
+  })
+
   describe('SRS Factory page', () => {
     let dom, intervals, activity, mine
     const $ = (selector) => dom.window.document.querySelector(selector)
@@ -550,6 +750,19 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       activity = { agents: [{ id: 'a', name: 'Code part 1', active: true, role: 'code' }], events: [{ a: 'a', k: 'say', x: 'first step', t: 1 }] }
     })
     afterEach(() => dom?.window.close())
+
+    it('shows a part that is on with known faults in its own words, with a link to its faults', async () => {
+      py('update.py', '0.1', 'on-with-faults')
+      await open()
+      expect(row('0.1').children[2].textContent).toBe('On in develop, known faultsKnown faults')
+      expect(row('0.1').children[2].querySelector('a').getAttribute('href')).toBe('/off#p0.1')
+      expect(row('0.1').children[3].textContent).toBe('On in develop, known faults')
+      expect($('#res').textContent).toBe('0 successful, 1 on with known faults')
+      expect(stage('0').querySelector('summary').textContent).toContain(', 1 on with known faults')
+      expect(items('develop').map((l) => l.textContent)).toEqual(['0 parts finished', '1 with known faults'])
+      expect(items('Off or left out').map((l) => l.textContent)).toEqual(['0 parts not working'])
+      expect(block('develop').querySelector('a').getAttribute('href')).toBe('/off#on')
+    })
 
     it('writes nothing when nothing changed', async () => {
       py('update.py', '0.1', 'coding', '--note', 'Working')
@@ -780,6 +993,67 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(block('Off or left out').querySelector('a')).toBe(link)
     })
 
+    const spikeBlock = () => block('Spike: find out why')
+    const spikeLines = () => items('Spike: find out why').map((l) => l.textContent)
+
+    it('lists the spikes in their own block, and counts the parts that have one', async () => {
+      await open()
+      expect(spikeLines()).toEqual(['No part is off'])
+      expect(spikeBlock().getAttribute('class')).toBe('')
+      py('update.py', '0.1', 'switched-off')
+      await refresh()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1', '1 of 1 part that is off has a spike'])
+      expect(items('Spike: find out why')[0].title).toBe('Spike: why Prepare the test build is off')
+      expect(spikeBlock().querySelector('[data-row]').getAttribute('data-row')).toBe('3')
+      const node = items('Spike: find out why')[0]
+      py('update.py', '0.2', 'trial')
+      await refresh()
+      expect(items('Spike: find out why')[0]).toBe(node)
+      expect(node.textContent).toBe('0.2 · Trial · for 0.1')
+      expect(spikeBlock().getAttribute('class')).toBe('on')
+      expect($('#dia .mv')).not.toBeNull()
+      py('update.py', '0.2', 'done')
+      py('update.py', '0.1', 'merged')
+      await refresh()
+      expect(spikeLines()).toEqual(['0.2 · Done · for 0.1', 'No part is off'])
+    })
+
+    it('lists a spike once for all the parts that share it', async () => {
+      py('update.py', '0.1', 'switched-off')
+      py('update.py', '1.1', 'switched-off', '--spike', '0.2')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1, 1.1', '2 of 2 parts that are off have a spike'])
+      for (const id of ['0.1', '1.1']) expect(row(id).children[4].textContent).toContain('Spike: part 0.2, waiting')
+    })
+
+    it('does not say that no part is off when only a spike or a repaired part is', async () => {
+      py('update.py', '0.1', 'switched-off')
+      py('update.py', '0.2', 'switched-off')
+      py('update.py', '0.1', 'merged')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Switched off · for 0.1', 'No part needs a spike'])
+    })
+
+    it('warns about a part that is off without a spike, and links the spike in the table', async () => {
+      patch('1.1', { status: 'switched-off', started: '2026-01-31T09:00', updated: '2026-01-31T09:00' })
+      py('update.py', '0.1', 'switched-off')
+      await open()
+      expect(spikeLines()).toEqual(['0.2 · Waiting · for 0.1', '1 of 2 parts that are off has a spike', 'No spike yet: 1.1'])
+      expect(spikeBlock().querySelector('.ov svg')).not.toBeNull()
+      expect(row('1.1').children[4].querySelector('.s-bad').textContent).toBe('No spike yet')
+      const link = row('0.1').children[4].querySelector('a')
+      expect([link.getAttribute('href'), link.getAttribute('aria-label')]).toEqual(['#r0.2', 'Go to part 0.2: Spike: why Prepare the test build is off'])
+      expect(row('0.1').children[4].textContent).toContain('Spike: part 0.2, waiting')
+      link.focus()
+      py('update.py', '0.1', '--note', 'Changed')
+      await refresh()
+      expect(focused()).toBe(link)
+      py('update.py', '0.1', '--repair', '1.2')
+      await refresh()
+      expect(row('0.1').querySelector('a[href^="#r"]').getAttribute('href')).toBe('#r1.2')
+      expect(focused()).toBe(link)
+    })
+
     it('shows the repairs of each part in the table, with the limit of 3 big ones', async () => {
       edit((j) => {
         for (const id of ['2', '3', '4', '5', '6']) j.parts.push({ ...j.parts[2], id: '1.' + (Number(id) + 1) })
@@ -796,7 +1070,7 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       }
       Object.assign(given, {
         1.1: { ...fields },
-        0.1: { repair: '1.8' },
+        0.1: { repair: '1.8', spike: '1.2' },
         1.8: { ...fields, rounds: 3, big: 3 },
       })
       edit((j) => {
@@ -821,6 +1095,73 @@ describe.skipIf(!hasPython)('SRS Factory scripts', () => {
       expect(cell('1.6')).toEqual(['1 big, limit 3', 'Earlier repairs not counted'])
       expect(cell('1.7')).toEqual(['3', '3 big, limit 3'])
       expect(dom.window.document.documentElement.outerHTML).not.toMatch(/at most 2|limit 2\b|2 rounds/)
+    })
+  })
+
+  // The examples of specs/lean/srs35/Srs35/Coverage.lean (SRS-35 FR-6, AC-8, AC-9).
+  describe('changelog posts', () => {
+    const file = () => join(state, 'progress.json')
+    const run = (...args) => spawnSync('python3', ['update.py', ...args], { cwd: DIR, env: env(), encoding: 'utf8' })
+    const write = (slugs, files = slugs) => {
+      mkdirSync(join(state, 'posts'), { recursive: true })
+      writeFileSync(join(state, 'posts/index.json'), JSON.stringify(slugs))
+      for (const slug of files) writeFileSync(join(state, `posts/${slug}.json`), '{}')
+    }
+    const named = () => {
+      const line = py('status.py').match(/^Finished but without a changelog post: (.*)$/m)[1]
+      const said = run('--spend', '0').stdout.match(/^No changelog post yet: (.*?)\. Write/m)?.[1] ?? 'none'
+      expect(said).toBe(line)
+      return line
+    }
+    beforeEach(() => {
+      const j = JSON.parse(readFileSync(file(), 'utf8'))
+      const parts = [['1', 'merged', 'seven'], ['2', 'done'], ['3', 'switched-off'], ['4', 'coding']]
+      j.parts = parts.map(([id, status, post]) => ({ ...j.parts[0], id, status, post, updated: '2026-01-31T10:00' }))
+      writeFileSync(file(), JSON.stringify(j))
+    })
+
+    it('names exactly the finished parts without a post that exists', () => {
+      expect(named()).toBe('1, 2')
+      write(['seven', 'eight'])
+      expect(named()).toBe('2')
+      rmSync(join(state, 'posts'), { recursive: true })
+      write(['eight'])
+      expect(named()).toBe('1, 2')
+    })
+
+    it('records a post, and then names no part', () => {
+      write(['seven', 'eight'])
+      expect(run('2', '--post', 'eight').status).toBe(0)
+      expect(named()).toBe('none')
+      expect(JSON.parse(readFileSync(file(), 'utf8')).parts[1].post).toBe('eight')
+    })
+
+    it('refuses a post for a part that is not finished, a post that does not exist, and a post of another part', () => {
+      write(['seven', 'eight', 'ten'], ['seven', 'eight'])
+      const before = readFileSync(file(), 'utf8')
+      for (const [part, slug] of [['3', 'eight'], ['4', 'eight'], ['2', 'nine'], ['2', 'seven'], ['2', 'ten']]) {
+        expect(run(part, '--post', slug).status, `${part} ${slug}`).not.toBe(0)
+        expect(readFileSync(file(), 'utf8')).toBe(before)
+      }
+    })
+
+    it('records the post in the same call that merges the part', () => {
+      write(['seven', 'eight'])
+      expect(run('4', 'merged', '--post', 'eight').status).toBe(0)
+      expect(JSON.parse(readFileSync(file(), 'utf8')).parts[3]).toMatchObject({ status: 'merged', post: 'eight' })
+    })
+
+    it('names a part that is off but still has a post', () => {
+      const line = () => py('status.py').match(/^Off or left out, but with a post: (.*)$/m)[1]
+      expect(line()).toBe('none')
+      write(['seven', 'eight'])
+      py('update.py', '1', 'switched-off')
+      expect(line()).toBe('1')
+    })
+
+    it('refuses a post without a part', () => {
+      write(['eight'])
+      expect(run('--post', 'eight').status).not.toBe(0)
     })
   })
 })

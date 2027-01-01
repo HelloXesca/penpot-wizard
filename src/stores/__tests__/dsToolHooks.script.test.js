@@ -19,7 +19,7 @@ const { scriptableTools } = await import('@/assets/tools/scriptableTools')
 const { resetTurnState } = await import('@/plugin/api10/turnState')
 const { dispatchClientQuery } = await import('@/plugin/dispatch')
 const { readHome, __setDsHomeTransport, resetDsHomeStoreForTests } = await import('@/stores/dsHomeStore')
-const { __setDsHooksTransport, resetDsToolHooksForTests, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
+const { __setDsHooksTransport, resetDsToolHooksForTests, returnToUserPage, OUTSIDE_HOME } = await import('@/stores/dsToolHooks')
 const { resetTurnBudget } = await import('@/stores/turnBudget')
 const { buildFile, names } = await import('@/utils/__tests__/dsHomeFixtures')
 const { CODE_MODE_AGENTS, codeModeOf } = await import('@/codeMode/agentMode')
@@ -171,5 +171,23 @@ describe('SRS-34 plan 6.8: no script of a listed ComponentBuilder moves the user
       expect((await script.function({ code }, {})).success, code).toBe(false)
       expect([b.f.activePageId(), pages()], code).toEqual(before)
     }
+  })
+})
+
+// SRS-37 FR-7.1: through the real run-script tool
+describe('a script that opens another page', () => {
+  it('the turn goes back, and the result does not carry the note', async () => {
+    use([
+      { name: 'Page 1', boards: [{ name: 'Screen', other: 1 }] },
+      { name: 'Design system', boards: [{ name: 'COMPONENTS', units: names('Button', 2) }] },
+    ])
+    const ids = b.f.components().map((c) => c.id)
+    const values = Object.fromEntries(ids.map((id, i) => [id, String(i)]))
+    const out = await run(`await api.createVariantSet(${JSON.stringify({ componentIds: ids, properties: [{ name: 'P', values }] })}); return 1;`)
+    expect(out).toMatchObject({ success: true, result: 1 })
+    expect(out).not.toHaveProperty('openedPage')
+    expect(b.f.penpot.currentPage.id).toBe(b.pageIds[1])
+    await returnToUserPage()
+    expect(b.f.penpot.currentPage.id).toBe(b.pageIds[0])
   })
 })

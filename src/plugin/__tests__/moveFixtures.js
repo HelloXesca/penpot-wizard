@@ -5,7 +5,7 @@ import { buildLock, readLock, writeLock } from '../moveLockFile.js'
 
 export function moveFile(options = {}) {
   // the same object, so that a test can change an option later
-  const f = createFakePenpot10(Object.assign(options, { realGrid: options.realGrid ?? true }))
+  const f = createFakePenpot10(Object.assign(options, { realGrid: options.realGrid ?? true, realRow: !!options.row }))
   globalThis.penpot = f.penpot
   forgetCopies()
   const page = f.penpot.currentPage

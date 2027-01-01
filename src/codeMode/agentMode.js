@@ -10,12 +10,12 @@
 //       fallback       true when a hybrid/code agent was downgraded because no engine is available
 //       notice         user-facing text when fallback is true, else undefined (FR-7.3)
 //   selectApiTools(config, tools?)  scriptable tools in scope of a resolved code-mode config
-//   CODE_MODE_AGENTS  built-in hybrid agents that work in code mode (SRS-34 FR-6.1). Empty: Modifier and
-//                     ComponentBuilder were measured and not kept. getsCodeMode(agent),
-//                     codeModeOf(agent) -> codeMode config
+//   CODE_MODE_AGENTS  built-in hybrid agents that work in code mode (SRS-34 FR-6.1), by their lines in
+//                     utils/switches.js. getsCodeMode(agent), codeModeOf(agent) -> codeMode config
 //
 // Agents without `executionMode` (or 'tools') get `baseToolIds` / `agent.toolIds` unchanged (AC-10).
 
+import { SWITCHES } from '../utils/switches.js';
 import { scriptableTools } from '@/assets/tools/scriptableTools.js';
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createAssetIds.js';
 
@@ -26,7 +26,10 @@ export const EXECUTION_MODES = Object.freeze(['tools', 'hybrid', 'code']);
 // gives check-layout's beauty suggestions and picture (SRS-15 FR-21.1).
 export const CODE_MODE_DIRECT_IDS = Object.freeze(['check-layout']);
 
-export const CODE_MODE_AGENTS = [];
+export const CODE_MODE_AGENTS = [
+  ...(SWITCHES.scriptsModifier ? ['modifier'] : []),
+  ...(SWITCHES.scriptsComponentBuilder ? ['component-builder'] : []),
+];
 export const getsCodeMode = (agent) => !agent?.isUserCreated && agent?.executionMode === 'hybrid'
   && CODE_MODE_AGENTS.includes(agent?.id);
 

@@ -1,4 +1,5 @@
 import { ingestOpenrouterModels } from '@/utils/usagePricing';
+import { SWITCHES } from '@/utils/switches';
 // AI settings: guided setup (SRS-4). Provider first, then key, then models.
 //
 // State (mirrors specs/quint/srs4_ai_setup.qnt):
@@ -478,8 +479,8 @@ export const $guardrailsV2 = persistentAtom(GUARDRAILS_V2_KEY, emptyGuardrailsV2
 /** FR-11.6, FR-11.4: which decision model answers the Opinion rules. */
 export const $decisionModel = persistentAtom('decisionModel', 'luna', { encode: (v) => String(v), decode: (v) => (v === 'jev' ? 'jev' : 'luna') });
 export const $decisionsEnabled = persistentAtom('decisionsEnabled', true, boolOn);
-/** SRS-34 FR-11.9: the user's switch of fast edits, off at first. Unused while they are not built in. */
-export const $fastEditsEnabled = persistentAtom('fastEditsEnabled', false, bool);
+/** SRS-34 FR-11.9: the user's switch of fast edits, on at first while they are built in (part 6.16). A stored "off" stays. */
+export const $fastEditsEnabled = persistentAtom('fastEditsEnabled', SWITCHES.fastEdits, bool);
 /** SRS-24 FR-9.14: "Describe what the reviewer sees". Its own key: guardrails.v2 holds rule switches only. */
 export const $describeSeen = persistentAtom('guardrails.describe', true, boolOn);
 export const $imagesEnabled = persistentAtom('imagesEnabled', true, boolOn);

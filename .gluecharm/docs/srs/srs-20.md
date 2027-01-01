@@ -12,6 +12,9 @@
 ### Changes in v0.9
 - **A picture that runs out of time is cut short, not dropped (FR-7.4, FR-7.6, FR-7.7, AC-19; draft texts for the owner's review).** Measured in Penpot on 2026-12-30: one export takes about 2.4 s, so a sheet of up to 6 parts could pass the 12 s limit. The whole picture was then dropped and the next check waited 12 s again (36 to 48 s lost per drawn screen). Parts are now exported up to 3 at a time, after a trial in Penpot showed it gives the same pictures in about a third of the time (FR-7.6).
 
+### Counts since SRS-25 and SRS-26 (1 January 2027)
+- The table now has 59 rules, 40 Lint and 19 Opinion (52 reported Lint levels and 38 Opinion levels, 28 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts below and Appendix A are those of version 0.8; the code is checked against the present list in `src/utils/__tests__/guardrailRules.test.js`.
+
 ### Changes in v0.8
 - **FR-8.5:** says how often titles are made and the note a stopped answer ends with.
 
@@ -276,7 +279,7 @@ These are found by reading the mock against the code. Each is resolved in this S
 - **FR-9.6 Slug.** The UI shows the slug that requests use, from `JUDGE_MODELS`, so they cannot disagree. On OpenAI the slug is `gpt-6-luna`, the only model `/v1/decisions` takes (S-0, D-10); the code is right and the mock is changed. Because the same id names the text model, the text reads "OpenAI: gpt-6-luna (Decisions)" and FR-9.8's help line applies. Changing a slug changes the question set's version, so judgement keys and the cache change once (SRS-16 FR-13.1).
 - **FR-9.7 Not a text model.** Decision models are never listed as text or image models. Until S-2 runs, the filter uses the safe reading on both providers: it drops every id that contains `decisions`, plus the two OpenRouter slugs of `DECISION_MODELS` (`openai/gpt-6-luna-decisions`, `typesafe/jev-1.14`), from both the text and the image lists (`isDecisionModelId`, `aiSetupLogic.js:114-117`). It does not drop `gpt-6-luna`, which is also a text model (FR-9.6). S-2 confirms or widens it.
 - **FR-9.8 Copy.** The panel never names the decision model "GPT-6 Luna" alone: it shows the slug as the request uses it, "OpenAI: gpt-6-luna (Decisions)" on OpenAI and "OpenAI: openai/gpt-6-luna-decisions" on OpenRouter, and the help line says it is separate from the text models (FR-9.2). Longer explanations (which model reads pictures reliably, prices, the same-family leniency of SRS-16 FR-11.6) are not in the panel; they go on the website's Opinion pages (FR-13.4).
-- *Added by SRS-34 FR-11.9 (built, switched off):* a second switch, "Fast edits", under the Decisions row, off at first. It is not shown to users.
+- *Added by SRS-34 FR-11.9 (built):* a second switch, "Fast edits", under the Decisions row. In develop since 1 January 2027 it is shown and on at first, by the product owner's order; "off at first" comes back at the gate before main.
 
 ### FR-10: What is removed
 - **FR-10.1** Settings: `suggest`, `reviewAfterTurn`, `includeHints`, `attachPicture`, `showRow`, `showHints`, `judge`, `judgeInReview`, `judgeIncludeUnsure`, `judgeModel` and `rules: { show, suggest }` are no longer read (FR-11 migrates them).

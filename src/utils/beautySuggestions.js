@@ -192,7 +192,7 @@ export function subjectPart(f) {
   return ` ${type} "${cleanLine(label)}" (id ${safeId(a.id)}, ${cleanLine(a.libraryName)}).`;
 }
 
-const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens', component: 'place-component' };
+const TOOL_OF_ASSET = { colour: 'replace-color', token: 'apply-tokens', component: 'place-component', typography: 'apply-typography' };
 
 /** SRS-26 FR-5.6, FR-6.6: the asset of a Reuse finding, its ids and the tool that links it. '' without an asset. */
 function assetPart(f) {

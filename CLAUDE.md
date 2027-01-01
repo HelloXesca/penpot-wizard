@@ -10,6 +10,27 @@ Every SRS (`.gluecharm/docs/srs/srs-*.md`) and every spec (anything under `specs
 - If a requirement cannot be formalized (for example visual layout or vendor dashboard configuration), say so explicitly in the "Formal verification" section and list it as not covered. Do not omit it silently.
 - A passing bounded check is evidence, not proof. State the bounds.
 
+### A case that no SRS covers gets a new SRS
+
+First tell two things apart:
+
+| What it is | What happens |
+|---|---|
+| **Outside the defined scope:** no SRS says what must happen | A new SRS is written, then a part for it goes into the plan (this section) |
+| **A fault inside the current scope:** an SRS says what must happen, and the code does not do it | No new SRS. It is repaired under its own SRS and part (see "Repair limit"). If the part ends switched off or left out, a spike finds out why, then one repair part follows |
+
+If a spike shows that the cause is a missing requirement, that missing piece goes the first way.
+
+When an agent (planner, coder, reviewer, tester or orchestrator) finds a case that no SRS covers, a new SRS is written for it, without asking first. Do not solve such a case silently in code, and do not leave it only in a note or a report.
+
+- **What counts:** a situation a user can reach for which no requirement or acceptance criterion in any SRS says what must happen. Search all SRS files first. If a requirement covers the case and the code breaks it, that is a fault inside the scope: a repair, not a new SRS. A fault alone never leads to a new SRS.
+- **Who does it:** the agent that finds it reports it to the orchestrator with the steps to trigger it, the harm and the evidence. The orchestrator has the SRS written and reviewed.
+- **What it holds:** the case and how to trigger it, what the user must see, requirements, acceptance criteria, the cause (marked as proven or assumed), links to the SRS it touches, open decisions with a recommendation, and its formal test, as for every SRS.
+- **One per problem:** cases with the same cause go into one SRS. If a new SRS for that problem exists already, add the case there.
+- **Then it is solved:** the orchestrator adds a part for it to the plan and the factory page. If the cause is not known, a spike comes first.
+- **The running part goes on** with what its own SRS asks. It waits only if the case can lose or silently damage a user's design.
+- **Decisions stay with the user:** the new SRS does not change a decision the user has made; it lists the conflict as an open decision.
+
 ## Implementations use the four-role agent pattern
 
 Every implementation (code for an SRS, a feature or a fix bigger than a few lines) is done with these four roles:
@@ -36,6 +57,8 @@ Small repairs are unlimited. Big repairs are limited to 3 per part, counting rev
 - **Who decides:** the reviewer or tester who found the problem, never the coder who repairs it. If in doubt, it is big.
 - **Count per part,** never per half of a part or per agent. The orchestrator records both numbers, and the reviewer compares them with the commits.
 - **After the third big repair,** a part that still fails is switched off or left out, with the reason recorded. No further repair is tried on a guess.
-- **Then a spike follows, without asking.** The orchestrator adds two parts to the plan and the factory page: a spike that finds the cause and tries out possible solutions in Penpot, and a repair part that builds the solution the spike proved. The repair part has its own count and its own limit.
-- **Once per problem.** If the spike finds no solution, or the repair part reaches its limit too, the part stays off and the user decides.
+- **Every part that is switched off or left out gets a spike at once, without asking,** whatever the reason, not only after the third big repair. `update.py` adds the spike to the plan and the factory page when the part goes off, and the orchestrator starts it next. The spike finds the cause and tries out possible solutions in Penpot.
+- **Then one repair part** builds the solution the spike proved. It has its own count and its own limit.
+- **If the reason is only a decision the user has to make,** the part says so (`update.py PART --owner TEXT`), and the spike prepares what the user needs to decide.
+- **Once per problem.** Parts with the same cause share one spike (`update.py PART --spike SPIKE_PART`). If the spike finds no solution, or the repair part reaches its limit too, the part stays off and the user decides. There is no second spike: a repair part that ends off shares the spike its problem already had, and a spike that ends off gets none.
 - Every repair, small ones too, is reviewed and tested again before the part is done.

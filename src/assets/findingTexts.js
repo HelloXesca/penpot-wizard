@@ -33,12 +33,18 @@ export const LINT_EFFECTS = {
   'R-3': 'When the component changes, this copy stays as it is.',
   'R-4': 'Each change has to be made in every copy by hand, so the copies drift apart.',
   'R-5': 'Later changes to the component do not reach it.',
+  'R-2': 'It is close to a library style but not equal, so texts look uneven.',
+  'R-6': 'When the token changes, this value stays behind.',
   // SRS-25 FR-6.8
   'H-1': 'People and agents look in one place, miss it there, and build it again.',
+  'H-2': 'People look in the other folder and do not find it.',
   'H-3': 'People cannot find it by its name, so they build it again.',
   'H-4': 'Some people use one and some the other, so the design drifts apart.',
+  'H-5': 'People draw the missing state by hand, each time a little differently.',
   'H-6': 'What uses this token can get a wrong value, or none.',
+  'H-7': 'Items that nobody uses make the right one harder to find.',
   'H-8': 'Text in these colours is hard to read wherever the pair is used.',
+  'H-9': 'People have to guess when and how to use it.',
   'H-10': 'Copies may no longer follow the component.',
 };
 

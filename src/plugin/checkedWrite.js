@@ -29,6 +29,10 @@ export function sameValue(a, b) {
  * target it cannot find. `write` notes in `made` what it created, so that it can be taken back after a failure too. A
  * second `wait()` follows, so that the layout is in the same undo step, also after a failed write.
  *
+ * A kind whose writes arrive later has its own `wait(mades)` in place of `wait()`: it never throws, and it returns only
+ * when what `write` and `settle` noted in `made` can be read, or after its time limit. The undo block of the caller is
+ * open all that time.
+ *
  * A kind with `rounds` writes in steps with a layout between them: `settle` may answer 'again' ("I wrote something, wait
  * and call me again"), at most `rounds` times in all, then the target is 'unknown'. A reason of the guard is kept once
  * given. A failed write is not restored at once: it goes to `settle` with `made.failed`.
@@ -76,7 +80,8 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
     }
   });
   if (!kind.settle || !touched) return out;
-  let waited = await wait();
+  const rest = () => (kind.wait ? kind.wait(placed.map((p) => p.made)) : wait());
+  let waited = await rest();
   let reason = null;
   let open = placed;
   for (let round = 1; round === 1 || open.length; round += 1) {
@@ -93,7 +98,7 @@ export async function runCheckedWrites(pp, kind, { targets, expects, args }, { d
       note(target.id, made);
       return false;
     });
-    waited = await wait();
+    waited = await rest();
   }
   if (reason) out.reason = reason;
   return out;

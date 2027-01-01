@@ -20,7 +20,7 @@ const MAX_PRESENT = 500;
 const MAX_READ_BUDGET_MS = 2000;
 const MIN_SHAPES_READ = 200; // SRS-15 NFR-2: read whatever the clock says
 let rowRead = 0; // the newest request of the Page check row
-const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'componentIds', 'shadows', 'reuse', 'parts']);
+const FIELD_GROUPS = new Set(['text', 'textBounds', 'layout', 'component', 'radius', 'library', 'strokes', 'tokens', 'tokenUse', 'componentIds', 'shadows', 'reuse', 'parts', 'typo']);
 
 export async function handleLintDesign(payload = {}) {
   const requestId = payload?.requestId;
@@ -69,6 +69,8 @@ export async function handleLintDesign(payload = {}) {
         tree: build.root,
         libraryColours: build.libraryColours,
         ...(build.colourTokens ? { colourTokens: build.colourTokens, localLibraryId: build.localLibraryId } : {}),
+        ...(build.valueTokens?.length ? { valueTokens: build.valueTokens } : {}),
+        ...(build.typographies?.length ? { typographies: build.typographies } : {}),
         ...(build.libraries ? { libraries: build.libraries } : {}),
         ...(build.detached?.length ? { detached: build.detached } : {}),
         pageBackground: build.pageBackground,

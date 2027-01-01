@@ -1,6 +1,6 @@
 // SRS-34 phase 2: each unit is taken out by emptying its one list. With both lists empty, the
 // instructions and the tools of every built-in agent are those of before the phase, byte for byte.
-// The hashes were written on the commit the phase starts from. A later, wanted change of a prompt or
+// The hashes are those of the branch without the phase (joint repairs, 1 January 2027). A later, wanted change of a prompt or
 // a tool updates them with `vitest -u`.
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { createHash } from 'node:crypto'

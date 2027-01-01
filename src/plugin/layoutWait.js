@@ -41,6 +41,16 @@ export async function savedRaw(ms = 5000, pp = globalThis.penpot) {
   }
 }
 
+/** Looks every few ms, yielding to the tab, until `done` is true. False after `ms`, or where there is no timer. */
+export async function waitUntil(done, ms, every = 5) {
+  const set = refs.setTimeout ?? globalThis.setTimeout;
+  for (const end = Date.now() + ms; !done();) {
+    if (!set || Date.now() >= end) return false;
+    await new Promise((resolve) => { set(resolve, every); });
+  }
+  return true;
+}
+
 /** FR-1.6: waits for Penpot's layout. Never throws. 'ok' | 'timeout' | 'missing'. */
 export async function waitForLayout(ms = 500, pp = globalThis.penpot) {
   if (typeof pp?.waitForLayoutUpdate !== 'function') return 'missing';

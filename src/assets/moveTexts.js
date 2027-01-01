@@ -1,4 +1,5 @@
 // SRS-25 FR-5.15: every word of a move. Those of the SRS are kept word for word; the others are drafts.
+import { KEEP } from '../utils/moveLock';
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stayed = (one, many) => (n) => `${n} ${n === 1 ? `${one} and was` : `${many} and were`} left in place.`;
 const onPage = (here, total) => `${here} of ${count(total, 'component')} ${here === 1 ? 'is' : 'are'} on this page.`;
@@ -116,7 +117,11 @@ export const MOVE_TEXTS = {
   outside: (name) => `${name} lies outside its board.`,
   misplaced: (name, screen) => `${name} in ${screen} is not in its place.`,
   tracks: (name, screen) => `${screen} has one more row or column than before.`,
-  shifted: (name, screen, layer) => `${layer || 'A layer'} in ${screen} is not where it was before the move. Continue keeps it where it is now.`,
+  shifted: (name, screen, layer, more) => (more > 0
+    ? `${layer || 'A layer'} and ${more} more in ${screen} are not where they were before the move. Continue keeps them where they are now.`
+    : `${layer || 'A layer'} in ${screen} is not where it was before the move. Continue keeps it where it is now.`),
+  slot: (name, screen) => `${name} in ${screen} is in another order or cell than before the move. Continue keeps it where it is now.`,
+  reflow: (name, screen) => `The layout around ${name} in ${screen} has changed since the move. Continue lays it out again.`,
   andMore: (n) => `And ${n} more.`,
   leftOut: (names) => `Left out, changed since the plan: ${listed(names)}.`,
   restored: 'The version from before the move is restored.',
@@ -139,10 +144,11 @@ export const MOVE_TEXTS = {
   },
 };
 
-const FAULTS = ['missing', 'extra', 'outside', 'misplaced', 'tracks', 'shifted'];
+const FAULTS = ['missing', 'extra', 'outside', 'misplaced', 'tracks', 'shifted', 'slot', 'reflow'];
 
-/** True when the question says of this component that a layer moved and that Continue keeps it there. */
-export const saysMoved = ({ faults }, id) => faults.slice(0, NAMED).some((f) => f.id === id && f.faults.join() === 'shifted');
+/** True when the question says of this component what moved and that Continue keeps it there; a layout is only run again. */
+export const saysMoved = ({ faults }, id) => faults.slice(0, NAMED).some((f) => f.id === id
+  && f.faults.every((k) => KEEP.includes(k) || k === 'reflow') && f.faults.some((k) => KEEP.includes(k)));
 
 /** SRS-36 FR-3.6: the question, and what stays missing after Ignore. One fault of each unit, three units at most. */
 export function interruptedText({ moved, total, faults }) {
@@ -150,8 +156,13 @@ export function interruptedText({ moved, total, faults }) {
   const lines = (list, text) => [...list.slice(0, NAMED).map(text), list.length > NAMED ? MOVE_TEXTS.andMore(list.length - NAMED) : null]
     .filter(Boolean).join(' ');
   const gone = worst.filter((f) => f.fault === 'missing');
+  // what one click takes is all said: a unit with a moved layer and a copy in another place has both sentences
+  const said = (f) => [
+    MOVE_TEXTS[f.fault](f.name, f.screen, f.layer, f.layers - 1),
+    ...(f.fault === 'shifted' && f.faults.includes('slot') ? [MOVE_TEXTS.slot(f.name, f.screen)] : []),
+  ].join(' ');
   return {
-    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, (f) => MOVE_TEXTS[f.fault](f.name, f.screen, f.layer)) : MOVE_TEXTS.nothingMissing}`,
+    text: `${MOVE_TEXTS.interrupted(moved, total)} ${worst.length ? lines(worst, said) : MOVE_TEXTS.nothingMissing}`,
     stays: gone.length ? lines(gone, (f) => MOVE_TEXTS.staysMissing(f.name, f.screen)) : null,
   };
 }

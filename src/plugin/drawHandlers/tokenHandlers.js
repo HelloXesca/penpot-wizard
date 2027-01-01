@@ -24,7 +24,7 @@ const PENPOT_ATTR_NAMES = {
 const camelCase = (attr) => String(attr).replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
 /** The token name Penpot reports on a shape for the tool's attr. */
-function appliedTokenName(shape, attr) {
+export function appliedTokenName(shape, attr) {
   try {
     const tokens = shape.tokens;
     return tokens?.[attr] ?? tokens?.[PENPOT_ATTR_NAMES[attr] ?? camelCase(attr)];
@@ -390,9 +390,9 @@ export async function handleApplyTokens(payload) {
   }
 }
 
-export function handleGetTokensSets() {
+export function handleGetTokensSets(library = penpot.library?.local) {
   try {
-    const tokensCatalog = penpot.library?.local?.tokens;
+    const tokensCatalog = library?.tokens;
     if (!tokensCatalog) {
       throw new Error('Tokens API not available.');
     }

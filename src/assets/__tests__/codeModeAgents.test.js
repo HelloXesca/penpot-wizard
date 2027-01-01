@@ -1,5 +1,5 @@
-// SRS-34 FR-6.1: the switch that puts a built-in agent in code mode. It is empty (measured, not
-// kept), so the tests list the two agents themselves, with the real tools.
+// SRS-34 FR-6.1: the list that puts a built-in agent in code mode, with the real tools. The tests list
+// the two agents themselves, so that they hold with the lines of the switch file off too.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 
 // the import cycle agentsStore, agentsTools, streaming, tools store does not resolve in a test
@@ -15,6 +15,7 @@ import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
 import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
 import { buildFunctionNames } from '@/codeMode/naming'
 import { setRelocationBuilt } from '@/utils/relocationSwitch'
+import { SWITCHES } from '@/utils/switches'
 
 // SRS-25 §9.4: built and switched off; on here, so that the agents have every tool of their definition
 setRelocationBuilt(true)
@@ -23,7 +24,7 @@ const LISTED = ['modifier', 'component-builder']
 const shipped = [...CODE_MODE_AGENTS]
 
 beforeAll(() => {
-  CODE_MODE_AGENTS.push(...LISTED)
+  CODE_MODE_AGENTS.splice(0, CODE_MODE_AGENTS.length, ...LISTED)
   return initializeTools()
 })
 afterAll(() => CODE_MODE_AGENTS.splice(0, CODE_MODE_AGENTS.length, ...shipped))
@@ -33,8 +34,8 @@ const scriptable = new Set(scriptableTools.map((t) => t.id))
 const known = new Set(registry.map((t) => t.id))
 
 describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
-  it('SRS-34 AC-11: no agent is listed: Modifier and ComponentBuilder keep their mode', () => {
-    expect(shipped).toEqual([])
+  it('SRS-34 AC-11: the list as shipped follows the two lines of the switch file', () => {
+    expect(shipped).toEqual(LISTED.filter((id) => SWITCHES[id === 'modifier' ? 'scriptsModifier' : 'scriptsComponentBuilder']))
   })
 
   it('SRS-34 AC-10: a listed agent loses its scriptable tools, keeps the others and has its own on api', () => {

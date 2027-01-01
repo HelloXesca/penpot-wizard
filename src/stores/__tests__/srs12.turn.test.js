@@ -70,6 +70,9 @@ vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: vi.fn(async () => (
 const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversationActionsStore')
 const settings = await import('@/stores/settingsStore')
 const sel = await import('@/stores/canvasSelectionStore')
+const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
+// about the agent's turn, without the fast edit before it (srs34.fastEdit.turn.test.js has that)
+setFastEditsBuilt(false)
 
 const TEXT = [{ id: 'gpt-6-luna', name: 'gpt-6-luna', provider: 'openai' }]
 let seq = 0

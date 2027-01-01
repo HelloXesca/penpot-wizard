@@ -90,6 +90,9 @@ const { sendUserMessage, sendSystemMessage } = await import('@/stores/conversati
 const settings = await import('@/stores/settingsStore')
 const { setOld } = await import('./guardrailsTestKit')
 const budget = await import('@/stores/turnBudget')
+const { setFastEditsBuilt } = await import('@/utils/fastEditSwitch')
+// about the agent's turn, without the fast edit before it (srs34.fastEdit.turn.test.js has that)
+setFastEditsBuilt(false)
 
 const TEXT = ['gpt-6-luna', 'gpt-6.3-sol'].map((id) => ({ id, name: id, provider: 'openai' }))
 const REVIEW = { text: 'REVIEW TEXT', count: 2, keys: ['k1', 'k2'], shapeIds: ['s1', 's2'] }

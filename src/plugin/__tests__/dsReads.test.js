@@ -4,6 +4,7 @@ import { createFakePenpot10 } from '../api10/testing/fakePenpot10.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType as T } from '../../types/types.js'
 import { takeDsBaseline, resetDsBaseline, forgetDsReads, copiesOf } from '../dsReads.js'
+import { homeChoices, unitsOf } from '../../utils/dsHome.js'
 
 afterEach(() => { delete globalThis.penpot; vi.restoreAllMocks() })
 
@@ -548,5 +549,74 @@ describe('READ_DS units and copies (SRS-25 part 3)', () => {
     expect(r.units[0]).toMatchObject({ parent: 'grid', cell: { row: 1, column: 2 }, kind: 'plain', top: screen, topName: 'Grid screen' })
     expect(r.units[1]).toMatchObject({ parent: 'none', cell: null, kind: 'loose', top: null })
     expect(r.home).toEqual([{ id: screen, layout: 'grid', box: { x: 0, y: 0, width: 100, height: 100 } }])
+  })
+})
+
+describe('SRS-25 H-7 READ_DS uses', () => {
+  const walk = async (s, extra = {}) => {
+    let step = await s.read({ part: 'uses', start: true, workMs: 0, ...extra })
+    let steps = 1
+    while (!step.done) {
+      step = await s.read({ part: 'uses', workMs: 0, ...extra })
+      steps += 1
+    }
+    return { ...step, steps }
+  }
+  const file = () => {
+    const s = setup()
+    const main = s.on(s.p1.id, 'board', 'Card')
+    const used = s.component(main)
+    s.component(s.on(s.p1.id, 'board', 'Spare'))
+    const copy = used.instance()
+    const painted = s.f.shapeOn(s.p2.id, 'rect', { fills: [{ fillColor: '#000000', fillColorRefId: 'k1' }], strokes: [{ strokeColorRefId: 'k2' }], shadows: [{ color: { id: 'k3' } }, { color: { refId: 'k4' } }, { color: { color: '#000000' } }], tokens: { r1: 'radius.s' } })
+    return { ...s, used, copy, painted }
+  }
+
+  it('reads every page in steps: copies, colour references of fills, strokes and shadows, token names; a main is no use', async () => {
+    const s = file()
+    const r = await walk(s)
+    expect(r.steps).toBeGreaterThan(1)
+    expect(r).toMatchObject({ components: [s.used.id], colours: ['k1', 'k2', 'k3', 'k4'], tokens: ['radius.s'], mixedTexts: 0, failed: [], capped: false })
+    expect(r.page).toEqual({ index: 2, of: 2 })
+  })
+
+  it('stops at the limit of layers, counts texts with mixed fills and names a page that cannot be read', async () => {
+    const s = file()
+    expect(await walk(s, { limit: 1 })).toMatchObject({ capped: true, layers: 1 })
+    s.f.shapeOn(s.p1.id, 'text', { fills: 'mixed' })
+    expect((await walk(s)).mixedTexts).toBe(1)
+    const pages = s.f.penpot.currentFile.pages
+    const broken = { name: 'Broken', get root() { throw new Error('no') } }
+    vi.spyOn(s.f.penpot.currentFile, 'pages', 'get').mockReturnValue([broken, ...pages])
+    expect(await walk(s)).toMatchObject({ failed: ['Broken'], colours: ['k1', 'k2', 'k3', 'k4'] })
+  })
+
+  it('a released read is gone', async () => {
+    const s = file()
+    await s.read({ part: 'uses', start: true, workMs: 0 })
+    await s.read({ part: 'release', by: 'uses' })
+    expect((await dispatchClientQuery(T.READ_DS, { fromPanel: true, part: 'uses' })).success).toBe(false)
+  })
+})
+
+describe('SRS-37 AC-12: the list of Change home', () => {
+  it('offers the plain board and the page, and no component, copy or board inside a copy', async () => {
+    const s = setup()
+    const main = s.on(s.p1.id, 'board', 'Button')
+    s.inside(main, 'board', 'Inside')
+    const copy = s.component(main).instance()
+    copy.name = 'Button copy'
+    s.f.penpot.currentPage.root.appendChild(copy)
+    s.on(s.p1.id, 'board', 'Screen')
+    const { stored, pages } = await s.read({ part: 'home', workMs: 1000 })
+    const places = await s.read({ part: 'places', workMs: 1000 })
+    const labels = homeChoices(pages, unitsOf(places.items, places.tops)).map((c) => c.label)
+    expect(stored).toBe('')
+    expect(labels).toEqual([
+      'Default place: board COMPONENTS on page Design system',
+      'Page Page 1',
+      'Board Screen on page Page 1',
+      'Page Page 2',
+    ])
   })
 })

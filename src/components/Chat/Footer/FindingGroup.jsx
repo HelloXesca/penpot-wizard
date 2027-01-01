@@ -36,7 +36,7 @@ function FindingGroup({ group, mode = 'open' }) {
   // SRS-25 FR-6.5: a health group shows all only when every main is on the open page
   const health = !!group.findings[0].area // it counts assets, not places
   const showable = !health || (!!v.showPageId && v.showPageId === openPageId)
-  const bulk = mode === 'open' && v.ignoreOnPage ? bulkAction(group.findings) : null
+  const bulk = mode === 'open' && (v.ignoreOnPage || health) ? bulkAction(group.findings) : null
   const [Icon, word, tone] = v.level === 'issue' ? [ExclamationCircleIcon, 'Issue', styles.warnIcon]
     : v.level === 'warning' ? [ExclamationTriangleIcon, 'Warning', styles.warnIcon]
       : [LightBulbIcon, 'Hint', styles.hintIcon]
@@ -89,7 +89,7 @@ function FindingGroup({ group, mode = 'open' }) {
               <button type="button" className={styles.smallButton} aria-label={`${MOVE_TEXTS.planMove}: ${v.title}`} onClick={(e) => planTheMove(e.currentTarget)}>{MOVE_TEXTS.planMove}</button>
             )}
             {bulk && !bulk.unavailable && <FixButton action={bulk} item={item} />}
-            {bulk?.unavailable && (
+            {bulk?.unavailable && !asksAgent(group.findings[0]) && (
               <button type="button" className={styles.smallButton} aria-disabled={streaming} aria-label={`Ask the agent about ${v.name}`} onClick={() => { if (!streaming) requestDraft(singleFixRequest(group.findings)) }}>
                 Ask the agent
               </button>

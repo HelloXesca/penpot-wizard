@@ -14,9 +14,9 @@
 //   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
 //   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
-//   adhoc args: { code, engine?, onError?, ui?: 'U0'..'U3', dropEmpty? }; ui: the script has the `ui` helpers of that set;
+//   adhoc args: { code, engine?, onError?, ui?: true, dropEmpty? }; ui: the script has the `ui` helpers;
 //     dropEmpty: as for an agent on CODE_MODE_AGENTS (SRS-34 FR-6.1)
-//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui?, uiSet? } }
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui? } }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
 //   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
@@ -49,7 +49,6 @@
 //   uncaught      : { error: { kind: 'error'|'unhandledrejection', message, source?, line?, column? } }
 // Nothing from seeding or settings is ever included.
 
-import { setScaleArgs } from './srs23Scale.js';
 
 export const COMMAND_URL = '/__e2e/command';
 export const RESULTS_URL = '/__e2e/results';
@@ -66,19 +65,6 @@ export const GROUP_ACTIONS = {
   'run-security': ['security'],
   'run-perf': ['perf'],
   'run-functional': ['functional'],
-  'run-srs23-signals': ['srs23-signals'],
-  'run-srs23-reads': ['srs23-reads'],
-  'run-srs23-person-local': ['srs23-person-local'],
-  'run-srs23-person-remote': ['srs23-person-remote'],
-  'run-srs23-lib-watch': ['srs23-lib-watch'],
-  'run-srs23-lib-writer': ['srs23-lib-writer'],
-  'run-srs23-search': ['srs23-search'],
-  'run-srs23-index': ['srs23-index'],
-  'run-srs23-scale': ['srs23-scale'],
-  'run-srs23-libraries': ['srs23-libraries'],
-  'run-srs23-screens': ['srs23-screens'],
-  'run-srs23-comments': ['srs23-comments'],
-  'run-srs23-comments-person': ['srs23-comments-person'],
 };
 
 const slim = (r) => ({ id: r.id, ac: r.ac, name: r.name, status: r.status, ms: r.ms, detail: r.detail });
@@ -110,7 +96,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'adhoc') {
-      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: String(args.ui) } : {}), ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: true } : {}), ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {
@@ -130,12 +116,6 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
     if (action === 'run-one') {
       only = handlers.checkIdsForName(String(args?.name ?? ''));
       if (!only.length) return post({ commandId: id, error: { message: `no corpus script named ${args?.name}` } });
-    }
-    if (action === 'run-srs23-scale') {
-      // one step per command: the steps make, read and remove, and must never run all together
-      if (!String(args?.check ?? '').startsWith('SCALE-')) return post({ commandId: id, error: { message: 'args.check must name a SCALE- check' } });
-      setScaleArgs({ target: Number(args.target) || undefined });
-      only = [String(args.check)];
     }
     const groups = only ? [] : GROUP_ACTIONS[action];
     if (!groups) return post({ commandId: id, error: { message: `unknown action ${action}` } });

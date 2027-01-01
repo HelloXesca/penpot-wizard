@@ -1,8 +1,10 @@
 // Reads Penpot shapes into the plain node tree the beauty lint works on (SRS-15 FR-1.1, FR-1.3, FR-19.8).
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
+import { TOKEN_PROPS, TOKEN_VALUE_TYPES, typesOf } from '../utils/tokenProps';
 import { connectedLibraries } from './api10/common';
 import { openDetaches } from './api10/detached';
+import { typographyOf } from './projectAssets';
 
 const OPAQUE_OPACITY = 0.9;
 const MAX_CONTEXT_CHILDREN = 300;
@@ -10,6 +12,7 @@ const MAX_CHAIN_STEPS = 40;
 const SHADOW_MIN_OPACITY = 0.04;
 const MAX_LIBRARY_ITEMS = 500;
 const MAX_LIBRARIES = 10;
+const MAX_TYPOGRAPHIES = 200;
 const HEX = /^#?([0-9a-f]{6})$/i;
 
 /** Run `fn` with penpot.flags.naturalChildOrdering = true (children bottom first), then restore it. */
@@ -162,6 +165,7 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
       const mixedKeys = Object.keys(raw).filter((k) => raw[k] === 'mixed');
       if (mixedKeys.length) {
         node.mixed = true;
+        if (mixedKeys.includes('fontSize') || mixedKeys.includes('lineHeight')) node.mixedLines = true;
         if (typeof shape.getRange === 'function') {
           try {
             const r = shape.getRange(0, 1);
@@ -184,6 +188,14 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
       const chars = String(get('characters', '') ?? '');
       node.characters = chars.slice(0, 40);
       node.charCount = chars.length;
+      if (needs.has('typo')) {
+        const one = (k) => { const v = get(k, null); return v === 'mixed' ? null : v; };
+        node.fontFamily = one('fontFamily');
+        node.fontStyle = one('fontStyle');
+        node.letterSpacing = orNull(num(one('letterSpacing')));
+        const textCase = get('textTransform', null);
+        node.textTransform = textCase === 'mixed' ? null : textCase ?? 'none';
+      }
     });
     if (needs.has('textBounds')) {
       group(() => {
@@ -242,6 +254,13 @@ export function readNode(shape, { need = [], parentHasLayout = false, light = fa
     }
   }
   if (needs.has('radius')) group(() => { node.borderRadius = orNull(num(get('borderRadius', NaN))); });
+  // SRS-26 R-6 reports a radius only where the four corners are equal
+  if (needs.has('corners') && (type === 'board' || type === 'rectangle')) {
+    group(() => {
+      const corners = TOKEN_PROPS.radius.attrs.map((k) => get(k, null)).filter(Number.isFinite);
+      if (corners.some((v) => v !== corners[0])) node.cornersDiffer = true;
+    });
+  }
   edges();
   if (needs.has('tokens') && type !== 'group') {
     group(() => {
@@ -262,17 +281,40 @@ const colourOf = (c) => ({
   id: c.id, name: String(c.name ?? ''), color: isHexColour(c.color), opacity: Number.isFinite(c.opacity) ? c.opacity : 1,
 });
 
-// SRS-26 FR-1.10: what R-1 compares with besides the open file's colours
-function colourTokens(pp) {
-  const out = [];
-  for (const set of Array.from(pp.library?.local?.tokens?.sets ?? [])) {
-    if (!set.active) continue;
+// SRS-26 FR-1.10: what R-1 (colours) and R-6 (numbers) compare with besides the open file's colours. `themed`: the
+// value can change with a theme, or another set has a token of this name.
+function activeTokens(pp) {
+  const colourTokens = [];
+  const valueTokens = [];
+  const names = new Map();
+  const catalog = pp.library?.local?.tokens;
+  for (const set of Array.from(catalog?.sets ?? [])) {
     for (const t of Array.from(set.tokens ?? [])) {
-      const hex = t.type === 'color' ? hexOf(t.resolvedValue) : null;
-      if (hex && out.length < MAX_LIBRARY_ITEMS) out.push({ id: t.id, name: String(t.name ?? ''), value: '#' + hex });
+      const name = String(t.name ?? '');
+      names.set(name, (names.get(name) ?? 0) + 1);
+      if (!set.active) continue;
+      if (t.type === 'color') {
+        const hex = hexOf(t.resolvedValue);
+        if (hex && colourTokens.length < MAX_LIBRARY_ITEMS) colourTokens.push({ id: t.id, name, value: '#' + hex });
+      } else if (TOKEN_VALUE_TYPES.includes(t.type)) {
+        const value = Number(t.resolvedValue);
+        if (Number.isFinite(value) && valueTokens.length < MAX_LIBRARY_ITEMS) valueTokens.push({ id: t.id, name, type: t.type, value });
+      }
     }
   }
-  return out;
+  const themes = Array.from(catalog?.themes ?? []).length > 0;
+  return { colourTokens, valueTokens: valueTokens.map((t) => ({ ...t, themed: themes || names.get(t.name) > 1 })) };
+}
+
+const typographiesOf = (lib) => Array.from(lib.typographies ?? []).slice(0, MAX_TYPOGRAPHIES).map(typographyOf);
+
+/** Whether there is a text style to compare with: without one the texts are not read for it. */
+function hasTypography(pp) {
+  try {
+    return [pp.library.local, ...connectedLibraries().slice(0, MAX_LIBRARIES)].some((l) => l.typographies?.length);
+  } catch {
+    return false;
+  }
 }
 
 const libraryColoursOf = (lib) => {
@@ -281,6 +323,7 @@ const libraryColoursOf = (lib) => {
       id: lib.id,
       name: String(lib.name ?? ''),
       colours: Array.from(lib.colors ?? []).slice(0, MAX_LIBRARY_ITEMS).map((c) => ({ ...colourOf(c), path: String(c.path ?? '') })),
+      ...(lib.typographies?.length ? { typographies: typographiesOf(lib) } : {}),
     };
   } catch {
     return { id: lib.id, name: String(lib.name ?? ''), failed: true };
@@ -343,6 +386,11 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
   const page = pp?.currentPage;
   if (!page) throw new Error('No current page');
   const needs = new Set(need);
+  if (needs.has('typo') && !hasTypography(pp)) needs.delete('typo');
+  // read once: R-6 needs the four corners only when there is a radius token to compare with
+  let tokens = { colourTokens: [], valueTokens: [] };
+  if (needs.has('reuse')) try { tokens = activeTokens(pp); } catch { /* none */ }
+  if (needs.has('radius') && tokens.valueTokens.some((t) => t.type === 'borderRadius')) needs.add('corners');
   const t0 = now();
   const rootShape = page.root;
   const rootId = rootShape?.id;
@@ -454,6 +502,45 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     return node;
   }
 
+  // SRS-26 FR-1.2: R-6 asks whether the page uses a token of a type, with a selection too. The types the selected part
+  // does not use are looked for on the whole page, in what is left of the reading time: a cut search finds no more.
+  // A layer counts where buildIndex takes it: not hidden, transparent or tiny (the skip values of the rules), nor
+  // under such a layer.
+  let wanted;
+  // `it` is a shape of the page (`shape`) or a node of the selected part
+  function* seek(it, depth, above, shape) {
+    if (!wanted.size || spent + (now() - since) > readBudgetMs) return;
+    yield;
+    const kids = childrenOf(it);
+    // a shape with nothing under it and no token looked for: nothing else of it is read
+    if (shape && !kids.length) {
+      // a layer that cannot be read has no token
+      try {
+        if (!typesOf(Object.keys(it.tokens || {})).some((t) => wanted.has(t))) return;
+      } catch {
+        return;
+      }
+    }
+    const node = shape ? readNode(it, { need: ['tokens'] }) : it;
+    const opacity = above * node.opacity;
+    // the page itself always counts
+    if (depth && (node.hidden || opacity <= 0.01 || (node.width < 2 && node.height < 2))) return;
+    typesOf(node.tokens).forEach((t) => wanted.delete(t));
+    if (depth < maxDepth) for (const c of kids) yield* seek(c, depth + 1, opacity, shape);
+  }
+
+  function* walk() {
+    const root = yield* read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false);
+    if (kind !== 'page' && needs.has('tokenUse')) {
+      wanted = new Set(tokens.valueTokens.map((t) => t.type));
+      yield* seek(root, 0, 1);
+      yield* seek(rootShape, 0, 1, true);
+      // `used`: the page has a token of this type on a layer
+      tokens.valueTokens.forEach((t) => { t.used = !wanted.has(t.type); });
+    }
+    return root;
+  }
+
   const finish = (root) => {
     root.name = String(page.name ?? '');
     root.isPage = true;
@@ -477,8 +564,9 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     const reuse = {};
     if (needs.has('reuse')) {
       try { reuse.localLibraryId = pp.library.local.id ?? null; } catch { reuse.localLibraryId = null; }
-      try { reuse.colourTokens = colourTokens(pp); } catch { reuse.colourTokens = []; }
+      Object.assign(reuse, tokens);
       reuse.detached = openDetaches(page.id);
+      if (needs.has('typo')) try { reuse.typographies = typographiesOf(pp.library.local); } catch { reuse.typographies = []; }
       if (libraries) {
         try { reuse.libraries = connectedLibraries().slice(0, MAX_LIBRARIES).map(libraryColoursOf); } catch { reuse.libraries = []; }
       }
@@ -498,7 +586,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
   };
 
   return {
-    walk: read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false),
+    walk: walk(),
     sliceStart: () => { if (since !== null) since = now(); },
     sliceEnd: () => { if (since !== null) spent += now() - since; },
     finish,

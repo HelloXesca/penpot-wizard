@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { lintDesign } from '../../beautyLint'
 import { board, page, rect, text } from '../../__tests__/beautyFixtures'
-import { card, of, run } from '../../__tests__/beautyParts35'
+import { card, mainOf, of, run } from '../../__tests__/beautyParts35'
 import { buildSurfaceView } from '../../../utils/surfaceTree'
 
 const none = { mains: [] }
@@ -44,5 +44,15 @@ describe('SRS-26 R-4', () => {
     const flagged = [...view.flags].filter(([, f]) => f.includes('could-be-component')).map(([id]) => id).sort()
     expect(of(run(parts, none), 'R-4')[0].shapes.map((s) => s.id).sort()).toEqual(flagged)
     expect(flagged).toHaveLength(3)
+  })
+})
+
+describe('SRS-26 R-4 and weak matches', () => {
+  it('AC-8 (FR-1.2 No look-alike): parts that are weak look-alikes give R-3 Hints and no R-4', () => {
+    const r = run(three({ w: 128 }))
+    expect(of(r, 'R-3').map((f) => f.level)).toEqual([])
+    const weak = run(three({ fill: '#000000' }), { mains: [{ ...mainOf(card('c0')), id: 'x' }] })
+    expect(of(weak, 'R-3').length).toBeGreaterThan(0)
+    expect(of(weak, 'R-4')).toEqual([])
   })
 })

@@ -290,6 +290,20 @@ describe('dsMoveStore: the run', () => {
     expect(state()).toMatchObject({ state: 'idle', notice: { kind: 'restored', text: 'The version from before the move is restored.' } })
   })
 
+  it('AC-13, SRS-34 FR-8.2 (part 6.16, both switches on): screens built after the approval: the move asks again', async () => {
+    const s = await planned()
+    approve()
+    expect(state().state).toBe('approved')
+    // build-screens runs inside a turn of the agent and adds its boards to the page
+    $streamingMessage.set({ isStreaming: true })
+    s.board('Login', { x: 4000, width: 390, height: 844 })
+    s.board('Home', { x: 4450, width: 390, height: 844 })
+    $streamingMessage.set(null)
+    await startRun()
+    expect(sent(T.MOVE_UNIT)).toEqual([])
+    expect(state()).toMatchObject({ state: 'planned', approvedId: null })
+  })
+
   it('D-5.3-5: a missing home board is created on its page before the first unit', async () => {
     const s = scene()
     s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: 'default' }))
@@ -752,12 +766,9 @@ describe('dsMoveStore: what is not ours, and what must not go silent (SRS-36 rev
   it('SRS-36 FR-3.2: a repair that does not help keeps the lock and the question', async () => {
     const s = scene()
     const [a] = s.units
-    // the main itself stands elsewhere in its screen: that is never taken as it is
-    left(s, (lock) => {
-      lock.units[0].st = 'moving'
-      lock.units[0].box[0] += 300
-      lock.rest[s.screenId].kids.find(([id]) => id === a)[1] += 300
-    })
+    // a copy that no lock names cannot be told from one of the user's
+    left(s, (lock) => { lock.units[0].st = 'moving' })
+    s.shape(s.screenId).appendChild(s.componentOf(a).instance())
     await checkLock()
     await continueMove()
     expect(readLock(s.f.penpot).units[0].st).toBe('moving')
@@ -778,6 +789,105 @@ describe('dsMoveStore: what is not ours, and what must not go silent (SRS-36 rev
     expect(ask().kind).toBe('interrupted')
     await continueMove()
     expect([s.inHome().length, s.copies(a).length]).toEqual([3, 3])
+  })
+})
+
+// SRS-36 FR-4.7: a run cut after the write of the first component and before its check, then a change by hand
+describe('dsMoveStore: changes by hand before Continue (SRS-36 FR-4.7)', () => {
+  /** A plain, a flex row or a grid screen away from the corner of the page, with a layer before two components. */
+  async function cutRun(kind) {
+    const s = moveFile({ row: kind === 'row' })
+    s.f.penpot.currentFile.setSharedPluginData('penpot-ai-wizard', 'ds.home', JSON.stringify({ v: 1, home: { pageId: s.p1.id, boardId: s.home } }))
+    const screenId = s.screen(kind === 'row' ? 'flex' : kind)
+    Object.assign(s.f.record(screenId), { x: 70, y: 30 })
+    if (kind === 'row') s.f.record(screenId).flex.dir = 'row'
+    const title = s.inside(screenId, 'rect', { name: 'title', x: 90, y: 50, width: 100, height: 40 })
+    const units = ['Button / A', 'Button / B'].map((name, i) => s.main(screenId, name, { x: 90, y: 130 + 100 * i }))
+    if (kind === 'grid') {
+      [title, ...units].forEach((id, i) => { s.f.record(id).layoutCell = { row: 1 + Math.floor(i / 2), column: 1 + (i % 2), rowSpan: 1, columnSpan: 1 } })
+    }
+    s.f.layout()
+    const transport = async (type, payload) => {
+      calls.push({ type, payload })
+      const reply = await dispatchClientQuery(type, payload)
+      await hook(type, payload, reply)
+      return reply
+    }
+    __setDsMoveTransport(transport)
+    __setDsHomeTransport(transport)
+    await makePlan()
+    let lock
+    hook = async (type) => {
+      if (type !== T.MOVE_UNIT) return
+      lock ??= readLock(s.f.penpot)
+      stopRun()
+    }
+    await run()
+    hook = async () => {}
+    lock.units[0].st = 'moving'
+    writeLock(s.f.penpot, lock)
+    localStorage.clear()
+    calls = []
+    const copy = (i) => ownCopies({ ...s, screenId }, units[i])[0]
+    const rel = (i) => [s.shape(copy(i)).x - s.shape(screenId).x, s.shape(copy(i)).y - s.shape(screenId).y]
+    return { ...s, screenId, title, units, copy, rel, was: rel(0) }
+  }
+  /** Clicks on Continue until no question stands, three at most; the words of each question. */
+  async function press() {
+    const said = []
+    while (state().notice?.kind === 'interrupted' && said.length < 3) {
+      said.push(state().notice.text)
+      await continueMove()
+    }
+    return said
+  }
+
+  it('D-E: the screen moved 500 px: one click, all moved, the copy in its screen, and no second question', async () => {
+    const s = await cutRun('plain')
+    s.shape(s.screenId).parentX += 500
+    expect(await checkLock()).toBe(true)
+    await continueMove()
+    expect(text()).toContain('2 of 2 components moved.')
+    expect([s.rel(0), s.units.map((id) => s.shape(id).parent.id)]).toEqual([s.was, [s.home, s.home]])
+    expect(locks(s)).toEqual([null, null])
+    expect(await checkLock()).toBe(false)
+  })
+
+  it('D-F: a layer before the component 60 px wider in a row: at most two clicks, and the next component is moved', async () => {
+    const s = await cutRun('row')
+    s.shape(s.title).resize(160, 40)
+    s.f.layout()
+    expect(await checkLock()).toBe(true)
+    expect((await press()).length).toBe(1)
+    expect(s.units.map((id) => s.shape(id).parent.id)).toEqual([s.home, s.home])
+    expect([s.rel(0), s.shape(s.title).width, locks(s)]).toEqual([[160, 0], 160, [null, null]])
+  })
+
+  it.each([
+    ['the copy is gone', 'plain', (s) => s.shape(s.copy(0)).remove(), 1],
+    ['the main is back beside its copy', 'plain', (s) => { s.shape(s.screenId).appendChild(s.shape(s.units[0])); Object.assign(s.shape(s.units[0]), { parentX: 20, parentY: 100 }) }, 1],
+    ['the copy was moved 40 px', 'plain', (s) => { s.shape(s.copy(0)).parentX += 40 }, 1],
+    ['another layer was moved', 'plain', (s) => { s.shape(s.title).parentX += 300 }, 1],
+    ['the component itself was moved before its own move', 'plain', (s) => { s.shape(s.units[1]).parentX += 300 }, 1],
+    ['the copy and another layer were moved', 'plain', (s) => { s.shape(s.copy(0)).parentX += 40; s.shape(s.title).parentX += 300 }, 2],
+    ['the copy is in another order', 'flex', (s) => { s.shape(s.copy(0)).setParentIndex(0) }, 1],
+    ['the copy is in another cell', 'grid', (s) => { s.f.record(s.copy(0)).layoutCell = { row: 2, column: 2, rowSpan: 1, columnSpan: 1 } }, 1],
+    ['a layer before it is wider', 'row', (s) => { s.shape(s.title).resize(160, 40) }, 1],
+    ['a layer before it was deleted', 'row', (s) => { s.shape(s.title).remove() }, 1],
+    ['only the row pushed the copy', 'row', (s) => { s.f.record(s.copy(0)).x += 30 }, 1],
+    ['the screen was deleted', 'plain', (s) => { s.shape(s.screenId).remove() }, 0],
+  ])('FR-3.2: %s (%s screen): the question ends with the click that it asks for', async (_name, kind, change, clicks) => {
+    const s = await cutRun(kind)
+    change(s)
+    // not `layout()` for the last case: the row has not run yet
+    if (_name !== 'only the row pushed the copy') s.f.layout()
+    await checkLock()
+    const said = await press()
+    // one click each; a screen that is gone asks nothing
+    expect(said).toHaveLength(clicks)
+    expect(new Set(said).size).toBe(clicks)
+    expect(state().notice?.kind).not.toBe('interrupted')
+    expect(locks(s)).toEqual([null, null])
   })
 })
 

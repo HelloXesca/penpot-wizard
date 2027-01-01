@@ -17,7 +17,6 @@ import { TRIALS_PROBE } from '@/plugin/e2eTrialsProbe.js'
 import { isPanelTrial, runPanelTrial } from './panelTrials.js'
 import { startMoveLogSink } from './moveDiag.js'
 import { searchResultsScript } from './speedPrompts.js'
-import { getUiSet, setUiSet } from '@/codeMode/uiHelpers'
 import { takeScriptTimings } from './scriptTimings.js'
 import { createSpeedStore, lintKeysOf, summarizeRuns } from './speedRecord.js'
 import { createAgentRunner, drawFixtureOnEmptySpeedPage } from './agentRun.js'
@@ -47,15 +46,6 @@ const S = {
   td: { border: '1px solid #444', padding: '1px 3px', verticalAlign: 'top', wordBreak: 'break-word' },
   pre: { fontSize: 11, background: '#fff', color: '#000', border: '1px solid #444', padding: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 220, overflow: 'auto' },
 }
-
-const SRS23_BUTTONS = [
-  ['srs23-signals', 'SRS-23 signals (automatic)'],
-  ['srs23-reads', 'SRS-23 reads and timings (automatic)'],
-  ['srs23-person-local', 'SRS-23 PERSON: edits in this tab'],
-  ['srs23-person-remote', 'SRS-23 PERSON: edit from a second tab or account'],
-  ['srs23-lib-watch', 'SRS-23 PERSON: library watch (run in the file that uses the library)'],
-  ['srs23-lib-writer', 'SRS-23 library writer (run in the library file)'],
-]
 
 // SRS-34: the speed runs kept for the summary, and the plugin side of measuring.
 const speedStore = createSpeedStore(window.localStorage)
@@ -177,9 +167,7 @@ export default function E2EPanel() {
     busyRef.current = true
     setRunning('adhoc')
     setAdhoc('running...')
-    const setBefore = getUiSet()
     try {
-      if (ui) setUiSet(ui) // SRS-34 plan 6.8: free checks of the helpers, no model
       const result = await runScript({ code: src, onError, ui: !!ui, dropEmpty: !!dropEmpty, agentCodeMode: { engine: eng, limits: { timeoutMs: 20000 } } })
       setAdhoc(JSON.stringify(result, null, 2))
       return result
@@ -188,7 +176,6 @@ export default function E2EPanel() {
       setAdhoc(msg)
       return { success: false, harnessError: msg }
     } finally {
-      setUiSet(setBefore)
       busyRef.current = false
       setRunning('')
     }
@@ -298,9 +285,6 @@ export default function E2EPanel() {
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('skills', ['skills'])}>Run skills (S-1, V-1 to V-5)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research', ['research'])}>Run research (S-3, 2000 components)</button>
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('research-s1', ['research-s1'])}>Run library read (S-1)</button>
-        {SRS23_BUTTONS.map(([group, label]) => (
-          <button key={group} style={S.btn} disabled={!!running} onClick={() => runGroups(group, [group])}>{label}</button>
-        ))}
         <button style={S.btn} disabled={!!running} onClick={() => runGroups('persist-write', ['persist-write'])}>Write persist probe (S-1, this file)</button>
         <button style={S.btn} disabled={!!running} onClick={cleanup}>Clean up created shapes</button>
         <button style={S.btn} onClick={() => { stop.current = true }}>Stop after current</button>

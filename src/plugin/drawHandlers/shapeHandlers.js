@@ -2,6 +2,9 @@ import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutC
 import { PenpotShapeType } from '../../types/types';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport } from './helpers';
 
+const NOT_AUTO_WIDTH = 'The box keeps the width given and grows in height, so its growType is auto-height, not auto-width.';
+const HEIGHT_NOT_USED = 'The height was not used: this text box grows with its words. To set a height, give growType "fixed".';
+
 export function handleDrawShape(payload) {
   const { shapeType, params } = payload;
 
@@ -21,6 +24,8 @@ export function handleDrawShape(payload) {
       case PenpotShapeType.TEXT:
         newShape = penpot.createText(params.characters);
         delete params.characters;
+        // a new text has line height 1; a text style keeps its own (SRS-10 FR-3.6)
+        if (!params.typographyId) params.lineHeight ??= 1;
         break;
       case PenpotShapeType.BOARD:
         newShape = penpot.createBoard();
@@ -73,15 +78,17 @@ export function handleModifyShape(payload) {
       throw new Error(`Shape with ID ${shapeId} not found`);
     }
 
-    shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || []);
+    const notes = {};
+    shape = applyModifyParamsToShape(shape, propertiesToModify || {}, propertiesToRemove || [], notes);
 
     const report = writeReport('Shape modified', shape, propertiesToModify);
     return {
       success: true,
-      message: report.message,
+      message: [report.message, notes.heightNotUsed && HEIGHT_NOT_USED, notes.notAutoWidth && NOT_AUTO_WIDTH].filter(Boolean).join('. '),
       payload: {
         shape: curateShapeOutput(shape),
         ...report.extra,
+        ...notes,
       },
     };
   } catch (error) {

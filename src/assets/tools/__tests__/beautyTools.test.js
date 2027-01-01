@@ -183,7 +183,7 @@ describe('SRS-15 AC-19 beauty-check and check-layout (FR-21.1, FR-21.6, FR-21.9)
     findings = []
     const r = await beautyCheck.function({})
     expect(r.payload.suggestions).toBe('No beauty findings on the current page.\nNot checked, turned off in Settings > Guardrails: Rule of thirds.')
-    expect(r.message).toBe('No findings.')
+    expect(r.message).toBe('No findings. Missing parts are not checked.') // SRS-37 AC-10
   })
 
   it('SRS-15 AC-19 FR-21.6: 60 findings give 40 listed, 20 more, and the 41st key cannot be dismissed', async () => {
@@ -302,7 +302,7 @@ describe('SRS-20 AC-5 the channels follow (rule, level) switches', () => {
     const r = await beautyCheck.function({})
     expect(requests).toHaveLength(0)
     expect(r.payload.suggestions.startsWith('No beauty findings on the current page.\nNot checked, turned off in Settings > Guardrails: ')).toBe(true)
-    expect(r.payload.rulesOff).toHaveLength(28)
+    expect(r.payload.rulesOff).toHaveLength(30)
   })
 
   it('SRS-20 AC-4 FR-5.8: the agent rules state the level words', () => {

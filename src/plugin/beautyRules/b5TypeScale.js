@@ -1,4 +1,5 @@
 // B-5 Type scale (SRS-15 FR-12). Pure. Hints only (A-16).
+import { nearStyleTexts } from './r2TextNearStyle';
 import { GUARD, differs, fmt, labelOf, r0, r1, r2 } from './shared';
 import { libraryOf, ownsPair, summariesOf, unitKids, unitsOf } from './parts';
 
@@ -47,6 +48,8 @@ function run(ctx) {
       const common = [...a.keys.keys()].filter((k) => b.keys.has(k)).sort();
       const key = common.find((k) => ownsPair(ctx, u, (cs) => cs.sizes.get(String(a.k))?.keys.has(k) && cs.sizes.get(String(b.k))?.keys.has(k)));
       if (key === undefined) continue;
+      // SRS-26 FR-5.2: R-2 says which style one of them is close to
+      if (ctx.active.has('R-2') && [a, b].some((e) => nearStyleTexts(ctx).found.has(e.keys.get(key).node.id))) continue;
       const small = a.raw;
       const large = b.raw;
       const need = Math.ceil(t.step * small - GUARD);

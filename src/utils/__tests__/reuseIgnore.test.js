@@ -38,3 +38,13 @@ describe('SRS-26 group ignore', () => {
     expect(ignoredGroupsOnPage(ignored, [F('k1')], 'q')).toEqual([])
   })
 })
+
+describe('SRS-26 FR-4.5 weak R-3', () => {
+  it('AC-10: Ignore on this page of the Hint group leaves the Warning group', () => {
+    const key = groupIgnoreKey({ rule: 'R-3', level: 'hint', asset: asset('c'), pageId: 'p' })
+    const list = [F('w', { rule: 'R-3' }), F('h', { rule: 'R-3', level: 'hint' })]
+    const out = effectiveIgnored({ [key]: { rule: 'R-3', level: 'hint', reason: 'hide', at: 1, label: 'Red' } }, list, 'p')
+    expect(out.h).toBeDefined()
+    expect(out.w).toBeUndefined()
+  })
+})

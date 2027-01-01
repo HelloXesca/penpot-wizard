@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 import { buildFunctionNames } from './naming.js';
-import { uiTexts } from './uiHelpers.js';
+import { UI_DOCS, UI_INDEX } from './uiHelpers.js';
 
 const DEFAULT_MAX_DEPTH = 3;
 const MAX_DESC_CHARS = 110;
@@ -113,7 +113,7 @@ export function buildApiIndex(tools, { groups, allIds, ui = false } = {}) {
   }
   return order
     .map((g) => `${g}:\n${byGroup.get(g).map((t) => `  api.${names.get(t.id)} - ${firstSentence(t.description)}`).join('\n')}`)
-    .concat(ui ? [uiTexts().index] : [])
+    .concat(ui ? [UI_INDEX] : [])
     .join('\n');
 }
 
@@ -148,5 +148,5 @@ export function describeApi(tools, { names, group, allIds, ui = false } = {}) {
     const doc = [oneLine(t.description), ...paramDocs(t.inputSchema)].map((l) => ` * ${l}`).join('\n');
     return `/**\n${doc}\n */\napi.${fn.get(t.id)}(args: ${schemaToTs(t.inputSchema)}): Promise<any>; // payload of the tool`;
   });
-  return { text: (docs ? [uiTexts().docs, ...text] : text).join('\n\n'), unknown };
+  return { text: (docs ? [UI_DOCS, ...text] : text).join('\n\n'), unknown };
 }
