@@ -46,8 +46,16 @@ function rig() {
   return { fake, registry }
 }
 
-async function run(engine, code, { ui = true, onError, limits, apiToolIds = DRAWER_IDS, textHeight } = {}) {
+async function run(engine, code, { ui = true, onError, limits, apiToolIds = DRAWER_IDS, textHeight, fontId } = {}) {
   const { fake, registry } = rig()
+  if (fontId) {
+    const create = fake.penpot.createText
+    fake.penpot.createText = (words) => {
+      const text = create(words)
+      fake.record(text.id).fontId = fontId
+      return text
+    }
+  }
   if (textHeight !== undefined) {
     // Penpot measures a new text later: 1 at first
     const create = fake.penpot.createText
@@ -156,6 +164,15 @@ describe('SRS-34 AC-9: ui in both engines', () => {
       const never = await run(engine, code, { textHeight: 0 })
       expect(never.r.error).toBeUndefined()
       expect(never.r.result).toBe(1)
+    })
+
+    it(`SRS-34 FR-5.2: a replaced weight is logged, also when the script returns nothing of it (${engine})`, async () => {
+      const code = `const screen = await ui.frame(null, { width: 100, height: 100 });
+await ui.text(screen, "a", { weight: 500 });
+await ui.text(screen, "b", { weight: 500 });`
+      const { r } = await run(engine, code, { fontId: 'gfont-roboto' })
+      expect(r.error).toBeUndefined()
+      expect(JSON.stringify(r.logs).match(/weight 500 is not in Roboto, used 400/g)).toHaveLength(1)
     })
 
     it(`SRS-34 AC-9: a script with its own ui keeps it (${engine})`, async () => {

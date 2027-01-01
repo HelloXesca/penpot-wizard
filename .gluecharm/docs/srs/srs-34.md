@@ -1128,8 +1128,8 @@ E2 misses its checklist in both builds.
 
 **Outcome, by the rule fixed before the runs (NFR-6, D-7):**
 
-- **`ui` helpers: not kept.** Both prompts were slower and dearer, with longer scripts. A used the helpers in 2 of 3 runs after; the run without them was slow too (124.4 s), so the slowdown of A cannot be put on the helpers alone. In B, asked parts were missing in 3 of 3 runs after.
-- **Code mode for Modifier: not kept.** The gate of FR-6.3 fails. C was quicker and cheaper, but its checklist was missed in 3 of 3 runs after; before, 2 of 4 met it. The edit E5 met its checklist after (4 of 4) and not before (3 of 4), but ended at the step limit without a closing answer; E2 missed its checklist in both builds. One run after was quick partly because it recoloured less.
+- **`ui` helpers: not kept.** Both prompts were slower and dearer, with longer scripts. A used the helpers in 2 of 3 runs after; the run without them was slow too (124.4 s), so the slowdown of A cannot be put on the helpers alone. Details wait until the pictures are compared.
+- **Code mode for Modifier: not kept.** The gate of FR-6.3 fails. C was quicker and cheaper. Details wait until the pictures are compared.
 - **Code mode for ComponentBuilder: not kept, narrowly.** It meets every checklist and is much cheaper, but the gain in time is under the mark. One run each is weak evidence. **Question for the product owner:** measure it again with 3 runs each?
 
 **Checked without a model, and passed:** positions, icons, shadows, one undo, rollback, the error texts, and both script engines alike. The helper for texts took 70 ms per text, because it waits until Penpot has measured the text. Spent on this phase: $0.79. **Not done, though the plan had it:** two more runs of B where the ranges overlapped, and a second try of the missed edit E2 in both builds; neither could change the outcome. **Not checked:** without a script engine; the request sizes from the network; a blind look at the pictures (the product owner's).
@@ -1177,7 +1177,7 @@ By the rule fixed before the runs (a set is dropped when both its runs are slowe
 
 **What follows.** The spike found no proven way to make the helpers faster, so the product owner decides about them. Two small faults of the font tools are proven and can be repaired under SRS-10 (FR-1.6, FR-6.3). The nearest weight is proven to work without a model, but not to save time.
 
-**Scripts for the Modifier:** the cause is in the test notes and comes here after the product owner has compared the pictures.
+**Scripts for the Modifier:** details wait until the pictures are compared.
 
 **Limits.** One prompt, one model, one level, 2 runs for each set. The shares of time are worked out from the records, not measured directly. The runs of 31 December did not strictly alternate.
 

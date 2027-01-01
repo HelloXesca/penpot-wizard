@@ -74,10 +74,13 @@ describe('SRS-34 AC-9: the ui helpers', () => {
         return { shape: { id: 't', width: 80, height: 17 } }
       },
     }
-    const ui = makeUi(api, {}, async () => {})
+    const lines = []
+    const ui = makeUi(api, {}, async () => {}, { log: (line) => lines.push(line) })
     expect(await ui.text('p', 'Hi', { weight: 500 })).toMatchObject({ weight: 600 })
     expect(await ui.text('p', 'Hi', { weight: 400 })).not.toHaveProperty('weight')
     expect(calls).toEqual([500, 600, 400])
+    await ui.text('p', 'Again', { weight: 500 })
+    expect(lines).toEqual(['weight 500 is not in Source Sans Pro, used 600'])
     await expect(makeUi({ createText: async () => { throw new Error('other') } }, {}, async () => {}).text('p', 'Hi', { weight: 500 })).rejects.toThrow('other')
   })
 
@@ -216,7 +219,7 @@ describe('SRS-34 AC-9: the ui helpers', () => {
     expect(() => prepareScript(`const make = ${makeUi.toString()};\nreturn 1`, { maxCodeBytes: 1e6 })).not.toThrow()
     const { source } = addUi('return 1', 'ui.icon')
     expect(findSesForbiddenTokens(source)).toEqual([])
-    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api,utils.sleep);return (async()=>{return 1')
+    expect(source.split('\n')[0]).toBe('const ui=__pwUi(api,utils.sleep,console);return (async()=>{return 1')
   })
 
   it('SRS-34 AC-9: the icons travel only with a script that may draw one', () => {
