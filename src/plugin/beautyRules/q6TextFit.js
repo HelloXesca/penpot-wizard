@@ -25,7 +25,8 @@ function contentOf(info) {
 
 /** FR-7.1: what can stick out is the lines of the text, not the tallest of its letters. */
 function linesOf(n) {
-  const b = linesBox(n.textBounds, n.fontSize, n.lineHeight);
+  // with sizes or line heights mixed, that of the first letter says nothing of the other lines
+  const b = linesBox(n.textBounds, n.mixedLines ? null : n.fontSize, n.lineHeight);
   return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
 }
 

@@ -82,7 +82,7 @@ function measure(seen, { waited, made = new Set(), script = false }) {
     const found = waited === 'ok' ? misfit(s) : { notMeasured: true };
     turn.set(id, stamp(s));
     const stopped = script && !made.has(id) && GROWING.includes(before) && s.growType === 'fixed';
-    if (found || stopped) list.push({ id, name: s.name, ...found, ...(stopped && { stoppedGrowing: true }) });
+    if (found || stopped) list.push({ id, name: short(s.name), ...found, ...(stopped && { stoppedGrowing: true }) });
   }
   if (!list.length && !more) return null;
   return { textFit: list, textFitNote: say(list, more), ...(more && { textFitMore: more }) };
