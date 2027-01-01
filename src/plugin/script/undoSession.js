@@ -84,7 +84,7 @@ export function beginSession({ runId, watchdogMs } = {}) {
 export function noteMade(type, input, payload) {
   for (const s of sessions.values()) {
     for (const id of madeBy(type, input, payload)) s.inner.add(id);
-    for (const id of wrappersOf(type, payload)) s.wrappers.add(id);
+    for (const id of wrappersOf(type, input, payload)) s.wrappers.add(id);
   }
 }
 
