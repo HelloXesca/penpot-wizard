@@ -43,7 +43,9 @@ export async function noteReuseLeft({ conversationId }) {
     const v2 = $guardrailsV2.get();
     if (!lintWanted(v2)) return;
     const rules = GUARDRAIL_RULES
-      .filter((r) => REUSE_LINE_RULES.includes(r.id) && r.reports.some((level) => routeShow(v2, r.id, level)))
+      .filter((r) => REUSE_LINE_RULES.includes(r.id)
+        // a weak R-3 (Hint) is never counted here
+        && r.reports.some((level) => (r.id !== 'R-3' || level === 'warning') && routeShow(v2, r.id, level)))
       .map((r) => r.id);
     // the reply is taken now: another turn may start while the page is read
     const message = rules.length && $activeConversationId.get() === conversationId ? lastReply() : null;

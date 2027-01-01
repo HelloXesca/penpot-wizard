@@ -257,3 +257,310 @@ describe('SRS-26 FR-3.6 a kind that waits, in the handler', () => {
     expect((await apply(p(['a', 'b', 'c']))).payload.reason).toBe('bad')
   })
 })
+
+describe('SRS-26 FR-1.7 the link of a near colour', () => {
+  const near = () => layer({ fills: [{ fillColor: '#D92D21', fillOpacity: 0.5 }, { fillColor: '#000000', fillOpacity: 1 }] })
+  const nearPaint = paint({ color: '#d92d21', opacity: 0.5 })
+  const p = (shapes, over = {}) => payload(shapes, { expects: shapes.map(() => [nearPaint]), ...over })
+
+  it('AC-3: changes the colour and links it, keeps the opacity and the other fill', async () => {
+    const a = near()
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
+    expect(fills(a)[0]).toMatchObject({ fillColor: '#D92D20', fillColorRefId: colour.id, fillOpacity: 0.5 })
+    expect(fills(a)[1]).toEqual({ fillColor: '#000000', fillOpacity: 1 })
+  })
+
+  it('AC-3: a layer recoloured or linked since is left alone; a changed or gone colour changes nothing', async () => {
+    const recoloured = near()
+    recoloured.fills = [{ fillColor: '#123456', fillOpacity: 0.5 }]
+    const linked = near()
+    linked.fills = [{ fillColor: '#D92D21', fillOpacity: 0.5, fillColorRefId: 'other' }]
+    const a = near()
+    expect((await apply(p([recoloured, linked, a]))).payload).toMatchObject({ fixed: [a.id], skipped: [recoloured.id, linked.id] })
+    const b = near()
+    colour.color = '#000000'
+    expect(await reason(p([b]))).toBe('asset-changed')
+    expect(await reason(p([b], { args: { colorId: 'gone', libraryId: fake.penpot.library.local.id } }))).toBe('asset-gone')
+    expect(fills(b)[0].fillColor).toBe('#D92D21')
+  })
+})
+
+describe('SRS-26 FR-5.5 use-token', () => {
+  let token
+  beforeEach(() => {
+    token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+  })
+  const box = (radius = 8) => { const r = fake.penpot.createRectangle(); r.borderRadius = radius; return r }
+  const p = (shapes, over = {}) => payload(shapes, {
+    kind: 'use-token', expects: shapes.map(() => [{ property: 'radius', value: 8 }]),
+    asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 8 } }, args: { tokenId: token.id }, ...over,
+  })
+  const onWait = (fn) => { const wait = fake.penpot.waitForLayoutUpdate; let once = false; fake.penpot.waitForLayoutUpdate = () => { if (!once) { once = true; fn() } return wait() } }
+  const corners = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft']
+  const on = Object.fromEntries(corners.map((c) => [c, 'radius.md']))
+
+  it('AC-3: applies after the wait, in one undo block', async () => {
+    const a = box()
+    const b = box()
+    const begun = fake.history.begun
+    expect((await apply(p([a, b]))).payload).toMatchObject({ fixed: [a.id, b.id], skipped: [], failed: [] })
+    expect(a.tokens).toEqual(on)
+    expect(fake.history.begun - begun).toBe(1)
+    expect(fake.history.open).toBe(0)
+  })
+
+  it('AC-3: a token already there is kept, and another value is left alone', async () => {
+    const mine = box()
+    fake.record(mine.id).tokens = { ...on }
+    const other = box(9)
+    expect((await apply(p([mine, other]))).payload).toMatchObject({ fixed: [], skipped: [mine.id, other.id] })
+    expect(mine.tokens).toEqual(on)
+  })
+
+  it('AC-3: a token the user puts on during the wait is kept', async () => {
+    const a = box()
+    onWait(() => { queueMicrotask(() => { fake.record(a.id).tokens = { ...on, borderRadiusTopLeft: 'radius.own' } }) })
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [], skipped: [a.id] })
+    expect(a.tokens).toEqual({ borderRadiusTopLeft: 'radius.own' })
+  })
+
+  it('AC-3: value edited, turn started or page changed during the wait: the token is taken off', async () => {
+    const edited = box()
+    onWait(() => { edited.borderRadius = 12 })
+    expect((await apply(p([edited]))).payload.skipped).toEqual([edited.id])
+    expect(edited.tokens).toEqual({})
+    const inTurn = box()
+    onWait(() => beginTurn({ turnId: 't', label: '' }))
+    expect((await apply(p([inTurn]))).payload).toMatchObject({ reason: 'turn', skipped: [inTurn.id] })
+    expect(inTurn.tokens).toEqual({})
+    endTurn({ turnId: 't' })
+    const other = fake.penpot.createPage()
+    const home = fake.penpot.currentPage
+    const away = box()
+    onWait(() => { fake.penpot.openPage(other) })
+    expect((await apply(p([away]))).payload).toMatchObject({ reason: 'page', unknown: [away.id], fixed: [] })
+    await fake.penpot.openPage(home)
+    // the page of the finding is not the open one: nothing at all
+    expect(await reason(p([box()], { pageId: 'elsewhere' }))).toBe('page')
+  })
+
+  it('AC-3: a gone or changed token changes nothing', async () => {
+    const a = box()
+    expect(await reason(p([a], { args: { tokenId: 'gone' } }))).toBe('asset-gone')
+    expect(await reason(p([a], { asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 4 } } }))).toBe('asset-changed')
+    expect(a.tokens).toEqual({})
+  })
+
+  // TR-1: waitForLayoutUpdate ends before Penpot has written a token
+  it('AC-3: holds the undo block until every layer shows its token, which comes after the layout wait', async () => {
+    const a = box()
+    const layers = [a, box(), box()]
+    await fake.penpot.waitForLayoutUpdate()
+    a.applyToken(token, corners)
+    await fake.penpot.waitForLayoutUpdate()
+    expect(a.tokens).toEqual({}) // the fake as Penpot: not there when the layout wait ends
+    await new Promise((r) => setTimeout(r, 40))
+    a.applyToken(token, corners)
+    await new Promise((r) => setTimeout(r, 40))
+    const loose = fake.history.loose
+    let atLayout
+    onWait(() => { atLayout = a.tokens })
+    expect((await apply(p(layers))).payload).toMatchObject({ fixed: layers.map((l) => l.id), failed: [] })
+    expect(atLayout).toEqual(on) // the layout is waited for again, once the tokens are there
+    expect([fake.history.loose - loose, fake.history.open]).toEqual([0, 0])
+  })
+
+  it('AC-3: a layer that cannot take the property is failed after 3 s, and the others stay', async () => {
+    const takes = box()
+    const never = box()
+    fake.record(never.id).type = 'text' // a text takes no corner radius, and Penpot gives no error
+    const started = Date.now()
+    expect((await apply(p([takes, never]))).payload).toMatchObject({ fixed: [takes.id], failed: [never.id], skipped: [] })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3000)
+    expect(takes.tokens).toEqual(on)
+    expect([fake.history.loose, fake.history.open]).toEqual([0, 0])
+  }, 10000)
+
+  it('AC-3: a layer that cannot take the token holds the block once, not twice', async () => {
+    const takes = box()
+    const never = box()
+    fake.record(never.id).type = 'text'
+    const started = Date.now()
+    expect((await apply(p([takes, never]))).payload).toMatchObject({ fixed: [takes.id], failed: [never.id] })
+    expect(Date.now() - started).toBeLessThan(4000)
+  }, 10000)
+
+  it.each([[4000, false], [7000, true]])('AC-3: no token after %i ms on any layer: not known, not failed (turn: %s)', async (ms, turn) => {
+    fake = createFakePenpot10({ tokenDelayMs: ms })
+    globalThis.penpot = fake.penpot
+    token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+    const layers = [box(), box()]
+    if (turn) onWait(() => beginTurn({ turnId: 't', label: '' }))
+    const { payload: reply } = await apply(p(layers))
+    expect(reply).toMatchObject({ fixed: [], failed: [], skipped: [], unknown: layers.map((l) => l.id) })
+    expect(reply.reason).toBe(turn ? 'turn' : undefined)
+    if (turn) endTurn({ turnId: 't' })
+  }, 10000)
+
+  it('AC-3: a turn or another page during the wait: the block closes only after what was written can be read', async () => {
+    const a = box()
+    onWait(() => beginTurn({ turnId: 't', label: '' }))
+    expect((await apply(p([a]))).payload).toMatchObject({ reason: 'turn', skipped: [a.id] })
+    expect([a.tokens, fake.history.loose, fake.history.open]).toEqual([{}, 0, 0])
+    endTurn({ turnId: 't' })
+    const b = box()
+    const home = fake.penpot.currentPage
+    const other = fake.penpot.createPage()
+    const pending = apply(p([b]))
+    fake.penpot.openPage(other)
+    expect((await pending).payload).toMatchObject({ unknown: [b.id] })
+    expect([b.tokens, fake.history.loose, fake.history.open]).toEqual([on, 0, 0])
+    await fake.penpot.openPage(home)
+  })
+
+  it('AC-3: a stroke width token shows on the four sides too, and taking it off leaves none', async () => {
+    const width = fake.penpot.library.local.tokens.sets[0].addToken({ type: 'borderWidth', name: 'border.md', value: '2' })
+    const line = () => { const r = fake.penpot.createRectangle(); r.strokes = [{ strokeColor: '#000000', strokeWidth: 2 }]; return r }
+    const pw = (r) => payload([r], {
+      kind: 'use-token', expects: [[{ property: 'strokeWidth', value: 2 }]],
+      asset: { type: 'token', id: width.id, value: { type: 'borderWidth', value: 2 } }, args: { tokenId: width.id },
+    })
+    const a = line()
+    expect((await apply(pw(a))).payload.fixed).toEqual([a.id])
+    expect(Object.keys(a.tokens).sort()).toEqual(['strokeWidth', 'strokeWidthBottom', 'strokeWidthLeft', 'strokeWidthRight', 'strokeWidthTop'])
+    const b = line()
+    onWait(() => { b.strokes = [{ strokeColor: '#000000', strokeWidth: 3 }] })
+    expect((await apply(pw(b))).payload.skipped).toEqual([b.id])
+    expect(b.tokens).toEqual({})
+    const side = line()
+    fake.record(side.id).tokens = { strokeWidthTop: 'mine' }
+    expect((await apply(pw(side))).payload.skipped).toEqual([side.id])
+    expect(side.tokens).toEqual({ strokeWidthTop: 'mine' })
+  })
+
+  it('AC-3: CHECK_FIX writes nothing', async () => {
+    const a = box()
+    expect((await check(p([a]))).payload.fixed).toEqual([a.id])
+    expect(fake.calls).not.toContain('shape.applyToken')
+  })
+})
+
+describe('SRS-26 FR-5.2 use-text-style', () => {
+  let style
+  const six = { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+  beforeEach(() => {
+    style = fake.penpot.library.local.createTypography()
+    style.fontSize = '16'
+  })
+  const word = (over = {}) => {
+    const t = fake.penpot.createText('Buy')
+    Object.assign(t, { ...six, fontSize: '15', opacity: 0.4, fills: [{ fillColor: '#000000', fillOpacity: 1 }], ...over })
+    return t
+  }
+  const values = (t) => Object.fromEntries(Object.keys(six).map((k) => [k, t[k]]))
+  const p = (texts, over = {}) => payload(texts, {
+    kind: 'use-text-style', expects: texts.map(() => [{ ...six, fontSize: 15 }]),
+    asset: { type: 'typography', id: style.id, value: six }, args: { typographyId: style.id, libraryId: fake.penpot.library.local.id }, ...over,
+  })
+
+  it('AC-3: applies the style and keeps content, colour and opacity', async () => {
+    const a = word()
+    expect((await apply(p([a]))).payload).toMatchObject({ fixed: [a.id], skipped: [], failed: [] })
+    expect(values(a)).toEqual({ ...six, textTransform: null }) // the style has no case
+    expect([a.characters, a.opacity]).toEqual(['Buy', 0.4])
+    expect(a.fills[0].fillColor).toBe('#000000')
+  })
+
+  it('AC-3: the case is a value of the style: applied, compared and restored', async () => {
+    style.textTransform = 'uppercase'
+    const caps = { ...six, textTransform: 'uppercase' }
+    const over = { asset: { type: 'typography', id: style.id, value: caps } }
+    const edited = word({ textTransform: 'lowercase' })
+    expect((await apply(p([edited], over))).payload).toMatchObject({ fixed: [], skipped: [edited.id] })
+    const kind = FIX_KINDS['use-text-style']
+    registerFixKind('use-text-style', { ...kind, write: (...args) => { kind.write(...args); throw new Error('half done') } })
+    const a = word({ textTransform: 'none' })
+    const failed = (await apply(p([a], over))).payload
+    registerFixKind('use-text-style', kind)
+    expect(failed).toMatchObject({ failed: [a.id] })
+    expect(a.textTransform).toBe('none')
+    expect((await apply(p([a], over))).payload.fixed).toEqual([a.id])
+    expect(a.textTransform).toBe('uppercase')
+  })
+
+  it('AC-3: a text edited since the check, or with mixed values, is left alone', async () => {
+    const edited = word({ fontSize: '20' })
+    const mixed = word({ fontWeight: 'mixed' })
+    expect((await apply(p([edited, mixed]))).payload).toMatchObject({ fixed: [], skipped: [edited.id, mixed.id] })
+    expect(edited.fontSize).toBe('20')
+  })
+
+  it('AC-3: a gone or changed style changes nothing; a failed write leaves the six values', async () => {
+    const a = word()
+    expect(await reason(p([a], { args: { typographyId: 'gone' } }))).toBe('asset-gone')
+    expect(await reason(p([a], { asset: { type: 'typography', id: style.id, value: { ...six, fontSize: '18' } } }))).toBe('asset-changed')
+    const kind = FIX_KINDS['use-text-style']
+    registerFixKind('use-text-style', { ...kind, write: (...args) => { kind.write(...args); throw new Error('half done') } })
+    const failed = (await apply(p([a]))).payload
+    registerFixKind('use-text-style', kind)
+    expect(failed).toMatchObject({ fixed: [], failed: [a.id] })
+    expect(values(a)).toEqual({ ...six, fontSize: '15', textTransform: null }) // null is "none"
+  })
+
+  it('AC-3: CHECK_FIX writes nothing', async () => {
+    const a = word()
+    expect((await check(p([a]))).payload.fixed).toEqual([a.id])
+    expect(a.fontSize).toBe('15')
+  })
+})
+
+describe('SRS-26 a token on the text is kept', () => {
+  const text = (tokens) => {
+    const t = fake.penpot.createText('Buy')
+    Object.assign(t, { fontFamily: 'Roboto', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' })
+    fake.record(t.id).tokens = tokens
+    return t
+  }
+
+  it('AC-3: use-token leaves a text with a typography token alone', async () => {
+    const token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'fontSizes', name: 'size.md', value: '16' })
+    const a = text({ typography: 'type.body' })
+    const r = await apply(payload([a], {
+      kind: 'use-token', expects: [[{ property: 'fontSize', value: 16 }]],
+      asset: { type: 'token', id: token.id, value: { type: 'fontSizes', value: 16 } }, args: { tokenId: token.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: [a.id] })
+    expect(fake.calls).not.toContain('shape.applyToken')
+  })
+
+  it('AC-3: use-text-style leaves a text with a token put on since the check alone', async () => {
+    const style = fake.penpot.library.local.createTypography()
+    style.fontSize = '18'
+    const six = { fontFamily: 'Roboto', fontSize: '18', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+    const texts = ['typography', 'fontSize', 'fontFamilies'].map((k) => text({ [k]: 'mine' }))
+    const r = await apply(payload(texts, {
+      kind: 'use-text-style', expects: texts.map(() => [{ ...six, fontSize: 16 }]),
+      asset: { type: 'typography', id: style.id, value: six }, args: { typographyId: style.id, libraryId: fake.penpot.library.local.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: texts.map((t) => t.id) })
+  })
+})
+
+describe('SRS-26 FR-5.5 use-token, a value edited during the wait', () => {
+  it('AC-3: skipped, also when Penpot took the token off with the edit', async () => {
+    const token = fake.penpot.library.local.tokens.addSet({ name: 'core', active: true }).addToken({ type: 'borderRadius', name: 'radius.md', value: '8' })
+    const a = fake.penpot.createRectangle()
+    a.borderRadius = 8
+    const wait = fake.penpot.waitForLayoutUpdate
+    let once = false
+    fake.penpot.waitForLayoutUpdate = async () => {
+      await wait()
+      if (!once) { once = true; a.borderRadius = 12; fake.record(a.id).tokens = {} }
+    }
+    const r = await apply(payload([a], {
+      kind: 'use-token', expects: [[{ property: 'radius', value: 8 }]],
+      asset: { type: 'token', id: token.id, value: { type: 'borderRadius', value: 8 } }, args: { tokenId: token.id },
+    }))
+    expect(r.payload).toMatchObject({ fixed: [], skipped: [a.id], failed: [] })
+  })
+})

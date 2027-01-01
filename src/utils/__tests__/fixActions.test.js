@@ -110,6 +110,27 @@ describe('SRS-26 AC-2 the contract', () => {
   })
 })
 
+describe('SRS-26 FR-1.7 the preview of a near colour', () => {
+  it('AC-2: says the change of colour and what is lost', () => {
+    const near = action('a', { lossless: false, expects: [[{ ...paint, color: '#d92d21' }]] })
+    expect(previewOf(near, { fixed: ['a'] })).toMatchObject({
+      changes: 'Colour: #D92D21 to #D92D20, linked to Danger / Red (Acme DS)',
+      stays: 'The opacity and the other fills stay.',
+      lost: ['The colour #D92D21.'],
+    })
+  })
+
+  it('AC-2: stays names what the targets have: fills, strokes or both; a text style says what is lost under a heading', () => {
+    const stroke = { ...paint, property: 'stroke' }
+    const stays = (expects) => previewOf(action('a', { lossless: false, expects }), { fixed: ['a'] }).stays
+    expect(stays([[paint, stroke]])).toBe('The colour, its opacity, the stroke width and the other fills stay.')
+    expect(stays([[stroke]])).toBe('The colour, its opacity and the stroke width stay.')
+    expect(stays([[{ ...paint, color: '#d92d21' }, { ...stroke, color: '#d92d21' }]])).toBe('The opacity, the stroke width and the other fills stay.')
+    const text = actionFor('use-text-style', { targets: [{ type: 'layer', id: 't' }], asset: { type: 'typography', id: 'h', libraryName: 'this file', name: 'Body', value: {} }, expects: [[{}]], lossless: false })
+    expect(previewOf(text, { fixed: ['t'] }).lost).toEqual(['The values above. The text may wrap differently.'])
+  })
+})
+
 describe('SRS-26 FR-3.1 a kind of its own words', () => {
   it('AC-2: asset targets without an asset: label, name, preview data and result come from the kind', () => {
     registerKindTexts('test-rename', {
@@ -169,5 +190,44 @@ describe('SRS-26 a replacement that lost its page', () => {
   it('AC-3: says that an extra instance may be there', () => {
     const a = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 'a' }], expects: [[]], asset: { type: 'component', id: 'k', libraryId: 'l', libraryName: 'L', name: 'C' }, lossless: false })
     expect(resultText(a, { reason: 'page', fixed: [], skipped: [], failed: [], unknown: ['a'] })).toContain('An extra instance may be there.')
+  })
+})
+
+describe('SRS-26 FR-5.5 use-token texts', () => {
+  const tk = (over = {}) => ({ type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 }, ...over })
+  const a = actionFor('use-token', { targets: [{ type: 'layer', id: 'a' }], expects: [[{ property: 'radius', value: 8 }]], asset: tk(), lossless: true })
+
+  it('AC-2: label, preview and what a theme loses', () => {
+    expect(a.label).toBe('Use token radius.md')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({ changes: 'Token radius.md on corner radius 8', stays: 'The value stays 8.', lost: 'Nothing is lost' })
+    expect(previewOf(a, { fixed: ['a'] }, tk({ themed: true })).lost).toBe('Nothing now. The value can change when the theme changes.')
+    expect(accessibleName(a, { layerName: 'Card' })).toBe('Link Card to token radius.md')
+  })
+})
+
+describe('SRS-26 FR-5.2 use-text-style texts', () => {
+  const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+  const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: six }
+  const now = { ...six, fontSize: 15, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0 }
+  const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[now]], asset: style, lossless: false })
+
+  it('AC-2: one line per value that changes, and what stays and is lost', () => {
+    expect(a.label).toBe('Use Body')
+    expect(previewOf(a, { fixed: ['a'] })).toMatchObject({
+      changes: ['Font size: 15 to 16'],
+      stays: 'Content, colour, alignment and position stay.',
+      lost: ['The values above. The text may wrap differently.'],
+      count: '1 text',
+    })
+    expect(resultText(a, { fixed: ['a'], skipped: [], failed: [] })).toContain('Changed 1 text.')
+  })
+})
+
+describe('SRS-26 FR-5.2 the preview of a case', () => {
+  it('AC-2: "Case: none to uppercase"', () => {
+    const six = { fontFamily: 'Inter', fontSize: '16', fontWeight: '400', fontStyle: 'normal', lineHeight: '1.2', letterSpacing: '0', textTransform: 'none' }
+    const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Caps', value: { ...six, textTransform: 'uppercase' } }
+    const a = actionFor('use-text-style', { targets: [{ type: 'layer', id: 'a' }], expects: [[six]], asset: style, lossless: false })
+    expect(previewOf(a, { fixed: ['a'] }).changes).toEqual(['Case: none to uppercase'])
   })
 })

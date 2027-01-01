@@ -77,9 +77,12 @@ export function groupRange(findings) {
 }
 
 /** SRS-26 FR-4.2: what a Reuse group says; its text names the asset. */
-function assetWhat(rule, countText, asset) {
+function assetWhat({ rule, level, asset }, countText) {
   const label = assetLabel(asset);
   if (rule === 'R-5') return PAGE.detachedWhat(countText, label);
+  if (rule === 'R-3' && level === 'hint') return PAGE.builtLikeWhat(countText, label);
+  if (rule === 'R-2') return PAGE.styleWhat(countText, label);
+  if (rule === 'R-6') return PAGE.tokenWhat(countText, asset.name);
   return asset.type === 'component' ? PAGE.partsWhat(countText, label) : PAGE.reuseWhat(countText, asset.value.color.toUpperCase(), label);
 }
 
@@ -141,7 +144,7 @@ export function groupView({ id, findings }) {
     count,
     name,
     title: PAGE.groupTitle(name, countText),
-    what: asset ? assetWhat(first.rule, countText, asset) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
+    what: asset ? assetWhat(first, countText) : PAGE.groupWhat[`${first.rule}|${kindOf(first)}`] ?? (ruleInfo(first.rule).description || `${first.message}.`),
     range: groupRange(findings),
     effect: effectOf(first),
     impact: first.impact && findings.every((f) => f.impact === first.impact) ? first.impact : null,

@@ -12,6 +12,9 @@
 ### Changes in v0.9
 - **A picture that runs out of time is cut short, not dropped (FR-7.4, FR-7.6, FR-7.7, AC-19; draft texts for the owner's review).** Measured in Penpot on 2026-12-30: one export takes about 2.4 s, so a sheet of up to 6 parts could pass the 12 s limit. The whole picture was then dropped and the next check waited 12 s again (36 to 48 s lost per drawn screen). Parts are now exported up to 3 at a time, after a trial in Penpot showed it gives the same pictures in about a third of the time (FR-7.6).
 
+### Counts since SRS-25 and SRS-26 (1 January 2027)
+- The table now has 55 rules, 36 Lint and 19 Opinion (48 reported Lint levels and 38 Opinion levels, 24 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts below and Appendix A are those of version 0.8; the code is checked against the present list in `src/utils/__tests__/guardrailRules.test.js`.
+
 ### Changes in v0.8
 - **FR-8.5:** says how often titles are made and the note a stopped answer ends with.
 

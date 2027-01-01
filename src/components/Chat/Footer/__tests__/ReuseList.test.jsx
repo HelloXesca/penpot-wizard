@@ -290,6 +290,13 @@ describe('SRS-26 fix buttons in Page check', () => {
     expect(container.textContent).not.toContain('301')
   })
 
+  it('AC-5 (D4): cut Hints do not make the count of the Warnings of the rule a cut one', () => {
+    render()
+    setLint([Fx('a', { rule: 'R-3' }), Fx('b', { rule: 'R-3' })], { reuseCapped: true, dropped: 1, cut: [F('c', { rule: 'R-3', level: 'hint' })] })
+    expect(container.textContent).toContain('Warnings (2)')
+    expect(container.textContent).not.toContain('2+')
+  })
+
   it('AC-5 (D4): a small group of a cut check is not "all"', () => {
     render()
     setLint(Array.from({ length: 78 }, (_, i) => Fx(`k${i}`)), { reuseCapped: true, dropped: 60 })
@@ -460,5 +467,82 @@ describe('SRS-26 replace buttons in Page check', () => {
     fix.runFix(R3().action, { fromPreview: true })
     await settle()
     expect(card().textContent).toContain('Replacing…')
+  })
+})
+
+describe('SRS-26 weak R-3 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  it('AC-12: the Hint has the replace button, and it opens a preview before anything is written', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-w'], skipped: [], failed: [], seen: [] } } })
+    const component = { type: 'component', id: 'k', libraryId: 'acme', libraryName: 'Acme DS', name: 'Card' }
+    const replace = actionFor('replace-with-component', { targets: [{ type: 'layer', id: 's-w' }], expects: [[]], pageId: 'p', asset: component, lossless: false })
+    render()
+    setLint([F('w', { rule: 'R-3', level: 'hint', asset: component, action: replace, message: 'Box w is built like Card (Acme DS), but looks different' })])
+    click(byText('Show 1 hint'))
+    click(container.querySelector('[data-testid="beauty-finding"] button'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
+  })
+})
+
+describe('SRS-26 the B-9 button in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  it('AC-2: nothing is written before the button of the preview', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-n'], skipped: [], failed: [] } } })
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    const near = action('n', { lossless: false, expects: [[{ ...paint, color: '#d92d21' }]] })
+    render()
+    setLint([F('n', { rule: 'B-9', asset: undefined, action: near, message: 'two colours', measured: { colours: ['#d92d20', '#d92d21'] } })])
+    click(container.querySelector('[data-testid="beauty-finding"] button'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.CHECK_FIX])
+    expect(container.textContent).toContain('The colour #D92D21.')
+  })
+})
+
+describe('SRS-26 R-6 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  const token = { type: 'token', id: 't', libraryId: 'me', libraryName: 'this file', name: 'radius.md', value: { type: 'borderRadius', value: 8 } }
+  const use = (unavailable = null) => actionFor('use-token', { targets: [{ type: 'layer', id: 's-v' }], expects: [[{ property: 'radius', value: 8 }]], pageId: 'p', asset: token, lossless: true, unavailable })
+  const finding = (action) => F('v', { rule: 'R-6', level: 'hint', asset: token, action, message: 'Corner radius 8 has a token: radius.md' })
+
+  it('AC-2: one click sends one APPLY_FIX', async () => {
+    const sent = []
+    store.__setBeautyTransport(async (type, payload) => { sent.push({ type, payload }); return { success: true, payload: { fixed: ['s-v'], skipped: [], failed: [] } } })
+    store.setLintRunner(async (req) => ({ requestId: req.requestId, scope: { kind: 'page', pageId: 'p', pageName: 'Home' }, checked: 1, skipped: {}, findings: [], units: [], truncated: false, dropped: 0, rules: req.rules }))
+    render()
+    setLint([finding(use())])
+    click(byText('Show 1 hint'))
+    click(byText('Use token radius.md'))
+    await settle()
+    expect(sent.map((m) => m.type)).toEqual([T.APPLY_FIX])
+    expect(sent[0].payload.args).toEqual({ tokenId: 't' })
+    expect(container.querySelector('[data-testid="fix-result"]').textContent).toContain('Linked 1 layer.')
+  })
+
+  it('AC-2 (FR-5.6): without a button it gives the reason and Ask the agent', () => {
+    render()
+    setLint([finding(use(UNAVAILABLE.tokenValue))])
+    click(byText('Show 1 hint'))
+    expect(container.textContent).toContain('Using a token here is not tested yet.')
+    expect(byText('Ask the agent')).toBeDefined()
+    expect(byText('Use token radius.md')).toBeUndefined()
+  })
+})
+
+describe('SRS-26 R-2 in the list', () => {
+  beforeEach(() => fix.$fix.set({ running: null, preview: null, result: null }))
+  const style = { type: 'typography', id: 'y', libraryId: 'acme', libraryName: 'Acme DS', name: 'Body', value: { fontSize: '16' } }
+  const act_ = actionFor('use-text-style', { targets: [{ type: 'layer', id: 's-v' }], expects: [[{ fontSize: 15 }]], pageId: 'p', asset: style, lossless: false, unavailable: UNAVAILABLE.textStyle })
+  const finding = F('v', { rule: 'R-2', level: 'hint', asset: style, action: act_, message: '"Intro" is Inter 15' })
+
+  it('without a button it gives the reason', () => {
+    render()
+    setLint([finding])
+    click(byText('Show 1 hint'))
+    expect(container.textContent).toContain(UNAVAILABLE.textStyle)
+    expect(byText('Use Body')).toBeUndefined()
   })
 })

@@ -3,6 +3,8 @@
 import { sameValue } from './checkedWrite';
 import { findLibraryColor } from './drawHandlers/helpers';
 import { replaceWithComponent } from './replaceKind';
+import { useTextStyle } from './textStyleKind';
+import { useToken } from './tokenKind';
 
 const OPACITY_EPS = 0.01 + 1e-9;
 const LISTS = {
@@ -69,7 +71,7 @@ const linkColour = {
     const shape = shapeOf(target, pp);
     const linked = expects.every((e) => {
       const p = paintAt(shape, e);
-      return p?.ref === colour.id && p.color === hex(e.color) && Math.abs(p.opacity - e.opacity) <= OPACITY_EPS;
+      return p?.ref === colour.id && p.color === hex(colour.color) && Math.abs(p.opacity - e.opacity) <= OPACITY_EPS;
     });
     // the other paints are as they were
     return linked && Object.entries(before.lists).every(([property, list]) => {
@@ -85,7 +87,7 @@ const linkColour = {
   hold: false,
 };
 
-export const FIX_KINDS = { 'link-colour': linkColour, 'replace-with-component': replaceWithComponent };
+export const FIX_KINDS = { 'link-colour': linkColour, 'use-token': useToken, 'use-text-style': useTextStyle, 'replace-with-component': replaceWithComponent };
 
 /** For tests and SRS-25. */
 export const registerFixKind = (name, kind) => {

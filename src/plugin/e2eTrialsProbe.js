@@ -204,6 +204,111 @@ async function applyToken({ shapeIds, tokenName, property = 'fill', waitMs = 500
   return ok({ ...out, readable: readable(), readableAfterMs: now() - t0 });
 }
 
+/** Watches the tab from now on; the returned call stops and gives its longest block in ms. */
+function watchTab(now, pause) {
+  let longest = 0;
+  let last = now();
+  let on = true;
+  const loop = (async () => {
+    while (on) {
+      await pause(5);
+      const t = now();
+      longest = Math.max(longest, t - last);
+      last = t;
+    }
+  })();
+  return async () => {
+    on = false;
+    await loop;
+    return longest;
+  };
+}
+
+/** The open page (an "E2E" one) and its layers of these ids. */
+function trialShapes(pp, shapeIds) {
+  const page = pp.currentPage;
+  if (!String(page.name).startsWith('E2E')) throw new Error('open a page whose name starts with E2E');
+  const shapes = shapeIds.map((id) => page.getShapeById(id)).filter(Boolean);
+  if (!shapes.length || shapes.length < shapeIds.length) throw new Error('layers not found');
+  return shapes;
+}
+
+/** Runs `write` in one undo block; with `hold` the block stays open until Penpot has laid out the page. */
+async function inHeldBlock(pp, hold, write) {
+  const block = pp.history.undoBlockBegin();
+  try {
+    write();
+    if (hold) await waitForLayout(3000, pp);
+  } finally {
+    pp.history.undoBlockFinish(block);
+  }
+}
+
+const LAYOUT_KEYS = { rowGap: 'rowGap', columnGap: 'columnGap', paddingTop: 'topPadding', paddingRight: 'rightPadding', paddingBottom: 'bottomPadding', paddingLeft: 'leftPadding' };
+
+function valueOf(shape, property) {
+  if (LAYOUT_KEYS[property]) return (shape.flex ?? shape.grid)?.[LAYOUT_KEYS[property]] ?? null;
+  if (property === 'strokeWidth') return shape.strokes?.[0]?.strokeWidth ?? null;
+  if (property === 'fill') return shape.fills?.[0]?.fillColor ?? null;
+  return shape[property] ?? null;
+}
+
+/**
+ * SRS-26 TR-1: applies a token of this file in one held undo block and says when it can be read, and what else of the
+ * layer changed. `property` may be a list (the four corners). `again` applies it a second time, which takes it off (U-7).
+ */
+async function useToken({ shapeIds, tokenName, property, again = false, hold = true, waitMs = 5000 }, pp, now, pause) {
+  const shapes = trialShapes(pp, shapeIds);
+  const sets = list(pp.library.local.tokens.sets);
+  const token = [...sets.filter((x) => x.active), ...sets].flatMap((x) => list(x.tokens)).find((t) => t.name === tokenName);
+  if (!token) throw new Error('token not found');
+  const properties = [property].flat();
+  const snapshot = () => shapes.map((s) => ({
+    values: Object.fromEntries(properties.map((p) => [p, valueOf(s, p)])),
+    tokens: { ...(s.tokens ?? {}) },
+  }));
+  const readable = () => shapes.filter((s) => properties.every((p) => s.tokens?.[p] === tokenName)).length;
+  const apply = async (want) => {
+    const stop = watchTab(now, pause);
+    const t0 = now();
+    let atOnce = 0;
+    await inHeldBlock(pp, hold, () => {
+      for (const s of shapes) s.applyToken(token, properties);
+      atOnce = readable();
+    });
+    while (readable() !== want && now() - t0 < waitMs) await pause(5);
+    return { readableAtOnce: atOnce, readable: readable(), readableAfterMs: now() - t0, longestBlockMs: await stop(), after: snapshot() };
+  };
+  const out = { layers: shapes.length, before: snapshot() };
+  Object.assign(out, await apply(shapes.length));
+  if (again) out.again = await apply(0);
+  return ok(out);
+}
+
+const FONT_VALUES = ['fontFamily', 'fontStyle', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing', 'textTransform'];
+const TEXT_KEPT = ['characters', 'fills', 'align', 'verticalAlign', 'x', 'y', 'width', 'height'];
+
+/** SRS-26 TR-2: applies a library typography to texts in one held undo block, and reads them before, at once and after. */
+async function textStyle({ shapeIds, typographyId, libraryId, waitMs = 1000 }, pp, now, pause) {
+  const shapes = trialShapes(pp, shapeIds);
+  const typography = list(libraryOf(pp, libraryId).typographies).find((t) => t.id === typographyId);
+  if (!typography) throw new Error('typography not found');
+  const snapshot = () => shapes.map((s) => Object.fromEntries([...FONT_VALUES, ...TEXT_KEPT].map((k) => [k, k === 'fills' && Array.isArray(s.fills) ? list(s.fills) : s[k] ?? null])));
+  const out = { layers: shapes.length, style: Object.fromEntries(FONT_VALUES.map((k) => [k, typography[k] ?? null])), before: snapshot() };
+  const stop = watchTab(now, pause);
+  const t0 = now();
+  await inHeldBlock(pp, true, () => {
+    for (const s of shapes) s.applyTypography(typography);
+    out.applyMs = now() - t0;
+    out.atOnce = snapshot();
+  });
+  out.layoutMs = now() - t0;
+  await pause(waitMs);
+  out.longestBlockMs = await stop();
+  out.after = snapshot();
+  return ok(out);
+}
+
 /** The reads a baseline of the health rules needs (SRS-25 FR-6.7), one after the other, `runs` times. */
 function baseline({ runs = 3 }, pp, now) {
   const library = pp.library.local;
@@ -847,6 +952,8 @@ const OPS = {
   },
   move,
   'apply-token': applyToken,
+  'use-token': useToken,
+  'text-style': textStyle,
   build,
   'image-fill': imageFill,
   comment,

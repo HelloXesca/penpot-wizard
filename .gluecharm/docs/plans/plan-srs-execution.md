@@ -180,6 +180,16 @@ Added on 31 December 2026 at the request of the product owner, so that parts 5.3
 - **Repair limit:** 6.11 is a new part with its own count, as in `CLAUDE.md`.
 - **Result, 1 January 2027:** merged switched off. After three big repairs the last review still found two big faults, both only when the user changes the screen by hand between an interruption and Continue (SRS-36 §10). 6.11 was already the repair part of this problem, so no second spike is added: the product owner decides on a further repair.
 
+### Last repair of moving components, SRS-36 (part 6.14)
+
+Added on 1 January 2027: the product owner allowed a fourth big repair for the two faults left in 6.11.
+
+- **Scope:** only these two. (a) Places are kept relative to the screen, so that Continue is right after the user moves the whole screen, and never says done when the copy stands outside it. (b) Continue finishes in a row that closes up by itself when a layer before the component was made wider.
+- **One big repair,** not a new set of three. Small repairs as in `CLAUDE.md` are still fine. If it fails, moving components stays off and the product owner decides; no new spike.
+- **Formal test:** the model of SRS-36 is updated for both and run.
+- **Switched on only if** every acceptance criterion of SRS-36 passes on the final build, those in Penpot 5 of 5, both cases of a change by hand included, and the review and `npm run test:all` pass. Then 5.3 and 5.4 are on together.
+- **When:** before stage 7.
+
 ### Spike and repair of fixes by code, SRS-34 phase 5 (parts 6.12 and 6.13)
 
 Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had three big repairs and stays switched off. No spike had been made for this problem before. The line "there is no further round" in the next section is older than this rule.
@@ -196,7 +206,7 @@ Added on 1 January 2027 by the repair limit rule in `CLAUDE.md`: part 6.3 had th
 Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken out because it was not faster. On 31 December 2026 the product owner asked to repair all three, in stage 6, before the full retest.
 
 - **Phase 5, fixes by code (part 6.3):** correct the side margin rule, so that it leaves the content of a card alone. Find the cause of the two smaller faults (a label 4 px off centre, a bottom bar that ends too early). Undo a repair that pushes something to the edge of its card or off centre. Compare new pictures of the three old screens and a few new ones. Build the button and the agent tools only if no screen looks worse. **Result, 1 January 2027:** merged switched off; the spike and the next repair are parts 6.12 and 6.13.
-- **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off.
+- **Phase 3, several screens at once (part 6.4):** repair the wrong "failed" on pages with more than about 5,000 layers at the top level, then run the speed and quality comparison. **Result, 1 January 2027:** the wrong "failed" is repaired (0 of 12 on each of five files), but the runs were not clearly faster and cost 47% more, so it is merged switched off. On the same day the product owner decided to leave it off for this release, without more tries.
 - **Phase 2, drawing helpers and scripts for two more agents (part 6.8):** start again from the code before the commits `d9becd3` and `867b42f`. Each piece is measured and decided by itself, with 3 runs before and 3 after:
   - *Component Builder:* measure script mode again. It was 18% faster and 41% cheaper with one run each, and every checklist passed; the mark is 20% faster.
   - *Modifier:* find why it leaves places unchanged and stops at its step limit, repair that, and measure again. Every checklist must pass.

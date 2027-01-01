@@ -24,7 +24,7 @@ const PENPOT_ATTR_NAMES = {
 const camelCase = (attr) => String(attr).replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
 /** The token name Penpot reports on a shape for the tool's attr. */
-function appliedTokenName(shape, attr) {
+export function appliedTokenName(shape, attr) {
   try {
     const tokens = shape.tokens;
     return tokens?.[attr] ?? tokens?.[PENPOT_ATTR_NAMES[attr] ?? camelCase(attr)];

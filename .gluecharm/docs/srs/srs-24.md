@@ -7,6 +7,10 @@
 **Last updated:** 2026-12-29
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
 
+### Counts since SRS-25 and SRS-26 (1 January 2027)
+
+- The table now has 55 rules, 36 Lint and 19 Opinion (48 reported Lint levels and 38 Opinion levels, 24 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts in this document are those of its own date.
+
 ### Changes from version 1.1
 
 - **FR-10, FR-11, FR-12, AC-40 to AC-52, D-18 to D-21** Opinions move from the list under the message box to a card in the chat, "AI review". The list keeps the measured findings only and is called "Page check". Each says what it covers.
@@ -1084,9 +1088,11 @@ Draft texts, for the product owner to review. At most 90 characters each. Some r
 | Q-11 | Merged surfaces | People cannot see where one card ends and the next card or area begins. |
 | Q-12 | Text on the card's edge | The text looks cramped or cut off, so it is harder to read. |
 | R-1 | Colour not linked | When the library colour changes, this layer keeps the old one. |
+| R-2 | Text close to a library style | It is close to a library style but not equal, so texts look uneven. |
 | R-3 | Copy of a component | When the component changes, this copy stays as it is. |
 | R-4 | Could be a component | Each change has to be made in every copy by hand, so the copies drift apart. |
 | R-5 | Detached by the agent | Later changes to the component do not reach it. |
+| R-6 | Value has a token | When the token changes, this value stays behind. |
 | H-1 | Component out of place | People and agents look in one place, miss it there, and build it again. |
 | H-3 | Unclear name | People cannot find it by its name, so they build it again. |
 | H-4 | Duplicate in the system | Some people use one and some the other, so the design drifts apart. |

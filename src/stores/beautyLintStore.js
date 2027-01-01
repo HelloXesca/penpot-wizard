@@ -126,7 +126,7 @@ export function buildView(lint, file, v2, opinion = emptyOpinionList(), healthFo
   const hidden = { ...file, ignored: effectiveIgnored(file.ignored, [...findings, ...(result?.cut ?? [])], pageId) };
   const visible = findings.filter((f) => isVisible(f, v2, hidden, opinion))
     .map((f) => {
-      const capped = result.reuseCapped && f.asset && (!result.cut || result.cut.some((c) => c.rule === f.rule)) ? { capped: true } : {};
+      const capped = result.reuseCapped && f.asset && (!result.cut || result.cut.some((c) => c.rule === f.rule && c.level === f.level)) ? { capped: true } : {};
       const impact = impactOfKey(opinion, f.key); // SRS-24 FR-4.7, FR-4.8: only when it is known
       return { ...f, ...capped, shownLevel: shownLevelOf(f, v2, opinion), ...(opinion.confirmed[f.key] ? { confirmed: true } : {}), ...(impact ? { impact } : {}) };
     });

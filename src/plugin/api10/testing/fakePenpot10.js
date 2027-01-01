@@ -57,7 +57,7 @@ export function createFakePenpot10(options = {}) {
   const listeners = new Map();
   const listenerIds = new Map(); // id returned by on() to { event, cb }
   // `options.undo`: `stack` holds the file as it was before each undo step, and `undo()` takes one back
-  const history = { begun: 0, finished: 0, open: 0, stack: [] };
+  const history = { begun: 0, finished: 0, open: 0, loose: 0, stack: [] };
   const flags = { throwValidationErrors: false, naturalChildOrdering: false };
   let seq = 0;
   let clock = Date.UTC(2026, 11, 19, 10, 0, 0);
@@ -180,6 +180,19 @@ export function createFakePenpot10(options = {}) {
       get interactions() { return rec.interactions.map((i) => interactionView(rec, i)); },
       get rulerGuides() { return [...rec.rulerGuides]; },
       get tokens() { return { ...(rec.tokens ?? {}) }; },
+      // as U-7 and TR-1: readable some ms later, whatever the layout wait says, and applying it again takes it off.
+      // `options.tokenFails` never applies.
+      applyToken(token, properties) {
+        note('shape.applyToken');
+        if (!writable(rec) || options.tokenFails) return;
+        // the tokens of one run of code arrive together
+        if (!pendingTokens.length) setTimeout(settleTokens, options.tokenDelayMs ?? 20);
+        pendingTokens.push({ rec, name: token.name, properties: [...properties] });
+      },
+      get borderRadiusTopLeft() { return rec.corners?.[0] ?? rec.borderRadiusTopLeft ?? rec.borderRadius ?? 0; },
+      get borderRadiusTopRight() { return rec.corners?.[1] ?? rec.borderRadiusTopRight ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomRight() { return rec.corners?.[2] ?? rec.borderRadiusBottomRight ?? rec.borderRadius ?? 0; },
+      get borderRadiusBottomLeft() { return rec.corners?.[3] ?? rec.borderRadiusBottomLeft ?? rec.borderRadius ?? 0; },
       // a test makes a layout board with record(id).flex = {}
       get flex() { return layoutView(rec, 'flex'); },
       get grid() { return layoutView(rec, 'grid'); },
@@ -595,6 +608,7 @@ export function createFakePenpot10(options = {}) {
     rec.typographyRefId = raw.id;
     rec.fontFamily = raw.fontFamily;
     rec.fontSize = raw.fontSize;
+    for (const k of ['fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform']) if (raw[k] !== undefined) rec[k] = raw[k];
   }
 
   function typoView(t) {
@@ -722,6 +736,25 @@ export function createFakePenpot10(options = {}) {
   const pageById = (id) => pages.find((p) => p.id === id);
 
   // ---------- tokens ----------
+  const pendingTokens = [];
+  // a layer that cannot take a property never gets it, and Penpot says nothing
+  const takes = (rec, p) => (p === 'fontSize' ? rec.type === 'text'
+    : /^(padding|rowGap|columnGap)/.test(p) ? !!(rec.flex || rec.grid)
+      : !(rec.type === 'text' && p.startsWith('borderRadius')));
+  const SIDES = ['strokeWidth', 'strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft'];
+  function settleTokens() {
+    for (const { rec, name, properties } of pendingTokens.splice(0)) {
+      const tokens = { ...(rec.tokens ?? {}) };
+      for (const p of properties.filter((x) => takes(rec, x))) {
+        const off = tokens[p] === name;
+        for (const key of p === 'strokeWidth' ? SIDES : [p]) { if (off) delete tokens[key]; else tokens[key] = name; }
+        if (p === 'fontSize' && !off) delete tokens.typography;
+      }
+      // outside an undo block each layer is its own undo step
+      if (!history.open) { history.loose += 1; if (options.undo) step(); }
+      rec.tokens = tokens;
+    }
+  }
   function tokenView(set, t) {
     return {
       get id() { return t.id; },
@@ -733,6 +766,7 @@ export function createFakePenpot10(options = {}) {
       get description() { return t.description; },
       set description(d) { t.description = d; },
       get resolvedValueString() { return String(t.value); },
+      get resolvedValue() { return Number.isFinite(Number(t.value)) ? Number(t.value) : String(t.value); },
       remove() { set.tokens = set.tokens.filter((x) => x !== t); },
       duplicate() { return tokenView(set, { ...t, id: nextId('token') }); },
       applyToShapes() {},

@@ -1,6 +1,7 @@
 // SRS-26 FR-1.4, FR-1.10, FR-4.6: what R-1 compares the page with, and the words for what was compared. Pure.
 import { WORDS } from '../projectSearch/status';
 import { sourceOrder } from '../projectSearch/tree';
+import { STYLE_KEYS } from './textStyle';
 
 export const THIS_FILE = 'this file';
 const NOT_CONNECTED = 'not connected';
@@ -21,6 +22,16 @@ const colourAssets = (list, libraryId, libraryName, local) => (list ?? []).flatM
   return [{ type: 'colour', id: c.id, libraryId, libraryName, local, name: nameOf(c), color, opacity }];
 });
 
+// a typography read before R-2 has two values only: it is not compared (`old`)
+const typographyAssets = (list, libraryId, libraryName, local, old) => (list ?? []).flatMap((t) => {
+  if (STYLE_KEYS.some((k) => t[k] === undefined)) {
+    old?.();
+    return [];
+  }
+  const value = Object.fromEntries(STYLE_KEYS.map((k) => [k, t[k]]));
+  return [{ type: 'typography', id: t.id, libraryId, libraryName, local, name: nameOf(t), value }];
+});
+
 /**
  * @param {{ read: object, index?: { usable: boolean, sources: object[], notConnected: object[] } | null }} input
  *   read: the lint payload (libraryColours, colourTokens, libraries, localLibraryId, scope, truncated)
@@ -37,6 +48,7 @@ export function reuseAssets({ read = {}, index = null, mains = null }) {
   const compared = [THIS_FILE];
   const notCompared = [];
   const colours = colourAssets(read.libraryColours, localId, THIS_FILE, true);
+  const typographies = typographyAssets(read.typographies, localId, THIS_FILE, true);
   for (const lib of ordered) {
     if (lib.state === UNREAD || lib.state === WORDS.indexing) {
       notCompared.push({ name: lib.name, why: lib.state });
@@ -45,11 +57,17 @@ export function reuseAssets({ read = {}, index = null, mains = null }) {
     compared.push(lib.name);
     if (lib.state === WORDS.stale) notCompared.push({ name: lib.name, why: lib.state });
     colours.push(...colourAssets(lib.colours, lib.id, lib.name, false));
+    let old = false;
+    typographies.push(...typographyAssets(lib.typographies, lib.id, lib.name, false, () => { old = true; }));
+    if (old && lib.state !== WORDS.stale) notCompared.push({ name: lib.name, why: WORDS.stale });
   }
   for (const l of (usable ? index.notConnected : [])) notCompared.push({ name: l.name, why: NOT_CONNECTED });
   const tokens = (read.colourTokens ?? []).map((t) => ({
     type: 'token', id: t.id, libraryId: localId, libraryName: THIS_FILE, local: true, name: t.name, color: hexOf(t.value), opacity: 1,
   })).filter((t) => t.color);
+  const valueTokens = (read.valueTokens ?? []).map(({ type, ...t }) => ({
+    ...t, type: 'token', tokenType: type, libraryId: localId, libraryName: THIS_FILE, local: true,
+  }));
   const components = [];
   if (mains) {
     const not = (name, why) => {
@@ -69,8 +87,8 @@ export function reuseAssets({ read = {}, index = null, mains = null }) {
   }
   const pagePartial = !!read.truncated;
   const complete = usable && !pagePartial && (read.scope?.kind ?? 'page') === 'page' && !notCompared.length;
-  const assets = colours.length + tokens.length + components.length;
-  return { colours, tokens, mains: components, comparison: { compared, notCompared, pagePartial, complete, assets } };
+  const assets = colours.length + tokens.length + valueTokens.length + typographies.length + components.length;
+  return { colours, tokens, valueTokens, typographies, mains: components, comparison: { compared, notCompared, pagePartial, complete, assets } };
 }
 
 const namesOf = (comparison, why) => comparison.notCompared.filter((n) => n.why === why).map((n) => n.name);
