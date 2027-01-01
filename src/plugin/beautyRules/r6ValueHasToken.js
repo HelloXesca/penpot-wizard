@@ -2,7 +2,7 @@
 // the active sets with a number, in set order (utils/reuseAssets.js).
 import { actionFor, tokenUnavailable } from '../../utils/fixActions';
 import { safeName } from '../../utils/selectionContext';
-import { TOKEN_PROPS } from '../../utils/tokenProps';
+import { TOKEN_LABELS, TOKEN_PROPS, typesOf } from '../../utils/tokenProps';
 import { boundTo, insideCopy } from './componentParts';
 import { fmt } from './shared';
 
@@ -14,9 +14,9 @@ function valueOf(n, property) {
   return n.layout ? n[property] : null;
 }
 
-/** The token types the page already applies to something. */
-const typesInUse = (ctx) => new Set(ctx.index.order.flatMap((info) => Object.values(TOKEN_PROPS)
-  .filter((p) => boundTo(info.node, p.attrs)).map((p) => p.type)));
+/** The token types the page already applies to something; `used`: the read found one outside a selection. */
+const typesInUse = (ctx, tokens) => new Set([...ctx.index.order.flatMap((info) => typesOf(info.node.tokens)),
+  ...tokens.filter((t) => t.used).map((t) => t.tokenType)]);
 
 const assetOf = (t) => ({
   type: 'token', id: t.id, libraryId: t.libraryId, libraryName: t.libraryName, name: safeName(t.name),
@@ -24,7 +24,7 @@ const assetOf = (t) => ({
 });
 
 function report(ctx, info, property, value, found) {
-  const { label, type } = TOKEN_PROPS[property];
+  const { type } = TOKEN_PROPS[property];
   const [pick, ...others] = found.map(assetOf);
   const asset = others.length ? { ...pick, choices: others } : pick;
   const n = info.node;
@@ -35,7 +35,7 @@ function report(ctx, info, property, value, found) {
     excess: 0,
     fix: { action: 'use-token', shapeId: n.id, value, text: `Use the token ${pick.name}` },
     keyNumbers: {},
-    message: `${label} ${fmt(value)} has a token: ${pick.name}`,
+    message: `${TOKEN_LABELS[property]} ${fmt(value)} has a token: ${pick.name}`,
     asset,
     action: actionFor('use-token', {
       targets: [{ type: 'layer', id: n.id }],
@@ -52,7 +52,7 @@ function report(ctx, info, property, value, found) {
 function run(ctx) {
   const tokens = ctx.options.reuse?.valueTokens ?? [];
   if (!tokens.length) return;
-  const used = typesInUse(ctx);
+  const used = typesInUse(ctx, tokens);
   if (!used.size) return;
   for (const info of ctx.index.order) {
     const n = info.node;
@@ -73,7 +73,7 @@ export const r6 = {
   id: 'R-6',
   name: 'Value has a token',
   levels: ['hint'],
-  need: ['reuse', 'tokens', 'radius', 'layout', 'text', 'strokes'],
+  need: ['reuse', 'tokens', 'tokenUse', 'radius', 'layout', 'text', 'strokes'],
   reuse: true,
   run,
 };

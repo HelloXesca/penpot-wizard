@@ -1,7 +1,7 @@
 // Reads Penpot shapes into the plain node tree the beauty lint works on (SRS-15 FR-1.1, FR-1.3, FR-19.8).
 // Runs in the plugin realm (the engine itself runs in the panel): touches `penpot` shapes only through reads. Every read is a round trip (S-3), so each
 // property is read only when a rule needs it.
-import { TOKEN_PROPS, TOKEN_VALUE_TYPES } from '../utils/tokenProps';
+import { TOKEN_PROPS, TOKEN_VALUE_TYPES, typesOf } from '../utils/tokenProps';
 import { connectedLibraries } from './api10/common';
 import { openDetaches } from './api10/detached';
 import { typographyOf } from './projectAssets';
@@ -501,6 +501,38 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
     return node;
   }
 
+  // SRS-26 FR-1.2: R-6 asks whether the page uses a token of a type, with a selection too. The types the selected part
+  // does not use are looked for on the whole page, in what is left of the reading time: a cut search finds no more.
+  // A layer counts where buildIndex takes it: not hidden, transparent or tiny (the skip values of the rules), nor
+  // under such a layer.
+  let wanted;
+  // `it` is a shape of the page (`shape`) or a node of the selected part
+  function* seek(it, depth, above, shape) {
+    if (!wanted.size || spent + (now() - since) > readBudgetMs) return;
+    yield;
+    const kids = childrenOf(it);
+    // a shape with nothing under it and no token looked for: nothing else of it is read
+    if (shape && !kids.length && !typesOf(Object.keys(it.tokens || {})).some((t) => wanted.has(t))) return;
+    const node = shape ? readNode(it, { need: ['tokens'] }) : it;
+    const opacity = above * node.opacity;
+    // the page itself always counts
+    if (depth && (node.hidden || opacity <= 0.01 || (node.width < 2 && node.height < 2))) return;
+    typesOf(node.tokens).forEach((t) => wanted.delete(t));
+    if (depth < maxDepth) for (const c of kids) yield* seek(c, depth + 1, opacity, shape);
+  }
+
+  function* walk() {
+    const root = yield* read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false);
+    if (kind !== 'page' && needs.has('tokenUse')) {
+      wanted = new Set(tokens.valueTokens.map((t) => t.type));
+      yield* seek(root, 0, 1);
+      yield* seek(rootShape, 0, 1, true);
+      // `used`: the page has a token of this type on a layer
+      tokens.valueTokens.forEach((t) => { t.used = !wanted.has(t.type); });
+    }
+    return root;
+  }
+
   const finish = (root) => {
     root.name = String(page.name ?? '');
     root.isPage = true;
@@ -546,7 +578,7 @@ function createRead(pp, { shapeIds, scope = 'auto', need = [], libraries = false
   };
 
   return {
-    walk: read(rootShape, 0, kind === 'page' ? 'full' : 'chain', false, false),
+    walk: walk(),
     sliceStart: () => { if (since !== null) since = now(); },
     sliceEnd: () => { if (since !== null) spent += now() - since; },
     finish,

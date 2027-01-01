@@ -2,7 +2,7 @@
 import { assetLabel } from './reuseIgnore';
 import { replacePreview } from './replacePreview';
 import { STYLE_FIELDS, differing } from './textStyle';
-import { TOKEN_PROPS } from './tokenProps';
+import { TOKEN_LABELS } from './tokenProps';
 
 /** D-4.2-5: the button of a stroke waits for the trial in Penpot (e2e step `link-stroke`). */
 export const STROKE_FIX = true;
@@ -95,7 +95,7 @@ export const KIND_TEXTS = {
     // said when the page changed during the wait: the token could not be taken off
     left: 'The token may be on it.',
     preview: (action, asset) => {
-      const values = [...new Set(action.expects.flat().map((e) => `${TOKEN_PROPS[e.property].label.toLowerCase()} ${e.value}`))];
+      const values = [...new Set(action.expects.flat().map((e) => `${TOKEN_LABELS[e.property].toLowerCase()} ${e.value}`))];
       return {
         changes: `Token ${asset.name} on ${values.join(', ')}`,
         stays: `The value stays ${asset.value.value}.`,
