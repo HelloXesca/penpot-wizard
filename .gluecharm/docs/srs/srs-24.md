@@ -7,6 +7,10 @@
 **Last updated:** 2026-12-29
 **Depends on:** SRS-15 (beauty linter, findings list), SRS-16 (judge cascade), SRS-17 (Q rules), SRS-20 (guardrail table and routing), SRS-21 (surface parent rule, reused for the marks)
 
+### Counts since SRS-25 and SRS-26 (1 January 2027)
+
+- The table now has 55 rules, 36 Lint and 19 Opinion (48 reported Lint levels and 38 Opinion levels, 24 rules with one level), after the health rules of SRS-25 and the Reuse rules of SRS-26. The counts in this document are those of its own date.
+
 ### Changes from version 1.1
 
 - **FR-10, FR-11, FR-12, AC-40 to AC-52, D-18 to D-21** Opinions move from the list under the message box to a card in the chat, "AI review". The list keeps the measured findings only and is called "Page check". Each says what it covers.
