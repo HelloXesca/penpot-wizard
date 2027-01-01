@@ -9,7 +9,6 @@ import { withNaturalOrder } from './beautyTree';
 import { runCheckedWrites } from './checkedWrite';
 import { FIX_KINDS } from './fixKinds';
 import { DS_HOME_KEY, DS_MOVE_KEY, SKILLS_NAMESPACE } from './skillHandlers';
-import { readLibraryParts } from './projectAssets';
 import { handleReadDs, takeDsBaseline } from './dsReads';
 import { addSetCompat, addTokenCompat } from './drawHandlers/tokenHandlers';
 import { switchRelocation } from '../e2e/relocationOp.js';
@@ -922,120 +921,7 @@ async function moveSave({ n = 5 }, pp, now) {
   }
 }
 
-// ---------- SRS-25 later items: trials U-9, T-4a, T-7 and TR-U ----------
-
-const KINDS = { component: allComponents, colour: (l) => list(l.colors), typography: (l) => list(l.typographies) };
-
-/** U-9, T-4a: writes `name` or `path` of assets (`id` may be a list) in one undo block. With neither it only reads. */
-async function assetEdit({ assetType, id, name, path, shapeIds = [], waitMs = 500 }, pp, now, pause) {
-  testFileOnly(pp);
-  const ids = [id].flat();
-  const find = () => ids.map((i) => {
-    const a = KINDS[assetType](pp.library.local).find((x) => x.id === i);
-    if (!a) throw new Error('asset not found');
-    return a;
-  });
-  const read = () => find().map((a) => ({
-    id: a.id, name: a.name, path: a.path,
-    ...(a.isVariant?.() ? { set: a.variants.id, props: { ...a.variantProps }, siblings: list(a.variants.variantComponents()).map((c) => [c.id, c.path, c.name]) } : {}),
-  }));
-  // the layers that use them, on any page
-  const uses = () => shapeIds.map((i) => {
-    const s = findShapeAnywhere(i)?.shape;
-    return s && { name: s.name, component: s.component?.()?.id, copy: s.isComponentCopyInstance?.(), fill: s.fills?.[0]?.fillColor, ref: s.fills?.[0]?.fillColorRefId, style: s.typographyRefId, font: s.fontSize };
-  });
-  const out = { before: read(), usesBefore: uses() };
-  if (name !== undefined || path !== undefined) {
-    const t0 = now();
-    inBlock(pp, true, () => {
-      for (const a of find()) {
-        if (name !== undefined) a.name = name;
-        if (path !== undefined) a.path = path;
-      }
-      out.atOnce = read();
-    });
-    out.ms = now() - t0;
-    await pause(waitMs);
-    out.after = read();
-    out.usesAfter = uses();
-  }
-  return ok(out);
-}
-
-/** T-7: what a connected library lets the plugin read, as counts. Without an id it lists the libraries. */
-function libraryRead({ libraryId }, pp, now) {
-  if (!libraryId) return ok({ libraries: list(pp.library.connected).map((l) => l.id) });
-  const lib = libraryOf(pp, libraryId);
-  const t0 = now();
-  const { parts, truncated } = readLibraryParts(lib);
-  const out = { truncated };
-  // per part: how many, and how many of them have each field filled
-  for (const [part, { items, error }] of Object.entries(parts)) {
-    const filled = {};
-    for (const item of items ?? []) {
-      for (const [k, v] of Object.entries(item)) if (v !== null && v !== '') filled[k] = (filled[k] ?? 0) + 1;
-    }
-    out[part] = error ?? { n: items.length, filled };
-  }
-  const count = (read) => {
-    try {
-      return list(read()).length;
-    } catch (e) {
-      return e.message;
-    }
-  };
-  out.sets = count(() => lib.tokens.sets);
-  out.themes = count(() => lib.tokens.themes);
-  out.ms = now() - t0;
-  return ok(out);
-}
-
-/** TR-U: every layer of every page in steps, reading what "Not used in this file" needs. */
-async function usesRead({ workMs = 12 }, pp, now, pause) {
-  const out = { layers: 0, steps: 0, longestStepMs: 0, components: 0, colours: 0, tokens: 0, mixed: 0, mixedRead: 0, failed: 0 };
-  const found = { components: new Set(), colours: new Set(), tokens: new Set() };
-  const stop = watchTab(now, pause);
-  const t0 = now();
-  const left = list(pp.currentFile.pages).map((p) => () => [p.root]);
-  while (left.length) {
-    const s0 = now();
-    while (left.length && now() - s0 < workMs) {
-      try {
-        const next = left.pop();
-        if (typeof next === 'function') {
-          left.push(...list(next()[0].children));
-          continue;
-        }
-        out.layers += 1;
-        if (next.isComponentHead?.() && !next.isComponentMainInstance()) found.components.add(next.component()?.id);
-        if (!Array.isArray(next.fills) && next.type === 'text') {
-          out.mixed += 1;
-          const ranged = next.getRange(0, 1).fills;
-          if (Array.isArray(ranged)) out.mixedRead += 1;
-        }
-        for (const f of list(Array.isArray(next.fills) ? next.fills : [])) if (f.fillColorRefId) found.colours.add(f.fillColorRefId);
-        for (const f of list(next.strokes)) if (f.strokeColorRefId) found.colours.add(f.strokeColorRefId);
-        for (const name of Object.values(next.tokens ?? {})) found.tokens.add(name);
-        left.push(...list(next.children));
-      } catch (e) {
-        out.failed += 1;
-        out.error ??= e.message;
-      }
-    }
-    out.longestStepMs = Math.max(out.longestStepMs, now() - s0);
-    out.steps += 1;
-    await pause(0);
-  }
-  out.ms = now() - t0;
-  out.longestBlockMs = await stop();
-  for (const k in found) out[k] = found[k].size;
-  return ok(out);
-}
-
 const OPS = {
-  'asset-edit': assetEdit,
-  'library-read': libraryRead,
-  'uses-read': usesRead,
   'ds-move-screen': moveScreen,
   'ds-move-kick': moveKick,
   'ds-move-save': moveSave,

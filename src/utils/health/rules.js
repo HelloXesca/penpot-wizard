@@ -8,7 +8,7 @@ import { relocationBuilt } from '../relocationSwitch';
 import { HOME, familyOf, inHome, placeKind, placesWords, strayTarget } from '../dsHome';
 import { GENERIC_NAME_WORDS } from '../surfaceTree';
 import { safeName } from '../selectionContext';
-import { colourOf, resolveThemes, viewedSets } from './tokenResolver';
+import { colourOf, refsOf, resolveThemes, stringsOf, viewedSets } from './tokenResolver';
 
 export const FEW_UNITS = 5;
 export const MAX_PAIRS = 2000;
@@ -20,7 +20,9 @@ export const GAP_MIN = 0.75;
 /** The same list as the line about states of the skill `ui-components` (FR-3.2). */
 export const INTERACTIVE = Object.freeze(['button', 'input', 'select', 'checkbox', 'radio', 'toggle', 'tab', 'link']);
 const INTERACTIVE_WORD = new RegExp(`^(${INTERACTIVE.join('|')})(s|es)?$`);
-const STATE_WORDS = { disabled: ['disabled'], focus: ['focus', 'focused'] };
+const STATE_WORDS = { disabled: ['disabled'], focus: ['focus', 'focused', 'focusvisible'] };
+// `Disabled=true`: the state is the name of the property
+const SWITCHED_ON = /^(true|yes|on)$/i;
 const REFERENCE = /^\{[^{}"]+\}$/;
 /** The errors of File.validate() that are about a component or a variant (D-5.2-8). */
 export const COMPONENT_ERROR = /component|variant|main|copy|instance|slot|head/i;
@@ -84,21 +86,20 @@ function outOfPlace(ds) {
 
 const foldersOf = (path) => String(path ?? '').split('/').map((p) => p.trim()).filter(Boolean);
 
-/** W-3: a colour or text style outside the first folder that at least 80% of them share. */
-function outsideSystemFolder(ds) {
-  const items = [...ds.colours.map((a) => ['colour', a]), ...ds.typographies.map((a) => ['typography', a])];
-  if (items.length < SYSTEM_ASSETS) return [];
+/** W-3: a colour outside the first folder that at least 80% of the colours share; text styles the same among themselves. */
+function outsideFolderOf(ds, type, assets) {
+  if (assets.length < SYSTEM_ASSETS) return [];
   const first = (a) => foldersOf(a.path)[0] ?? '';
   const spellings = new Map();
-  for (const [, a] of items) {
+  for (const a of assets) {
     const key = first(a).toLowerCase();
     if (!spellings.has(key)) spellings.set(key, []);
     spellings.get(key).push(first(a));
   }
-  const [key, found] = [...spellings].find(([k, list]) => k && list.length >= SYSTEM_SHARE * items.length) ?? [];
+  const [key, found] = [...spellings].find(([k, list]) => k && list.length >= SYSTEM_SHARE * assets.length) ?? [];
   if (!key) return [];
   const folder = [...found].sort()[0];
-  return items.filter(([, a]) => first(a).toLowerCase() !== key).map(([type, a]) => {
+  return assets.filter((a) => first(a).toLowerCase() !== key).map((a) => {
     const to = [folder, ...foldersOf(a.path)].join(' / ');
     return draft({
       level: 'hint', variant: 'W-3', value: `W-3:${a.path}`, subject: subjectOf(ds, type, a), measured: { to },
@@ -107,40 +108,13 @@ function outsideSystemFolder(ds) {
   });
 }
 
-/** W-4: a component outside the folder that more than half of its family is in. */
-function outsideFamilyFolder(ds) {
-  const families = new Map();
-  for (const [unit] of unitGroups(ds)) {
-    const name = foldersOf(unit.path).at(-1) ?? foldersOf(unit.name)[0];
-    if (!name) continue;
-    const key = name.toLowerCase();
-    if (!families.has(key)) families.set(key, { name, units: [] });
-    families.get(key).units.push(unit);
-  }
-  const at = (u) => foldersOf(u.path).join(' / ').toLowerCase();
-  const out = [];
-  for (const { name, units } of families.values()) {
-    const counts = new Map();
-    for (const u of units) counts.set(at(u), (counts.get(at(u)) ?? 0) + 1);
-    // no folder is no folder of the family
-    const held = units.find((u) => at(u) && counts.get(at(u)) * 2 > units.length);
-    if (!held) continue;
-    const to = foldersOf(held.path).join(' / ');
-    for (const u of units.filter((v) => at(v) !== at(held))) {
-      out.push(draft({
-        level: 'hint', variant: 'W-4', value: `W-4:${u.path}`, subject: component(ds, u), measured: { to },
-        message: MESSAGES.outsideFamily(shown(u), safeName(u.path), safeName(name), safeName(to)), todo: WHAT_TO_DO.move(safeName(to)),
-      }));
-    }
-  }
-  return out;
-}
-
 const kindOfToken = (t) => {
-  const value = String(t.value ?? '').trim();
-  if (REFERENCE.test(value)) return 'reference';
+  // a composite value is judged by all its texts
+  const texts = (t.value && typeof t.value === 'object' ? stringsOf(t.value) : [String(t.value ?? '')]).map((s) => s.trim()).filter(Boolean);
+  if (!texts.length) return null;
+  if (texts.every((s) => REFERENCE.test(s))) return 'reference';
   // a value with a reference and something else is of no kind
-  return value && !value.includes('{') ? 'plain' : null;
+  return texts.some((s) => s.includes('{')) ? null : 'plain';
 };
 
 /** W-5: a plain value in a set of references, or a reference in a set of plain values. */
@@ -163,7 +137,9 @@ function wrongKindOfSet(ds) {
   return out;
 }
 
-const wrongFolder = (ds) => [...outsideSystemFolder(ds), ...outsideFamilyFolder(ds), ...wrongKindOfSet(ds)];
+const wrongFolder = (ds) => [
+  ...outsideFolderOf(ds, 'colour', ds.colours), ...outsideFolderOf(ds, 'typography', ds.typographies), ...wrongKindOfSet(ds),
+];
 
 export const isInteractive = (family) => family.toLowerCase().split(/[^a-z0-9]+/).some((w) => INTERACTIVE_WORD.test(w));
 
@@ -202,7 +178,7 @@ function missingStates(ds) {
     const members = units.flat().sort(byId);
     // a single component has no states to compare
     if (isInteractive(family) && members.length > 1) {
-      const words = new Set(members.flatMap((m) => [labelOf(m), ...Object.values(m.props ?? {})])
+      const words = new Set(members.flatMap((m) => [labelOf(m), ...Object.entries(m.props ?? {}).flatMap(([k, v]) => (SWITCHED_ON.test(v) ? [k, v] : [v]))])
         .flatMap((text) => String(text).toLowerCase().split(/[^a-z]+/)));
       const missing = Object.keys(STATE_WORDS).filter((state) => !STATE_WORDS[state].some((w) => words.has(w))).sort();
       if (missing.length) {
@@ -450,7 +426,7 @@ function notUsed(ds, resolved) {
   if (!ds.mixedTexts) for (const c of ds.colours.filter((c) => !found.colours.has(c.id))) add(subjectOf(ds, 'colour', c), c);
   // a token that another one refers to is used
   for (const s of ds.sets) {
-    for (const t of s.tokens) for (const [, name] of String(t.value ?? '').matchAll(/\{([^{}"]+)\}/g)) found.tokens.add(name);
+    for (const t of s.tokens) for (const name of refsOf(t.value)) found.tokens.add(name);
   }
   const viewed = new Set(resolved.views.flatMap((v) => [...v.tokens.values()].map((t) => t.setId)));
   for (const s of ds.sets.filter((x) => viewed.has(x.setId))) {

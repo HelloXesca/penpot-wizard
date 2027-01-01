@@ -181,8 +181,9 @@ describe('SRS-25 FR-6.6, FR-6.7, FR-4.9', () => {
   it('AC-15 (FR-6.6): with 4 units only H-6 and H-10 report', () => {
     expect([...new Set(run(bad()).map((f) => f.rule))]).toEqual(['H-6', 'H-10'])
     const more = bad()
-    // two buttons without a focus state (H-5), and a card outside the folder of the cards (H-2)
-    more.components.push(...plainFive(), comp('b1', 'Button / Primary'), comp('b2', 'Button / Ghost'), comp('old', 'Old / Card'))
+    // two buttons without a focus state (H-5), and colours outside the folder of the others (H-2)
+    more.components.push(...plainFive(), comp('b1', 'Button / Primary'), comp('b2', 'Button / Ghost'))
+    more.colours.push(...Array.from({ length: 8 }, (_, i) => colour(`f${i}`, `Acme / C${i}`, `#33333${i}`)))
     more.uses = { components: [], colours: [], tokens: [] }
     expect([...new Set(run(more).map((f) => f.rule))]).toEqual(HEALTH_RULES.map((r) => r.id))
   })
@@ -334,14 +335,28 @@ describe('SRS-25 FR-6.2 H-2 wrong folder or set', () => {
     expect(of({ colours: colours(3, 1) }, 'H-2')).toEqual([])
   })
 
-  it('AC-15 (H-2, W-4): the folder of more than half of a family; a tie or no folder says nothing', () => {
-    const at = (id, path) => comp(id, `${path} / ${id}`)
-    const [f, ...more] = of({ components: five(at('a', 'Components / Button'), at('b', 'Components / Button'), at('c', 'Old / Button')) }, 'H-2')
-    expect(more).toEqual([])
-    expect(f).toMatchObject({ variant: 'W-4', subject: { id: 'c' }, measured: { to: 'Components / Button' } })
-    expect(f.message).toBe('Old / Button / c is in folder Old / Button. The rest of Button is in Components / Button.')
-    expect(of({ components: five(at('a', 'Components / Button'), at('c', 'Old / Button')) }, 'H-2')).toEqual([])
-    expect(of({ components: five(comp('a', 'Button'), comp('b', 'Button'), at('c', 'Old / Button')) }, 'H-2')).toEqual([])
+  it('AC-15 (H-2, W-3): text styles are compared among themselves, with their own folder and their own 5', () => {
+    const styles = (...names) => names.map((n, i) => style(`t${i}`, n))
+    const folders = { colours: colours(20, 0) }
+    // two text styles are no system, and the folder of the colours is not theirs
+    expect(of({ ...folders, typographies: styles('Text styles / Heading', 'Text styles / Body') }, 'H-2')).toEqual([])
+    const found = of({ ...folders, typographies: styles('Type / A', 'Type / B', 'Type / C', 'Type / D', 'Old / E') }, 'H-2')
+    expect(found.map((f) => [f.subject.assetType, f.measured.to])).toEqual([['typography', 'Type / Old']])
+  })
+
+  it('AC-15 (H-2): the folder of a component is not judged, as a name does not say its family (W-4 is left out)', () => {
+    const at = (id, label) => comp(id, label)
+    expect(of({ components: five(at('a', 'Button / Primary / Large'), at('b', 'Button / Primary / Small'), at('c', 'Chip / Primary / Large'),
+      at('d', 'Components / Card / A'), at('e', 'Components / Card / B'), at('f', 'Old / Card / C')) }, 'H-2')).toEqual([])
+  })
+
+  it('AC-15 (H-2, W-5): a composite value that points to tokens is a reference, also with spaces in the braces', () => {
+    const roles = Array.from({ length: 5 }, (_, i) => token(`role.${i}`, `{ base.${i} }`))
+    const composite = [token('type', { fontFamily: '{base.1}' }, 'typography'), token('sh', [{ color: '{ base.2 }', blur: 4 }], 'shadow'),
+      token('mixed', [{ color: '{base.2}', blur: '4' }], 'shadow')]
+    expect(of({ sets: [set('light', [...roles, ...composite])] }, 'H-2')).toEqual([])
+    const plain = of({ sets: [set('light', [...roles, token('fixed', { fontFamily: 'Inter' }, 'typography')])] }, 'H-2')
+    expect(plain.map((f) => f.subject.name)).toEqual(['fixed'])
   })
 
   it('AC-15 (H-2, W-5): a plain value among references; a mixed value and a set that is off are left out', () => {
@@ -376,6 +391,15 @@ describe('SRS-25 FR-6.2 H-5 missing variants or states', () => {
     expect(f.message).toBe('Card has 10 of 12 combinations. Missing: Size=lg, Tone=c; Size=lg, Tone=d.')
     expect(of({ components: five(...grid([0, 3, 4, 5, 9, 10])) }, 'H-5')).toEqual([])
     expect(of({ components: five(...states(['Focus', 'Disabled'])) }, 'H-5')).toEqual([])
+  })
+
+  it('AC-15 (H-5): a state may be the name of a property that is on, and FocusVisible is focus', () => {
+    const switches = (Disabled, Focused) => [{ Disabled: 'false', Focused: 'false' }, { Disabled, Focused }].map((props, i) => button(`b${i}`, props))
+    expect(of({ components: five(...switches('true', 'true')) }, 'H-5')).toEqual([])
+    expect(of({ components: five(...switches('Yes', 'On')) }, 'H-5')).toEqual([])
+    // a property that is never on gives no such state
+    expect(of({ components: five(...switches('false', 'true')) }, 'H-5').map((f) => f.message)).toEqual(['Button has no disabled state.'])
+    expect(of({ components: five(...states(['Default', 'FocusVisible', 'Disabled'])) }, 'H-5')).toEqual([])
   })
 
   it('FR-3.2: the list of interactive families is the one of the skill ui-components', () => {
@@ -431,6 +455,12 @@ describe('SRS-25 FR-6.2 H-7 not used in this file', () => {
   it('AC-15 (H-7): a token that only another token refers to is used, also from a set that is off', () => {
     const sets = [set('a', [token('base.1', '#111111'), token('base.2', '#222222'), token('role', '{base.1}')]), set('dark', [token('other', '{base.2} * 2')], false)]
     expect(ids({ sets, uses: uses({ components: every(), tokens: ['role'] }) })).toEqual([])
+  })
+
+  it('AC-15 (H-7): a token that a composite value refers to is used, also with spaces in the braces', () => {
+    const sets = [set('a', [token('font.body', 'Inter', 'fontFamilies'), token('c.shadow', '#000000'), token('c.base', '#111111'),
+      token('type.body', { fontFamily: '{font.body}', fontSizes: '16' }, 'typography'), token('sh', [{ color: '{ c.shadow }', blur: '4' }], 'shadow'), token('role', '{ c.base }')])]
+    expect(ids({ sets, uses: uses({ components: every(), tokens: ['type.body', 'sh', 'role'] }) })).toEqual([])
   })
 
   it('AC-15 (H-7): a variant set with one used variant is used', () => {

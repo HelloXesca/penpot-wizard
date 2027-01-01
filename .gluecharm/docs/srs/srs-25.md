@@ -136,7 +136,7 @@ The numbers above and in FR-1.2 (three, five, 80%) are placeholders, to confirm 
 | W-1 | Main inside a screen, or loose on the page, on the same page as the home | Yes, if T-1 passes |
 | W-2 | Main on another page than the home, or in a second `COMPONENTS` board there | Only if T-2 passes. Otherwise FR-5.11 |
 | W-3 **[Later]** | Colour or text style outside the system's folder | Yes, if SRS-26 U-9 passes. The folder is a text field of the asset |
-| W-4 **[Later]** | Component in the wrong folder, compared with the rest of its family | A plain component: yes, if SRS-26 U-9 passes. A variant set: only if T-4 passes |
+| W-4 **[Left out]** | Component in the wrong folder, compared with the rest of its family | Not built: folder names do not say which part is the family (§9.5) |
 | W-5 **[Later]** | Token in the wrong kind of set | Only if T-4 passes |
 | W-6 | The whole system is in a file of screens, not in a library file | Not with the plugin's present scope (§2, D-1). The plugin explains what to do (FR-5.13) |
 
@@ -227,7 +227,7 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 - **FR-5.10 Pages.** The plan says which pages will be opened. The plugin opens them itself during the run and returns the user when done. The run knows its own page changes: it notes the page it asks for, and any other page that opens is the user's. Then the run pauses: "Paused: you opened another page. 4 of 12 moved."
 - **FR-5.11 When a unit cannot change page.** Until T-2 passes, units on other pages are listed under "The plugin can't move these", each with **Show**. The user has two ways out: **Use page <name> as the home**, where most units already are, or a `COMPONENTS` board on the page where the strays are. If moving by hand works (T-3), its steps are shown.
   *As built (part 4; the owner accepted the creation of the board):* when the `COMPONENTS` board of the second way does not exist, the click opens a plan that lists it under "Will be created" and the units of that page. The approved run creates the board, saves the choice with its id and then moves the units. Cancel creates and saves nothing.
-- **FR-5.12 Folders and tokens [Later].** W-3 to W-5 are separate lines of the same plan. A token is moved by adding it to the right set, checking in every theme that all values are the same, and only then removing the old one. If a value changes, the new token is removed and the line fails. A plugin cannot change the order of sets (types `:5727`), so a clash caused by order is reported, not fixed.
+- **FR-5.12 Folders and tokens [Later].** W-3 and W-5 are separate lines of the same plan. A token is moved by adding it to the right set, checking in every theme that all values are the same, and only then removing the old one. If a value changes, the new token is removed and the line fails. A plugin cannot change the order of sets (types `:5727`), so a clash caused by order is reported, not fixed.
 - **FR-5.13 System in a file of screens (W-6).** The report explains: "This file holds both screens and a design system. Other files can use the system if you share this file as a library in Penpot." The plugin does not do it: the calls exist, but only for a plugin of global scope (§2), which is D-1 (c). Whether files that use the old components would follow a system copied to another file is not known. Copying a file does not by itself remove the system from the first one.
 - **FR-5.14 Other files.** The plan says: "Other files may use these components. The plugin can't see them." If the ids do not change, their links should hold. T-1 checks it.
 - **FR-5.15 Texts (proposed).**
@@ -257,7 +257,7 @@ A move can need several pages, several undo steps and minutes, so it is a flow o
 | Rule | Reports | Detection | Does the API allow it? | Level | Main button |
 |---|---|---|---|---|---|
 | H-1 Component out of place | A stray (W-1, W-2) | Climb from `mainInstance()` to its top-level board, compare with the home | Yes. Reads work on any page | Warning | **Plan the move** (FR-4.7) |
-| H-2 Wrong folder or set **[Later]** | W-3, W-4, W-5 | Compare folder with the system's folder, and token kind with set kind. Values that mix both are left out | Yes | Hint | **Move to <folder>** (fix action). Tokens: **Plan the move** |
+| H-2 Wrong folder or set **[Later]** | W-3, W-5 | Compare folder with the system's folder, and token kind with set kind. Values that mix both are left out | Yes | Hint | **Move to <folder>** (fix action). Tokens: **Plan the move** |
 | H-3 Unclear name | Default names (the word list of SRS-21's "Generic name", `src/utils/surfaceTree.js:12`, and `Component`, with or without a number), empty parts, one family in two spellings of case, an invalid variant name | Text match on name and folder; `variantError` is not empty | Yes | Warning for default and invalid names, else Hint | Case: **Rename to <name>** (fix action). Else **Ask the agent** |
 | H-4 Duplicate in the system | Two assets with the same folder and name; colours with the same value and opacity in one folder; equal text styles | Compare fields. Colours that share a value in different folders (roles) are not reported | Yes, but a plugin cannot delete colours or text styles | Warning for the same name, else Hint | **Ask the agent** links the layers to one. The user deletes the other in Assets |
 | H-5 Missing variants or states **[Later]** | An interactive family (list in `ui-components`) without focus or disabled; a set with a few gaps, only when at least 75% (a placeholder) of the combinations exist | Words in variant values and names; the values multiplied, compared with what exists. Few sets are meant to be complete, so a set with more gaps is taken as intended | Yes, but it depends on names | Hint | **Ask the agent** |
@@ -337,7 +337,7 @@ T-1, T-6, T-2, T-3 and T-5 were run on 30 December 2026 (details in §7.2). All 
 | **T-2** Between pages | With the home page open, does appending a main from another page move it, with everything in T-1? | FR-5.11, and D-3 decides whether a rebuild is offered | **Fail.** Penpot refuses. FR-5.11 applies |
 | **T-3** By hand | In Penpot, does cutting on one page and pasting on another keep the main and its copies? | FR-5.11 shows no steps | **Pass**, so FR-5.11 can show the steps |
 | **T-5** Time | How long do the reads, one `validate()` and the baseline of FR-6.7 take on the 2,000-component test file and on one real file? | The limits, the check after each unit, or the baseline change | **Reads and `validate()`: pass. Baseline: fail** at 2,000 components, about 0.7 s against 300 ms. The baseline has to change. No real file was used |
-| **T-4** Names [Later] | Does changing the folder of a variant component keep its set? Does moving a token to another set, or renaming it, keep the layers linked and their values? | W-4 for sets, or W-5, is only reported | Not run (Later) |
+| **T-4** Names [Later] | Does changing the folder of a variant component keep its set? Does moving a token to another set, or renaming it, keep the layers linked and their values? | W-5 is only reported | Not run (Later) |
 | **T-7** Connected library [Later] | Can the plugin read the names, variants, notes, tokens and themes of a connected library? (Its mains: SRS-26 U-1) | Those areas are "Partial" for a connected library, or **Check Acme DS** is not offered | Not run (Later) |
 
 Whether a rename or a new folder keeps an asset's id and is one undo step is SRS-26 U-9. `remove()` followed by `restore()` was considered as a second way to change page and dropped: it deletes the component for a moment, and the types say nothing about where the main returns.
@@ -550,6 +550,11 @@ After the review: a board chosen with **Change home** that has since become a co
 - Seen: when a component is cut and not pasted, the report says nothing about the loss, and File integrity stays healthy while a copy has no main; "Each component is one undo step." is also shown when nothing can move; **Change home** offers copies as homes.
 - Not tested: a viewer account, a second account, a screen reader, the network tab.
 
+### 9.5 Results of the later items
+
+- **W-4 is left out** (review, 1 January 2027). Folder names alone do not say which part of a path is the family. Read from the last part, "Chip / Primary / Large" belongs with "Button / Primary"; read from the first part, "Button / Danger" beside "Button / Primary" gives false alarms too. No rule, text or fix for it is built.
+- **W-3** compares colours with colours and text styles with text styles. Each kind has its own shared folder and its own minimum of 5.
+
 ## 10. Formal verification
 
 Model: [`specs/quint/srs25_design_system_care.qnt`](../../../specs/quint/srs25_design_system_care.qnt) (Quint 0.33.0). It is a state machine with two parts. **Relocation** has four components (one in a screen on the home's page, two in screens on other pages, one already home), a plan, an approval, a record in the file and a run. The run can stop between any two steps, while the user edits components and deletes copies, and agent turns start. **Audit** has three areas that are read while the design changes.
@@ -672,4 +677,4 @@ Parts 1 and 2 are built. Part 3, and part 4 as the fallback of FR-5.11 since T-2
 3. **Relocation on one page,** with its skill, after T-1 and T-6: FR-5 without FR-5.12.
 4. **Relocation between pages,** if T-2 passes, and then **Use the default place**.
 
-**Later,** each when the product owner asks for it. Nothing here is dropped: the two fix kinds and the changes skill (after part 3 of SRS-26, the contract, and its spike U-9); H-2, H-5, H-7 and H-9 with their areas in the report; FR-5.12 with W-3 to W-5 (T-4 for variant sets and tokens); **Check the rest**; **Check Acme DS** (after T-7).
+**Later,** each when the product owner asks for it. Nothing here is dropped: the two fix kinds and the changes skill (after part 3 of SRS-26, the contract, and its spike U-9); H-2, H-5, H-7 and H-9 with their areas in the report; FR-5.12 with W-3 and W-5 (T-4 for variant sets and tokens); **Check the rest**; **Check Acme DS** (after T-7).

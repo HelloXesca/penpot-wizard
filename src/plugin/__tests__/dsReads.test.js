@@ -567,15 +567,15 @@ describe('SRS-25 H-7 READ_DS uses', () => {
     const used = s.component(main)
     s.component(s.on(s.p1.id, 'board', 'Spare'))
     const copy = used.instance()
-    const painted = s.f.shapeOn(s.p2.id, 'rect', { fills: [{ fillColor: '#000000', fillColorRefId: 'k1' }], strokes: [{ strokeColorRefId: 'k2' }], tokens: { r1: 'radius.s' } })
+    const painted = s.f.shapeOn(s.p2.id, 'rect', { fills: [{ fillColor: '#000000', fillColorRefId: 'k1' }], strokes: [{ strokeColorRefId: 'k2' }], shadows: [{ color: { id: 'k3' } }, { color: { refId: 'k4' } }, { color: { color: '#000000' } }], tokens: { r1: 'radius.s' } })
     return { ...s, used, copy, painted }
   }
 
-  it('reads every page in steps: copies, colour references of fills and strokes, token names; a main is no use', async () => {
+  it('reads every page in steps: copies, colour references of fills, strokes and shadows, token names; a main is no use', async () => {
     const s = file()
     const r = await walk(s)
     expect(r.steps).toBeGreaterThan(1)
-    expect(r).toMatchObject({ components: [s.used.id], colours: ['k1', 'k2'], tokens: ['radius.s'], mixedTexts: 0, failed: [], capped: false })
+    expect(r).toMatchObject({ components: [s.used.id], colours: ['k1', 'k2', 'k3', 'k4'], tokens: ['radius.s'], mixedTexts: 0, failed: [], capped: false })
     expect(r.page).toEqual({ index: 2, of: 2 })
   })
 

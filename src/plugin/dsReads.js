@@ -330,6 +330,8 @@ function uses({ start, workMs = 12, limit = Infinity }) {
       if (s.type === 'text' && !Array.isArray(s.fills)) read.mixedTexts += 1;
       for (const f of Array.isArray(s.fills) ? s.fills : []) if (f.fillColorRefId) colours.add(f.fillColorRefId);
       for (const f of s.strokes ?? []) if (f.strokeColorRefId) colours.add(f.strokeColorRefId);
+      // `refId` is the older name of the id of a library colour
+      for (const { color } of s.shadows ?? []) for (const id of [color?.id, color?.refId]) if (id) colours.add(id);
       for (const name of Object.values(s.tokens ?? {})) tokens.add(name);
       for (const child of s.children ?? []) read.left.push(child);
     } catch {

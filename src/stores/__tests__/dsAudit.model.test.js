@@ -111,9 +111,10 @@ async function walk(seed) {
       // no_false_health: what is said when the report is made
       if (AREAS.some((a) => state(a) === 'healthy' && w.bad[a])) broken.add('no_false_health')
       if (report.headline === 'complete' && AREAS.some(wrong)) broken.add('no_false_health')
-      if (report.headline === 'complete') met.add('w_complete')
-      if (report.headline === 'complete' && resting) met.add('w_rest_complete')
-      else if (report.areas.some((a) => a.state === 'healthy')) met.add('w_partial')
+      if (report.headline === 'complete') {
+        met.add('w_complete')
+        if (resting) met.add('w_rest_complete')
+      } else if (report.areas.some((a) => a.state === 'healthy')) met.add('w_partial')
     }
     if (!old && AREAS.some(wrong)) broken.add('old_is_marked')
   }

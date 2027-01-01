@@ -52,6 +52,6 @@ describe('SRS-20 AC-15 FR-13.3 exportGuardrailRules', () => {
     const json = JSON.parse(text)
     expect(json.version).toBe(PINNED_VERSION)
     expect(json.plugin.commit).toMatch(/^([0-9a-f]{40}(-dirty)?|unknown)$/)
-    expect(json.rules).toHaveLength(55)
+    expect(json.rules).toHaveLength(59)
   }, 30000)
 })

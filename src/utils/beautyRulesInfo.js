@@ -72,7 +72,7 @@ export const BEAUTY_RULES = [
   { id: 'H-1', group: 'health', name: 'Component out of place', levels: ['warning'], show: true, suggest: false,
     description: 'A component is not in the home of the design system.' },
   { id: 'H-2', group: 'health', name: 'Wrong folder or set', levels: ['hint'], show: true, showHint: false, suggest: false,
-    description: "A colour, text style or component is outside the folder of its system or family, or a token is in a set of the other kind." },
+    description: "A colour or text style is outside the folder that the others of its kind share, or a token is in a set of the other kind." },
   { id: 'H-3', group: 'health', name: 'Unclear name', levels: ['warning', 'hint'], show: true, showHint: false, suggest: false,
     description: 'A component has a default name, an empty part, a family written in two ways, or a variant name that Penpot calls invalid.' },
   { id: 'H-4', group: 'health', name: 'Duplicate in the system', levels: ['warning', 'hint'], show: true, showHint: false, suggest: true,

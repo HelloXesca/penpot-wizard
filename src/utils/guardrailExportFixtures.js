@@ -159,10 +159,12 @@ const healthDs = () => toDs({
   items: [...COMPONENTS, part('default', 'Card', 'Rectangle'), { id: 'lost', path: 'Card', name: 'Lost', noMain: true }],
   tops: HEALTH_TOPS,
   names: {
-    // `ghost` gives the buttons two components without a focus state (H-5), `old` is outside its family's folder (H-2)
+    // `ghost` gives the buttons two components without a focus state (H-5)
     components: [...COMPONENTS, part('default', 'Card', 'Rectangle'), part('other', 'card', 'Wide'), part('lost', 'Card', 'Lost'),
-      part('ghost', 'Button', 'Ghost'), part('old', 'Old / Card', 'Legacy')],
-    colors: [...HEALTH_COLOURS, { ...HEALTH_COLOURS[0], id: 'primary-2', color: '#1d4ed8' }],
+      part('ghost', 'Button', 'Ghost')],
+    // `old` is outside the folder of the other colours (H-2)
+    colors: [...HEALTH_COLOURS, ...[['primary-2', 'Brand', '#1d4ed8'], ['sky', 'Brand', '#0ea5e9'], ['ink', 'Brand', '#0f172a'], ['old', 'Legacy', '#b91c1c']]
+      .map(([id, path, color]) => ({ ...HEALTH_COLOURS[0], id, path, color, ...(id === 'primary-2' ? {} : { name: id }) }))],
     typographies: [],
   },
   tokens: { sets: [{ setId: 'roles', name: 'roles', active: true, tokens: HEALTH_TOKENS }], themes: [] },

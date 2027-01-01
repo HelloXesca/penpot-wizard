@@ -287,7 +287,11 @@ describe('SRS-25 FR-4.3, FR-4.5 the area Use', () => {
     expect(why('layers').why).toBe('the limit of 20,000 layers was reached')
     expect(why('stopped').why).toBe('stopped')
     expect(why(undefined).state).toBe('partial')
-    expect(area(report({ uses, mixedTexts: 4 }), 'use')).toMatchObject({ state: 'partial', why: '4 texts with mixed colours were not read' })
+    const colours = [colour('k', 'Spare')]
+    expect(area(report({ uses, colours, mixedTexts: 4 }), 'use')).toMatchObject({ state: 'partial', why: '4 texts with mixed colours were not read' })
+    // no library colour is left without a use: the mixed texts can change nothing
+    expect(area(report({ uses, mixedTexts: 4 }), 'use').state).toBe('needs-work')
+    expect(area(report({ uses: { ...uses, colours: ['k'] }, colours, mixedTexts: 4 }), 'use').state).toBe('needs-work')
     expect(area(report({ uses }), 'use')).toMatchObject({ state: 'needs-work', hints: 5 })
   })
 

@@ -54,7 +54,9 @@ function why(area, ds, read) {
   if (own) return own;
   const { formula, contrastUnknown, contrastCut } = ds.coverage;
   if ((area.id === 'tokens' || area.id === 'contrast') && formula) return REASONS.formula(formula);
-  if (area.id === 'use' && ds.mixedTexts) return REASONS.mixedTexts(ds.mixedTexts);
+  // a text with mixed colours matters only while a library colour has no use yet
+  const used = new Set(ds.uses?.colours);
+  if (area.id === 'use' && ds.mixedTexts && ds.colours.some((c) => !used.has(c.id))) return REASONS.mixedTexts(ds.mixedTexts);
   if (area.id !== 'contrast') return null;
   if (contrastCut) return REASONS.pairs;
   return contrastUnknown ? REASONS.unmeasured(contrastUnknown) : null;

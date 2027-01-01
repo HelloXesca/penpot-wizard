@@ -285,9 +285,9 @@ describe('SRS-25 FR-4.3 the read of uses and Check the rest', () => {
   const isUses = (payload) => payload?.part === 'uses'
   const parts = () => calls.map((c) => c.payload.part).filter(Boolean)
   /** A check whose read of uses was stopped after its first step. */
-  const stopped = async () => {
+  const stopped = async (inner = (type, payload, send) => send()) => {
     around = async (type, payload, send) => {
-      const reply = await send()
+      const reply = await inner(type, payload, send)
       if (isUses(payload)) {
         reply.payload.done = false
         stopAudit()
@@ -335,6 +335,35 @@ describe('SRS-25 FR-4.3 the read of uses and Check the rest', () => {
     await checkRest()
     expect(parts()).toEqual(expect.arrayContaining(['home', 'places']))
     expect($dsAudit.get().report.headline).toBe('complete')
+  })
+
+  it('FR-4.4: a change that sent no signal shows in the revision number, and Check the rest then reads everything', async () => {
+    let revn = 7
+    const numbered = async (type, payload, send) => {
+      const reply = await send()
+      if (payload.only === 'revn') reply.payload.file.revn = revn
+      return reply
+    }
+    await stopped(numbered)
+    revn = 8
+    around = numbered
+    await checkRest()
+    expect(parts()).toEqual(expect.arrayContaining(['home', 'places', 'uses']))
+  })
+
+  it('FR-4.3: a stop after the last step of Use is no stop: nothing is left to check', async () => {
+    around = async (type, payload, send) => {
+      const reply = await send()
+      if (isUses(payload) && reply.payload.done) stopAudit()
+      return reply
+    }
+    await runAudit()
+    expect($dsAudit.get()).toMatchObject({ rest: false })
+    expect($dsAudit.get().report.headline).toBe('complete')
+    around = null
+    calls = []
+    await currentOrRun()
+    expect(calls.map((c) => c.payload.only)).toEqual(['revn'])
   })
 
   it('a read of uses that fails makes Use partial; the limit of layers offers no Check the rest', async () => {
@@ -387,6 +416,34 @@ describe('SRS-25 FR-6.5, FR-6.7 after a turn', () => {
     expect(calls.map((c) => c.payload.part).filter(Boolean)).toContain('uses')
     expect(calls.filter((c) => isPlaces(c.payload) || c.type === T.GET_TOKENS_SETS)).toEqual([])
     expect(area('use').state).not.toBe('partial')
+  })
+
+  it('FR-4.3: a whole check asked for while the check after a turn runs waits, then reads the uses', async () => {
+    let asked
+    around = async (type, payload, send) => {
+      if (isPlaces(payload)) asked ??= currentOrRun()
+      return send()
+    }
+    const result = await turn(duplicate)
+    expect(result.send.map(nameOf)).toEqual(['H-4 Accent'])
+    await asked
+    expect(calls.map((c) => c.payload.part)).toContain('uses')
+    expect(area('use').state).not.toBe('partial')
+  })
+
+  it('a check after a turn that the user stopped is not followed by another for who waited', async () => {
+    let asked
+    around = async (type, payload, send) => {
+      if (isPlaces(payload)) {
+        asked ??= runAudit()
+        stopAudit()
+      }
+      return send()
+    }
+    await turn(duplicate)
+    await asked
+    expect(calls.filter((c) => c.payload.part === 'places')).toHaveLength(1)
+    expect(calls.filter((c) => c.payload.part === 'uses')).toEqual([])
   })
 
   it('AC-15 (FR-6.5): a new H-5 Hint is not sent to the agent', async () => {

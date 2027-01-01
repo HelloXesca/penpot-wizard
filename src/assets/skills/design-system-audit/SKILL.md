@@ -26,7 +26,7 @@ The check covers the open file only. When the report says the file has no design
 
 Give one sentence per area, in the order of the report: its name, its word (healthy, needs work, nothing to check or partial) and its counts.
 
-- **Place**: components outside the home of the design system, assets outside the folder of their system or family, and tokens in a set of the other kind.
+- **Place**: components outside the home of the design system, colours and text styles outside the folder that the others of their kind share, and tokens in a set of the other kind.
 - **Names**: default names (such as "Rectangle" or "Component 3"), empty parts of a name, variant names that Penpot calls invalid, and one family spelled in two ways. Nothing else about a name is checked: a component named only "Button" is not reported.
 - **Duplicates**: colours, text styles or components with the same folder and name, colours with one value in one folder, and equal text styles. Tokens are not compared.
 - **Variants and states**: interactive families without a focus or disabled state, and variant sets with a few combinations missing. It goes by the words in names and variant values.

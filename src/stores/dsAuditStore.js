@@ -152,8 +152,7 @@ async function readUses(got, halted) {
 // SRS-25 FR-4.3: reading again can help only with a part that was stopped or failed; a limit or an old index stays
 const missed = (v) => v === undefined || v === 'stopped' || v === 'failed' || v === 'later' || typeof v === 'object';
 const SOURCES = ['names', 'tokens', 'extras', 'errors', 'uses'];
-const canHelp = ({ read, stopped }) => stopped || SOURCES.some((s) => missed(read[s]))
-  || (read.places.done < read.places.total && !read.places.capped);
+const canHelp = ({ read, got }) => SOURCES.some((s) => missed(read[s])) || !(got.done || got.capped);
 
 /** What Check the rest keeps of the last report: every source that was read in full, or up to a limit. */
 function heldOf({ got, read }) {
@@ -238,7 +237,8 @@ async function audit(run, kept) {
       ...(got.notConnected ? { notConnected: got.notConnected } : {}),
     };
     last = {
-      ds, findings: runHealth(ds), read, stopped: run.stop, revn,
+      // a stop after the last step is no stop
+      ds, findings: runHealth(ds), read, stopped: run.stop && canHelp({ read, got }), revn,
       // a stop after the places were read does not make them partial
       cut: run.stop && !got.done,
       fileId: got.home?.file.id, choice: session ?? got.home?.stored,
@@ -320,7 +320,11 @@ export async function healthAfterTurn({ turnId, onWait, superseded = () => false
 
 /** Starts a check; while one runs, that one is returned. */
 function start(kept, afterTurn = false) {
-  if (running) return running.promise;
+  if (running) {
+    const first = running;
+    // the check after a turn leaves the uses out: who asks for a whole check then waits and reads them
+    return !first.afterTurn || afterTurn ? first.promise : first.promise.then(() => (first.stop ? $dsAudit.get() : checkRest()));
+  }
   const run = { stop: false, afterTurn };
   running = run;
   patch({ status: 'running', progress: null, startedAt: Date.now() });
