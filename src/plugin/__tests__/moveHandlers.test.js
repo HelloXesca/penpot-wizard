@@ -640,6 +640,8 @@ describe('SRS-36 FR-4.7 changes by hand before Continue', () => {
   it('FR-1.4: a component that was in progress and is whole is checked when its run is continued', async () => {
     const s = await cut('row')
     const lock = readLock(s.f.penpot)
+    // the run that wrote it is gone
+    resetMove()
     expect((await begin({ resume: lock })).success).toBe(true)
     expect(state(s)).toBe('checked')
   })
