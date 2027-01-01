@@ -3,7 +3,7 @@
 //   { id, x?, y?, w?, h?, fs?, fw?, r?, fill?, gap?: [row, column], pad?: [top, right, bottom, left] }
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
-import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
+import { applyWrites, better, contentBox, damageOf, holdsBox, indexTree, painted, regionsOf, scoreRegion, sumScores, surfacesOf } from './fixCopy';
 
 export const FIX_ACTIONS = ['move', 'align', 'inset', 'margin', 'resize', 'height', 'separate', 'spacing', 'padding', 'gap', 'radius', 'font-size', 'colour'];
 const MOVE_ACTIONS = new Set(['move', 'align', 'inset', 'margin', 'separate', 'spacing']);
@@ -47,6 +47,14 @@ function paddingSides(finding) {
   return rule === 'Q-1' ? ['left', 'right'] : [];
 }
 
+/** The later siblings that lie on a surface that is moved: they go with it. */
+function ridersOf(node, parent) {
+  if (!parent || parent.layout || !painted(node) || node.width * node.height >= 0.9 * parent.width * parent.height) return [];
+  const box = { x0: node.x, y0: node.y, x1: node.x + node.width, y1: node.y + node.height };
+  const kids = parent.children;
+  return kids.slice(kids.indexOf(node) + 1).filter((k) => !k.hidden && holdsBox(box, contentBox(k)));
+}
+
 /** The writes that carry out a finding's fix (FR-9.2), or why none is made. */
 export function writesOfFinding(finding, idx) {
   const fix = finding.fix;
@@ -70,6 +78,14 @@ export function writesOfFinding(finding, idx) {
       const w = write(m.shapeId);
       if (m.dx) w.x = round(node.x + m.dx);
       if (m.dy) w.y = round(node.y + m.dy);
+      if (m.dx || m.dy) {
+        for (const rider of ridersOf(node, parent)) {
+          if (moves.some((o) => o.shapeId === rider.id)) continue;
+          const r = write(rider.id);
+          if (m.dx) r.x = round(rider.x + m.dx);
+          if (m.dy) r.y = round(rider.y + m.dy);
+        }
+      }
       if (m.width !== undefined) w.w = round(m.width);
       if (m.height !== undefined) w.h = round(m.height);
     }
@@ -129,6 +145,8 @@ export function protectedWhy(write, idx, locked = new Set()) {
     if (paint?.kind !== 'solid' || paint.refId) return 'protected';
   }
   if (node.mixed && (write.fs !== undefined || write.fw !== undefined || write.fill !== undefined)) return 'protected';
+  // a position inside a group is not written yet (planWrite.js)
+  if ((write.x !== undefined || write.y !== undefined) && hit.parent?.type === 'group') return 'in-group';
   return null;
 }
 
@@ -251,7 +269,9 @@ export function planFixes(tree, {
   let tried = 0;
   const opts = { lintOptions, skipKeys, lint: (...a) => { lints += 1; return lint(...a); }, layout };
   const regions = regionsOf(tree).map((r) => scoreRegion(tree, r.id, opts));
-  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set() };
+  const root = { tree, regions, score: sumScores(regions), steps: [], applied: [], count: 0, dead: new Set(), unmodelled: new Set(), harm: new Set() };
+  const surfaces = surfacesOf(tree);
+  const start = indexTree(tree);
   let beam = [root];
   let best = root;
   let w = width;
@@ -281,6 +301,8 @@ export function planFixes(tree, {
         const next = applyWrites(state.tree, c.writes);
         let child = null;
         if (next.unmodelled) state.unmodelled.add(c.identity);
+        // FR-9.4: a veto, not a score: an error fixed could otherwise pay for it
+        else if (damageOf(tree, next, surfaces, start).length) state.harm.add(c.identity);
         else {
           const changed = new Map(affectedRegions(state.regions, c.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
           const scored = state.regions.map((r) => changed.get(r.id) ?? r);
@@ -290,7 +312,7 @@ export function planFixes(tree, {
             child = {
               tree: next, regions: scored, score, applied, count: state.count + c.writes.length,
               steps: [...state.steps, { key: c.finding.key, rule: c.finding.rule, action: c.finding.fix.action, writes: c.writes, score }],
-              dead: state.dead, unmodelled: state.unmodelled,
+              dead: state.dead, unmodelled: state.unmodelled, harm: state.harm,
             };
           }
         }
@@ -312,6 +334,7 @@ export function planFixes(tree, {
       // the same objects: `best` may be one of them
       c.dead = new Set(c.dead);
       c.unmodelled = new Set(c.unmodelled);
+      c.harm = new Set(c.harm);
     }
     if (cut === 'time') break;
     // fewer sequences when the clock is short (D-5.5-4)
@@ -326,9 +349,11 @@ export function planFixes(tree, {
   const whyOf = (finding) => {
     const made = writesOfFinding(finding, idx);
     if (!made.writes) return made.why === 'no-change' ? 'no-help' : made.why;
-    if (made.writes.some((x) => protectedWhy(x, idx, locked))) return 'protected';
+    const kept = made.writes.map((x) => protectedWhy(x, idx, locked)).filter(Boolean);
+    if (kept.length) return kept.includes('protected') ? 'protected' : kept[0];
     const identity = JSON.stringify(made.writes);
     if (best.unmodelled.has(identity)) return 'layout-unknown';
+    if (best.harm.has(identity)) return 'harm';
     return best.dead.has(identity) ? 'no-help' : 'not-tried';
   };
   const brief = ({ key, rule, level, message }) => ({ key, rule, level, message });

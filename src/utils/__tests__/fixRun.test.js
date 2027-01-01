@@ -101,6 +101,18 @@ describe('SRS-34 AC-21 one run', () => {
     expect(w.tree).toEqual(messy())
   })
 
+  it('SRS-34 FR-9.6: a real page with a shape harmed is put back; a change of the user still keeps it', async () => {
+    const carded = () => scr([rect('card', 40, 300, 300, 120), rect('dot', 56, 344, 32, 32), rect('a', 24, 100, 100, 40), rect('b', 25, 200, 100, 40)])
+    // as if Penpot's own layout had pushed the dot to the card's edge
+    const brk = (tree) => { findNode(tree, 'dot').x = findNode(tree, 'card').x + 2 }
+    const w = world(carded(), { brk })
+    const result = await run(w)
+    expect(result).toMatchObject({ status: 'unchanged', why: 'harm', steps: [] })
+    expect(settles(w)).toEqual([false])
+    expect(w.tree).toEqual(carded())
+    expect(await run(world(carded(), { brk, settle: 'user' }))).toMatchObject({ status: 'kept', why: 'user-changed' })
+  })
+
   it('SRS-34 AC-21: a real page that is not better: the old values are put back', async () => {
     const w = world(messy(), { brk: (tree) => { tree.children[0].children.push(rect('lid', 0, 0, 400, 60)) } })
     const result = await run(w)

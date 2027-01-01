@@ -162,7 +162,10 @@ export function visibleBoxes(ctx, info, levels = ctx.tol.q5.levels) {
 
 // ---------------------------------------------------------------- margins (FR-2.1, FR-2.2, FR-2.4)
 
-/** The side margins of the content parts of a unit; the ones behind another part and free text edges give none. */
+/**
+ * The side margins of the content parts of a unit; free text edges, the ones behind another part and what lies on a
+ * card give none.
+ */
 export function sideMargins(ctx, unit) {
   const key = 'q:margins:' + unit.id;
   let out = ctx.cache.get(key);
@@ -179,6 +182,13 @@ export function sideMargins(ctx, unit) {
   const lim = t.anchor * W;
   content.forEach((p, i) => {
     const b = boxes[i];
+    // its place is its card's matter: an earlier framed part that holds it and does not span the unit
+    const onCard = content.some((o, j) => {
+      if (o === p || o.index > p.index || o.node.type === 'text' || !framed(ctx, o) || !containsBox(o.box, b, eps)) return false;
+      const card = insets(boxes[j], U);
+      return card.left > eps || card.right > eps;
+    });
+    if (onCard) return;
     const { left: l, right: r } = insets(b, U);
     const rawL = l <= lim + GUARD;
     const rawR = r <= lim + GUARD;

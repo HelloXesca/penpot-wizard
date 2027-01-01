@@ -1,6 +1,6 @@
 // SRS-34 FR-9.4: the search for a plan of fixes.
 import { describe, it, expect } from 'vitest'
-import { board, findNode, mapTree, page, rect, rng, solid, text } from '../../plugin/__tests__/beautyFixtures'
+import { board, findNode, group, mapTree, page, rect, rng, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { cleanDesign } from '../../plugin/__tests__/beautyP4Fixtures'
 import { searchResults } from '../../plugin/__tests__/srs17Fixtures'
 import { lintDesign } from '../../plugin/beautyLint'
@@ -60,7 +60,7 @@ describe('SRS-34 AC-20 the plan of fixes', () => {
     expect(result.score[0]).toBe(0)
     expect(result.writes.length).toBeGreaterThan(0)
     expect(result.left.length).toBeGreaterThan(0)
-    for (const l of result.left) expect(['no-fix', 'no-value', 'protected', 'in-layout', 'layout-unknown', 'no-help', 'not-tried']).toContain(l.why)
+    for (const l of result.left) expect(['no-fix', 'no-value', 'protected', 'in-layout', 'in-group', 'layout-unknown', 'harm', 'no-help', 'not-tried']).toContain(l.why)
   })
 
   // with both axes moved, the same screens end with 3 warnings: a B-2 pair whose fix moves the partner trades one for another
@@ -165,5 +165,26 @@ describe('SRS-34 FR-9.5 groups', () => {
     }
     const got = planFixes(tree, { lintOptions: {}, lint, layout: () => ({ issues: [] }), budgetMs: 60000 })
     expect(got.writes).toHaveLength(1)
+  })
+})
+
+describe('SRS-34 FR-9.4 the veto of the plan', () => {
+  it('SRS-34 FR-9.4: a fix that brings a shape too close to an edge is not kept', () => {
+    // the dot is off its card's middle only to Q-2's eye: the made finding asks to move it to the card's edge
+    const tree = scr([rect('card', 40, 100, 300, 120), rect('dot', 56, 144, 32, 32)])
+    const finding = { key: 'k', rule: 'B-2', level: 'warning', excess: 1, message: 'm', fix: { action: 'align', moves: [{ shapeId: 'dot', dx: -14, dy: 0 }] } }
+    const lint = (t) => ({ findings: indexTree(t).get('dot').node.x === 56 ? [finding] : [] })
+    const result = plan(tree, { lint, layout: () => ({ issues: [] }) })
+    expect(result.writes).toEqual([])
+    expect(result.left).toEqual([{ key: 'k', rule: 'B-2', level: 'warning', message: 'm', why: 'harm' }])
+  })
+
+  it('SRS-34 FR-9.3: a finding on a child of a group is left, and the others are fixed', () => {
+    const tree = scr([group('G', [rect('a', 16, 20, 100, 40), rect('b', 16, 80, 100, 40)]), rect('c', 20, 200, 100, 40)])
+    const made = (id) => ({ key: id, rule: 'B-2', level: 'warning', excess: 1, message: id, fix: { action: 'align', moves: [{ shapeId: id, dx: 4, dy: 0 }] } })
+    const lint = (t) => ({ findings: ['a', 'c'].filter((id) => indexTree(t).get(id).node.x === (id === 'a' ? 16 : 20)).map(made) })
+    const result = plan(tree, { lint, layout: () => ({ issues: [] }) })
+    expect(result.writes).toEqual([{ id: 'c', x: 24 }])
+    expect(result.left.map((l) => [l.key, l.why])).toEqual([['a', 'in-group']])
   })
 })

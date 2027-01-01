@@ -1,6 +1,7 @@
 // SRS-34 FR-9.4: a copy of the tree the lint read, writes on the copy, and its score. Pure; runs in the panel.
 import { lintDesign } from '../plugin/beautyLint';
 import { analyzeLayout } from '../plugin/layoutCheck';
+import { TOLERANCES } from '../plugin/beautyRules/shared';
 
 const EPS = 0.5;
 const near = (a, b) => Math.abs(a - b) <= EPS;
@@ -158,28 +159,41 @@ export function reflow(node, old) {
 
 const PADS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
 
+/** A new font size on the copy. True when the copy cannot say it: the text would wrap in its box. */
+function scaleText(node, size) {
+  const k = size / (node.fontSize || size);
+  node.fontSize = size;
+  const tb = node.textBounds;
+  // letters not read: nothing says how its box grows
+  if (!tb) return false;
+  if (node.growType === 'auto-width') node.width *= k;
+  if (node.growType === 'auto-width' || node.growType === 'auto-height') node.height *= k;
+  const width = tb.width * k;
+  if (node.growType === 'auto-width') {
+    tb.x = node.x + (tb.x - node.x) * k;
+    tb.y = node.y + (tb.y - node.y) * k;
+  } else if (node.align === 'center') tb.x -= (width - tb.width) / 2;
+  else if (node.align === 'right') tb.x -= width - tb.width;
+  tb.width = width;
+  tb.height *= k;
+  return node.growType !== 'auto-width' && width > node.width + EPS;
+}
+
 /** True when the copy cannot say what Penpot would do with this write (FR-9.6 looks at the real page). */
 function apply(node, w) {
   if (w.x !== undefined || w.y !== undefined) shift(node, (w.x ?? node.x) - node.x, (w.y ?? node.y) - node.y);
   if (w.w !== undefined) node.width = w.w;
   if (w.h !== undefined) node.height = w.h;
-  if (w.fs !== undefined) {
-    const k = w.fs / (node.fontSize || w.fs);
-    node.fontSize = w.fs;
-    if (node.textBounds) {
-      node.textBounds.width *= k;
-      node.textBounds.height *= k;
-    }
-  }
+  const wraps = w.fs !== undefined && scaleText(node, w.fs);
   if (w.fw !== undefined) node.fontWeight = w.fw;
   if (w.r !== undefined) node.borderRadius = w.r;
   if (w.fill !== undefined && node.fills?.[0]) node.fills[0].color = w.fill;
-  if (w.gap === undefined && w.pad === undefined) return false;
+  if (w.gap === undefined && w.pad === undefined) return wraps;
   const old = Object.fromEntries(['rowGap', 'columnGap', ...PADS].map((k) => [k, node[k] ?? 0]));
   Object.assign(node, old);
   if (w.gap) [node.rowGap, node.columnGap] = w.gap;
   if (w.pad) PADS.forEach((k, i) => { node[k] = w.pad[i]; });
-  return !reflow(node, old);
+  return !reflow(node, old) || wraps;
 }
 
 /** A new tree with the writes made. Only the regions that hold a written shape are copied. `unmodelled` marks the root. */
@@ -200,4 +214,93 @@ export function applyWrites(tree, writes) {
     if (hit && apply(hit.node, w)) copy.unmodelled = true;
   }
   return copy;
+}
+
+// --------------------------------------------------------------- the safety check
+
+/** The box of what is seen of a shape: of a text, its letters. */
+export function contentBox(node) {
+  const b = (node.type === 'text' && node.textBounds) || node;
+  return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+}
+
+const frameBox = (n) => ({ x0: n.x, y0: n.y, x1: n.x + n.width, y1: n.y + n.height });
+
+/** A shape other shapes can be seen to lie on. */
+export const painted = (n) => n.type !== 'text' && n.type !== 'group' &&
+  ((n.fills ?? []).some((f) => (f.opacity ?? 1) > TOLERANCES.skip.minOpacity) || (n.strokes ?? []).length > 0);
+
+export const holdsBox = (a, b) => a.x0 <= b.x0 + EPS && a.y0 <= b.y0 + EPS && a.x1 >= b.x1 - EPS && a.y1 >= b.y1 - EPS;
+
+/**
+ * Map id -> id of its surface, what a shape lies on: the smallest earlier sibling that is painted and holds it, else
+ * its parent when that is painted or the region root, else the same one level up. Region roots have none.
+ */
+export function surfacesOf(tree) {
+  const out = new Map();
+  const walk = (node, above) => {
+    if (above.length) {
+      const box = contentBox(node);
+      let n = node;
+      for (let i = above.length - 1; i >= 0; i -= 1) {
+        const parent = above[i];
+        let best = null;
+        for (const s of parent.children) {
+          if (s === n) break;
+          if (!s.hidden && painted(s) && holdsBox(frameBox(s), box) && (!best || s.width * s.height < best.width * best.height)) best = s;
+        }
+        if (best || i === 0 || painted(parent)) {
+          out.set(node.id, (best ?? parent).id);
+          break;
+        }
+        n = parent;
+      }
+    }
+    const next = [...above, node];
+    for (const c of node.children ?? []) walk(c, next);
+  };
+  for (const r of regionsOf(tree)) walk(r, []);
+  return out;
+}
+
+const insetsTo = (b, s) => ({ left: b.x0 - s.x0, right: s.x1 - b.x1, top: b.y0 - s.y0, bottom: s.y1 - b.y1 });
+const boxMoved = (a, b) => ['x0', 'y0', 'x1', 'y1'].some((k) => Math.abs(a[k] - b[k]) > TOLERANCES.eps);
+const flush = (v) => Math.abs(v) <= EPS;
+
+/** How close a shape may be brought to the edge of its surface. */
+function limitOf(node, surface) {
+  const { q2, q12 } = TOLERANCES;
+  const small = surface.height <= q12.controlHeight;
+  if (node.type === 'text') return small ? q12.padControl : q12.pad;
+  return small ? q2.loControl : q2.lo;
+}
+
+/**
+ * What a change does to the shapes on their surfaces, from `base` to `after`: `edge`, brought too close to an edge;
+ * `centre`, no longer in the middle; `bleed`, no longer reaching the edges it reached. Only what changed is looked at.
+ */
+export function damageOf(base, after, surfaces = surfacesOf(base), from = indexTree(base)) {
+  const to = indexTree(after);
+  const roots = new Set(regionsOf(base).map((r) => r.id));
+  const out = [];
+  for (const [id, on] of surfaces) {
+    const [a, b, sa, sb] = [from.get(id).node, to.get(id)?.node, from.get(on).node, to.get(on)?.node];
+    if (!b || !sb || (!boxMoved(contentBox(a), contentBox(b)) && !boxMoved(frameBox(sa), frameBox(sb)))) continue;
+    const was = insetsTo(contentBox(a), frameBox(sa));
+    const now = insetsTo(contentBox(b), frameBox(sb));
+    const found = (kind, side) => out.push({ kind, id, on, side });
+    const limit = limitOf(a, sa);
+    for (const side of ['left', 'right', 'top', 'bottom']) if (now[side] < was[side] - EPS && now[side] < limit - EPS / 10) found('edge', side);
+    for (const [l, r, axis] of [['left', 'right', 'x'], ['top', 'bottom', 'y']]) {
+      if (axis === 'y' && roots.has(on)) continue;
+      if (Math.abs(was[l] - was[r]) <= 1 && Math.abs(now[l] - now[r]) > 2) found('centre', axis);
+    }
+    if (a.type === 'text') continue;
+    for (const [l, r, t, u] of [['left', 'right', 'top', 'bottom'], ['top', 'bottom', 'left', 'right']]) {
+      if (!flush(was[l]) || !flush(was[r])) continue;
+      if (!flush(now[l]) || !flush(now[r])) found('bleed', `${l} ${r}`);
+      for (const side of [t, u]) if (flush(was[side]) && !flush(now[side])) found('bleed', side);
+    }
+  }
+  return out;
 }

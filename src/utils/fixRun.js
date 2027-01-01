@@ -4,7 +4,7 @@ import { DEFAULT_RULE_IDS, neededFields } from '../plugin/beautyLint';
 import { cleanName } from '../plugin/beautyRules/shared';
 import { ClientQueryType } from '../types/types';
 import { sendMessageToPlugin } from './pluginUtils';
-import { applyWrites, better, indexTree, scoreOf } from './fixCopy';
+import { applyWrites, better, damageOf, indexTree, scoreOf } from './fixCopy';
 import { planFixes } from './fixPlan';
 import { pickEdit, wentRightWay } from './goalEdits';
 
@@ -221,7 +221,7 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
   });
 
   if (settled === 'kept') return result('applied', { judged, unchecked });
-  if (settled === 'back') return result('unchanged', { why: 'not-better', judged, putBack: true });
+  if (settled === 'back') return result('unchanged', { why: judged?.harm ? 'harm' : 'not-better', judged, putBack: true });
   if (settled === 'user') return result('kept', { why: 'user-changed', judged });
   // the block was closed by the watchdog or by another one: the write stays
   return keep ? result('applied', { judged, unchecked: true }) : result('kept', { why: 'gone', judged });
@@ -246,9 +246,11 @@ export const reader = ({ send, shapeIds, rules }) => async () => {
   return reply.payload;
 };
 
-const judgeOf = (opts, helped) => (after) => {
+// FR-9.6: the real page is better, and nothing on it is harmed
+const judgeOf = (before, opts, helped) => (after) => {
   const { score, regions } = scoreOf(after.tree, opts);
-  return { score, helped: helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
+  const harm = damageOf(before, after.tree).length > 0;
+  return { score, harm, helped: !harm && helped(score, after), findings: regions.flatMap((r) => r.findings), issues: regions.flatMap((r) => r.issues) };
 };
 
 /** FR-9: fixes the findings of the shapes (else of the page) that code can work out. */
@@ -258,7 +260,7 @@ export function runFix({ shapeIds, rules = DEFAULT_RULE_IDS, skipKeys = new Set(
     plan: (page, { locked }) => {
       const lintOptions = lintOptionsOf(page, rules);
       const plan = planFixes(page.tree, { lintOptions, skipKeys, locked, now, ...planOptions });
-      return { ...plan, judge: judgeOf({ ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
+      return { ...plan, judge: judgeOf(page.tree, { ...planOptions, lintOptions, skipKeys }, (score) => better(score, plan.base)) };
     },
     send, signal, now, runId, fromPanel,
   });
@@ -283,7 +285,7 @@ export function runAdjust({ shapeIds, goal, amount = 'clearly', alike = false, l
         found, issues, left: found.map((f) => ({ ...f, why: 'not-tried' })),
         steps: change && !refused ? [{ rule: null, action: goal, writes: picked.writes }] : [],
         extra: { goal, amount, ...(change ? { change } : { name, container }), ...(skipped?.length ? { skipped } : {}) },
-        judge: judgeOf({ ...planOptions, lintOptions, skipKeys }, (score, after) =>
+        judge: judgeOf(page.tree, { ...planOptions, lintOptions, skipKeys }, (score, after) =>
           score[0] <= picked.base[0] && score[1] <= picked.base[1] && wentRightWay(change, goal, page.tree, after.tree)),
       };
     },

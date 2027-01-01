@@ -1,9 +1,9 @@
 // SRS-34 FR-9.4: the copy of the lint tree, writes on it and its score.
 import { describe, it, expect } from 'vitest'
-import { board, findNode, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
+import { board, findNode, group, page, rect, solid, text } from '../../plugin/__tests__/beautyFixtures'
 import { searchResults } from '../../plugin/__tests__/srs17Fixtures'
 import { lintDesign } from '../../plugin/beautyLint'
-import { applyWrites, better, indexTree, regionTree, regionsOf, scoreOf, scoreRegion } from '../fixCopy'
+import { applyWrites, better, damageOf, indexTree, regionTree, regionsOf, scoreOf, scoreRegion, surfacesOf } from '../fixCopy'
 import { flex, scr } from './fixFixtures'
 
 const nested = () => scr([
@@ -24,7 +24,7 @@ describe('SRS-34 AC-19 writes on the copy', () => {
   it('SRS-34 AC-19: a size, a radius, a font size, a weight and a colour change that field only', () => {
     const copy = applyWrites(nested(), [{ id: 'r', w: 60, h: 30, r: 8, fill: '#112233' }, { id: 't', fs: 32, fw: 700 }])
     expect(findNode(copy, 'r')).toMatchObject({ x: 56, y: 100, width: 60, height: 30, borderRadius: 8, fills: [{ color: '#112233', opacity: 1 }] })
-    expect(findNode(copy, 't')).toMatchObject({ fontSize: 32, fontWeight: 700, width: 80, textBounds: { width: 160, height: 40 } })
+    expect(findNode(copy, 't')).toMatchObject({ fontSize: 32, fontWeight: 700, width: 160, height: 40, textBounds: { width: 160, height: 40 } })
     expect(copy.unmodelled).toBeUndefined()
   })
 
@@ -99,5 +99,57 @@ describe('SRS-34 FR-9.4 the score', () => {
     expect(after.regions[1].score).toEqual(before.regions[1].score)
     expect(scoreRegion(copy, 'A').score[1]).toBe(before.regions[0].score[1] - 1)
     expect(after.score[1]).toBe(before.score[1] - 1)
+  })
+})
+
+describe('SRS-34 AC-19 a font size on the copy', () => {
+  const one = (growType, align, extra = {}) => scr([text('t', 100, 100, 100, 20, { growType, align, fontSize: 10, textBounds: { x: 100, y: 100, width: 60, height: 12 }, ...extra })])
+  const after = (tree) => applyWrites(tree, [{ id: 't', fs: 15 }])
+
+  it('SRS-34 FR-9.4: the box grows as the text does', () => {
+    expect(findNode(after(one('auto-width', 'left')), 't')).toMatchObject({ width: 150, height: 30, textBounds: { x: 100, width: 90, height: 18 } })
+    expect(findNode(after(one('auto-height', 'left')), 't')).toMatchObject({ width: 100, height: 30 })
+    expect(findNode(after(one('fixed', 'center')), 't')).toMatchObject({ width: 100, height: 20, textBounds: { x: 85, width: 90 } })
+    expect(findNode(after(one('fixed', 'right')), 't')).toMatchObject({ textBounds: { x: 70, width: 90 } })
+  })
+
+  it('SRS-34 FR-9.4: a text that would wrap in its box is not worked out', () => {
+    expect(after(one('fixed', 'left', { textBounds: { x: 100, y: 100, width: 80, height: 12 } })).unmodelled).toBe(true)
+    expect(after(one('fixed', 'left')).unmodelled).toBeUndefined()
+  })
+})
+
+describe('SRS-34 FR-9.4 the safety check', () => {
+  const card = () => scr([
+    rect('card', 40, 100, 300, 120),
+    rect('dot', 56, 144, 32, 32),
+    text('word', 104, 150, 100, 20),
+    rect('strip', 40, 100, 300, 8),
+    rect('low', 40, 300, 300, 40),
+    text('mid', 140, 310, 100, 20),
+  ])
+  const damage = (writes, tree = card()) => damageOf(tree, applyWrites(tree, writes)).map((d) => `${d.kind} ${d.id} ${d.side}`)
+
+  it('SRS-34 FR-9.4: a shape lies on the smallest painted sibling below it, else on its parent, else higher', () => {
+    const surfaces = surfacesOf(card())
+    expect([surfaces.get('dot'), surfaces.get('word'), surfaces.get('mid'), surfaces.get('card')]).toEqual(['card', 'card', 'low', 'S'])
+    expect(surfaces.has('S')).toBe(false)
+    const grouped = scr([rect('card', 40, 100, 300, 120), group('G', [rect('a', 56, 120, 20, 20)])])
+    expect(surfacesOf(grouped).get('a')).toBe('card')
+  })
+
+  it('SRS-34 FR-9.4: each kind of damage', () => {
+    expect(damage([{ id: 'dot', x: 44 }])).toEqual(['edge dot left'])
+    expect(damage([{ id: 'word', x: 50 }])).toEqual(['edge word left'])
+    expect(damage([{ id: 'card', x: 95 }])).toContain('edge word left')
+    expect(damage([{ id: 'mid', x: 150 }])).toEqual(['centre mid x'])
+    expect(damage([{ id: 'strip', w: 280 }])).toEqual(['centre strip x', 'bleed strip left right'])
+    expect(damage([{ id: 'strip', y: 104 }])).toEqual(['bleed strip top'])
+  })
+
+  it('SRS-34 FR-9.4: no damage for what moves together, for a step inside the limit or for no write', () => {
+    expect(damage([])).toEqual([])
+    expect(damage([{ id: 'dot', x: 60 }])).toEqual([])
+    expect(damage(['card', 'dot', 'word', 'strip'].map((id) => ({ id, x: findNode(card(), id).x - 20 })))).toEqual([])
   })
 })
