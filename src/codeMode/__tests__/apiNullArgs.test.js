@@ -218,6 +218,8 @@ describe('SRS-10 FR-1.11: a misspelt or unset value is not a success', () => {
     'override fill with a library id only': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ libraryColorId: "x" }] }] })', /needs fillColor/],
     'override fill with a misspelt key': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ colorId: "x" }] }] })', /needs fillColor/],
     'replace-color with shapeIds beside scope': ['api.replaceColor({ shapeIds: ["x"], from: { hex: "#111111" }, to: { hex: "#222222" } })', /shapeIds/],
+    'override fill with a library id and a colour': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ libraryColorId: "x", fillColor: "#111111" }] }] })', /libraryColorId/],
+    'promote-to-library with shapeIds beside scope': ['api.promoteToLibrary({ shapeIds: ["x"], colors: [{ name: "A", color: "#111111" }] })', /shapeIds/],
     'typographyId unset in a change': ['api.modifyText({ shapeId: "x", propertiesToModify: { typographyId: undefined } })', /typographyId is given and undefined/],
   }
   for (const engine of ['plugin', 'quickjs']) {

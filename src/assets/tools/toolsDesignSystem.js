@@ -75,7 +75,8 @@ export const toolsDesignSystem = [
     description: `Creates library colours and typographies from values used on the page and, with link: true,
       links the shapes that use those raw values to them. Equal library items are reused. Everything is checked
       first. Changing more than 50 shapes saves a version first.`,
-    inputSchema: z.object({
+    // strict, as replace-color: a shapeIds beside scope would link layers nobody named
+    inputSchema: z.strictObject({
       scope,
       colors: z.array(colorItem).max(100).optional(),
       typographies: z.array(typographyItem).max(50).optional().describe('Texts with the same family, size (and weight if given) get linked.'),
