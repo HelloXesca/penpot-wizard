@@ -205,6 +205,13 @@ describe('SRS-36 FR-2 the locks together', () => {
     expect(answers(out.summary)).toEqual({ go: true, restore: true, back: false })
   })
 
+  it('says the original is back after a Go back that did not pass only while it is there', () => {
+    const said = (r) => interruptedText(judge({ file: lock([unit({ x: 2 })]) }, { m: read(r) }).summary, { go: false, restore: false, back: false }).text
+    expect(said({ ...IN_SCREEN, copies: [] })).toContain('is in Login again')
+    expect(said(HOLE)).toContain('Button is missing from Login.')
+    expect(said(HOLE)).not.toMatch(/again|Continue could not/)
+  })
+
   it('FR-3.4: a change in a screen of the run elsewhere takes the version away; then the component is put back alone', () => {
     const other = { s: rest, o: { ...rest, kids: [['q', 0, 0, 10, 10, 0]] } }
     const units = [unit(), unit({ id: 'q', p: 'o', s: 'o', st: 'todo', copy: null })]

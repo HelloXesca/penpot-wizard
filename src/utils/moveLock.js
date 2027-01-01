@@ -248,7 +248,9 @@ export function judgeLock({ file, browser, ended = [], session, now, live = true
     changed: lock.units.some((u) => verdicts[u.id].state === 'changed'),
     elsewhere: changedElsewhere(lock, reads ?? {}, verdicts),
     faults: lock.units.filter((u) => unsettled(verdicts[u.id])).map((u) => ({
-      id: u.id, left: verdicts[u.id].left, changed: verdicts[u.id].state === 'changed', back: !!verdicts[u.id].back, x: u.x,
+      id: u.id, left: verdicts[u.id].left, changed: verdicts[u.id].state === 'changed', back: !!verdicts[u.id].back,
+      // a Go back that was undone since: the original is not in its screen, so it is not said to be
+      x: u.x === 2 && reads[u.id].main.parent !== u.p ? 0 : u.x,
       name: reads[u.id].name, screen: reads[u.id].screen, home: reads[u.id].homeName,
     })),
   };
