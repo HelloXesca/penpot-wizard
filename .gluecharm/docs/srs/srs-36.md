@@ -3,7 +3,7 @@
 **Document ID:** SRS-36
 **Title:** Double lock, question after an interruption, and a check that waits for Penpot
 **Version:** 0.4
-**Status:** Built and **switched off**. Part 6.14 repairs the two big faults of part 6.11 (D-E and D-F, §10) in the code and in the formal model. It is not yet reviewed or tested in Penpot, and moving components stays switched off: switching on also needs the product owner's decision on the size of the plugin (§10). Formal model checked (§7). The details marked as proposals (§6) are built as proposed and still open
+**Status:** Built and **switched off**. Part 6.14, the last repair approved by the product owner, cures the two faults of part 6.11 as they were reproduced (D-E and D-F), but its review found two more of the same kind (D-G and D-H, §10). So it did not pass, and no further repair is made without a decision of the product owner. Formal model checked (§7). The details marked as proposals (§6) are built as proposed and still open
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-25 §5.5 (moving components, built and switched off), SRS-25 §7.3 (diagnosis, part 6.9 of [the execution plan](../plans/plan-srs-execution.md))
@@ -240,7 +240,16 @@ A Quint model, because this is a protocol with interruptions: `specs/quint/srs36
 
 **Cause of both.** The lock kept places on the page, and the question and the repair each had their own rule for "in its place". Now places are kept inside the parent (lock version 3) and one rule, `verdictsOf` in `src/utils/moveLock.js`, makes the question and checks the repair (FR-4.7). A lock of version 2 is no lock: it is cleared without a question. Moving was never switched on, so no user has one; a half-moved test file of part 6.10 or 6.11 loses its question.
 
-**Checked on the fake Penpot only.** Not yet reviewed and not run in Penpot, so D-E and D-F are not closed. Open: the rows of AC-5 to AC-8 on the build of this part.
+**Result: not passed, moving stays off.** Checked on the fake Penpot only. The cases of D-E and D-F that were reproduced before are repaired, and about 150 cases of changes by hand were tried. Two big faults are left. Both need an interrupted move, a screen without a layout, and a change by hand before Continue.
+
+| Fault | What happens | Where |
+|---|---|---|
+| **D-G** | The user turns the screen (for example a phone screen by 90 degrees), then clicks Continue. The copy turned with its screen and is right, but Continue writes it to its unturned place, and after the second click says done. Assumes that Penpot keeps `x, y, width, height` as the unturned box around the turned centre | `copyFault` (`u.in && !copy.in`) in `src/utils/moveLock.js` |
+| **D-H** | The size of the copy differs: the user resized it, edited the original and the copy followed, or the copy is missing and the original was resized. Continue says "is not in its place" and never finishes. Ignore gets out and nothing is damaged | `copyFault` compares the size, `settleByHand` in `src/plugin/moveHandlers.js` writes only the place |
+
+Smaller, also open: in a plain screen "another order" hides that the copy lies outside (two changes by hand); a deleted screen whose original lies outside its board asks until the original is dragged into the board; a missing copy in a row can come back in another order when a layer was added or deleted too; `mend` can miss a copy when the file's lock and the copy's id are lost and the browser storage was full (from reading). The random walk checks only that a copy is inside its screen and never turns or resizes anything, so it does not find D-G and D-H.
+
+**For a decision:** leave moving off; or promise less, so that a screen changed by hand after the interruption is not repaired, and the plugin names the unfinished component and offers Go back or Ignore; or one more repair. Not run in Penpot: AC-5 to AC-8 on the build of this part.
 
 **Limits that stay**
 
