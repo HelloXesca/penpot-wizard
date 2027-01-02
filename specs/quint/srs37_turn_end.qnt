@@ -1,5 +1,5 @@
-// SRS-37 FR-5.3, FR-6 and FR-7: what a turn leaves behind when it ends late, when it opened another page, and when
-// the plugin is closed in the middle of a write. Two conversations, three turns, two pages.
+// SRS-37 FR-6 and FR-7: what a turn leaves behind when it ends late, when it opened another page, and when
+// the plugin is closed in the middle of a write (what undo does then: srs37_cut_run.qnt). Two conversations, three turns, two pages.
 // Each G_ constant is one rule of the SRS. Switched off, it gives a mutant that must break the invariant beside it.
 module srs37_turn_base {
   const G_OWN: bool     // FR-6.1 an answer is stored in the conversation its message was sent in
@@ -8,7 +8,6 @@ module srs37_turn_base {
   const G_GONE: bool    // FR-6.3 an answer for a deleted conversation is dropped
   const G_BACK: bool    // FR-7.1 the user is back on their page when the turn ends
   const G_MOVED: bool   // FR-7.2 unless they opened a page themselves
-  const G_BLOCK: bool   // FR-5.3 no undo block stays open after the plugin is closed
   const G_LAST: bool    // FR-7.1 a turn that ends while a call or a build runs is remembered: the last of them goes back
 
   pure val CONVS = Set(1, 2)
@@ -24,7 +23,7 @@ module srs37_turn_base {
   var home: int                                  // the user's page: where they were, or the one they opened since
   var plugin: bool
   var call: bool                                 // a call or a build that can still open a page is running
-  var block: bool                                // an undo block of the plugin is open in Penpot
+  var block: bool                                // a write of the plugin is running
   var last: { act: str, arg: int, live: int, page: int, kept: bool }   // the last step, and the state before it
   var saw: { late: bool, dropped: bool, back: bool, stayed: bool, cut: bool, lateCall: bool }
 
@@ -138,7 +137,7 @@ module srs37_turn_base {
 
   // closed at any moment, also in the middle of a write. No answer comes after that
   action closePlugin = all {
-    plugin, plugin' = false, block' = (block and not(G_BLOCK)), live' = 0, call' = false,
+    plugin, plugin' = false, block' = false, live' = 0, call' = false,
     turn' = TURNS.mapBy(t => if (turn.get(t).state.in(Set("running", "late"))) { ...turn.get(t), state: "ended" } else turn.get(t)),
     saw' = { ...saw, cut: saw.cut or block },
     exists_' = exists_, openConv' = openConv, stored' = stored, page' = page, home' = page, last' = step_("other", 1),
@@ -175,11 +174,8 @@ module srs37_turn_base {
   val back_after_last_call = (last.act == "endCall" and plugin and live == 0) implies page == home
   // FR-7.2
   val own_move_counts = last.act == "userPage" implies home == last.arg
-  // FR-5.3
-  val undo_is_free = not(plugin) implies not(block)
 
-  val all_inv = and { own_conversation, answer_is_kept, newer_turn_goes_on, no_ghost_answer, back_on_page, back_after_last_call, own_move_counts,
-    undo_is_free }
+  val all_inv = and { own_conversation, answer_is_kept, newer_turn_goes_on, no_ghost_answer, back_on_page, back_after_last_call, own_move_counts }
 
   // witnesses: each must be violated, which shows that the state is reached
   val w_late = not(saw.late)         // a late answer was stored while another conversation was open
@@ -191,29 +187,26 @@ module srs37_turn_base {
 }
 
 module srs37_turn_end {
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_LAST = true).*
 }
 module mut_open_conversation { // own_conversation
-  import srs37_turn_base(G_OWN = false, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = false, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_LAST = true).*
 }
 module mut_late_lost { // answer_is_kept
-  import srs37_turn_base(G_OWN = true, G_KEEP = false, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = false, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_LAST = true).*
 }
 module mut_late_ends_newer { // newer_turn_goes_on
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = false, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = false, G_GONE = true, G_BACK = true, G_MOVED = true, G_LAST = true).*
 }
 module mut_ghost_answer { // no_ghost_answer
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = false, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = false, G_BACK = true, G_MOVED = true, G_LAST = true).*
 }
 module mut_left_on_page { // back_on_page
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = false, G_MOVED = true, G_BLOCK = true, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = false, G_MOVED = true, G_LAST = true).*
 }
 module mut_left_by_last_call { // back_after_last_call
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = true, G_LAST = false).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_LAST = false).*
 }
 module mut_pulled_back { // own_move_counts
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = false, G_BLOCK = true, G_LAST = true).*
-}
-module mut_open_block { // undo_is_free
-  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = true, G_BLOCK = false, G_LAST = true).*
+  import srs37_turn_base(G_OWN = true, G_KEEP = true, G_NEWER = true, G_GONE = true, G_BACK = true, G_MOVED = false, G_LAST = true).*
 }

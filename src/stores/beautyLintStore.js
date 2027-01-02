@@ -455,8 +455,10 @@ export async function lintNow({ scope, shapeIds, rules, readBudgetMs, waitMs, ti
 }
 
 // ---------------------------------------------------------------- selection, pages, events
-function onSelection(sel) {
+function onSelection(sel, before) {
   const ids = (sel.shapes ?? []).map((s) => s.id);
+  // not a click: the same shapes sent again, as their number of layers or a name changed
+  if (before && sel.pageId === before.pageId && sel.total === before.total && String(ids) === String((before.shapes ?? []).map((s) => s.id))) return;
   // Show's own selection, or a normalised form of it (Penpot may add or drop parents or children)
   if (showKey !== null && ids.length) {
     const shown = new Set(showKey.split(','));

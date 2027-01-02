@@ -16,6 +16,7 @@ import { outerUndoOpen } from './undoDepth';
 import { keepUndoOpen } from '../undoKeep';
 import { beforeRequest, afterRequest } from './touched';
 import { afterTool, beforeTool } from '../textFit';
+import { afterWrite, beforeWrite } from '../offScreen';
 import { deletionRefusal } from '../script/protected';
 import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
 import {
@@ -84,6 +85,7 @@ export async function runGated(type, payload, handler, meta = {}) {
   const pre = beforeRequest(type, payload, meta);
   const ctx = { ensureCheckpoint, turn: getTurnState };
   const texts = beforeTool(type, input); // SRS-40 FR-2.1
+  const moves = beforeWrite(type, input); // SRS-43 FR-1.1
   const history = pp()?.history;
   const grouping = !!meta.undo && !outerUndoOpen() && typeof history?.undoBlockBegin === 'function';
   // SRS-23 FR-2.4: every write marks the project index, and counts as running until its handler ends.
@@ -116,6 +118,7 @@ export async function runGated(type, payload, handler, meta = {}) {
 
   if (texts && result?.success) result = await afterTool(texts, result);
   if (pre) afterRequest(type, payload, result, pre);
+  if (moves && result?.success) result = afterWrite(moves, type, input, result);
   if (result?.success && meta.pageRead && truthy(meta.pageRead, payload, result)) notePageRead();
   return withNotice(result);
 }

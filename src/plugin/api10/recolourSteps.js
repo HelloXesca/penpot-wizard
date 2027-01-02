@@ -38,8 +38,13 @@ export function inSlices(page) {
       return pp().currentPage?.id === page.id;
     },
     end() {
-      release?.();
-      if (block !== undefined) pp().history.undoBlockFinish(block);
+      let finished = false;
+      try {
+        if (block !== undefined) pp().history.undoBlockFinish(block);
+        finished = true;
+      } finally {
+        release?.(finished); // SRS-45 FR-3.2: the mark goes only with the block
+      }
     },
   };
 }

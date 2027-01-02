@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ToolResponse } from '@/types/types';
+import { tidy } from './pluginTool';
 
 const penpotUserGuideRag = {
   id: 'penpot-user-guide-rag',
@@ -186,5 +187,5 @@ const designStylesRag = {
 
 // The indentation of the texts above is not sent to the model.
 export const ragTools = [penpotUserGuideRag, designStylesRag]
-  .map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));
+  .map(tidy);
 export const RAG_TOOL_IDS = ragTools.map((t) => t.id);

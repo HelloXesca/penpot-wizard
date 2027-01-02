@@ -143,3 +143,14 @@ describe('SRS-12 AC-4: the selection goes with the message', () => {
     expect(sel.selectionForMessage().shapes[0].id).toBe('b') // the next message gets b
   })
 })
+
+describe('SRS-44 FR-1.1: the selection at the end of a turn', () => {
+  it('is asked for again, so a board filled by the turn has its number', async () => {
+    const { sendMessageToPlugin } = await import('@/utils/pluginUtils')
+    sendMessageToPlugin.mockClear()
+    sel.applySelectionMessage({ seq: ++seq, pageId: 'p1', pageName: 'Home', total: 1, shapes: [{ id: 'a', name: 'Day', type: 'board' }] })
+    await sendUserMessage('fill this screen')
+    const asked = sendMessageToPlugin.mock.calls.map(([type]) => type)
+    expect(asked).toContain('GET_SELECTION')
+  })
+})

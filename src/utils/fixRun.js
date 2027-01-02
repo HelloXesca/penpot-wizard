@@ -181,6 +181,7 @@ export async function runPlannedWrite({ read, plan, send = sendMessageToPlugin, 
     } catch {
       reply = { payload: { outcomeUnknown: true } };
     }
+    if (reply?.payload?.notSent) return result('stopped'); // SRS-37 FR-5.3: Stop while the write waited
     if (reply?.payload?.outcomeUnknown) {
       // it may have been written: close the block, the watchdog does it otherwise
       await send(ClientQueryType.PLAN_SETTLE, { runId, keep: true, fromPanel }).catch(() => {});

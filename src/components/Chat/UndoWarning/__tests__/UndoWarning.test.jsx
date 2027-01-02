@@ -2,11 +2,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beginFileChange } from '@/stores/fileChangeStore'
+import { beginCutWait, beginFileChange } from '@/stores/fileChangeStore'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
 import { runScript } from '@/codeMode/runScript'
 import { ClientQueryType } from '@/types/types'
-import UndoWarning, { UNDO_WARNING } from '../UndoWarning'
+import UndoWarning, { CUT_WAIT, UNDO_AND_UNSAVED, UNDO_WARNING, UNSAVED } from '../UndoWarning'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { penpotUndo } from '@/plugin/api10/testing/penpotUndo'
 import { runGated } from '@/plugin/api10/gate'
@@ -33,7 +33,8 @@ beforeEach(() => {
   root = createRoot(container)
   act(() => root.render(<UndoWarning />))
 })
-afterEach(() => {
+afterEach(async () => {
+  await pass(30000) // the timers of "not saved yet" run out
   act(() => root.unmount())
   container.remove()
   vi.useRealTimers()
@@ -94,6 +95,69 @@ describe('SRS-3 FR-5.6: the undo warning', () => {
   })
 })
 
+describe('SRS-37 FR-5.3, FR-5.5: one line, four texts', () => {
+  it('a long run: the undo text, then with "not saved", then "not saved" alone, then nothing', async () => {
+    const end = beginFileChange()
+    await pass(3000)
+    expect(line().textContent).toBe(UNDO_WARNING)
+    await pass(7000)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+    expect(container.querySelectorAll('[role="status"]').length).toBe(1)
+    end()
+    await pass(2999)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+    await pass(1)
+    expect(line().textContent).toBe(UNSAVED)
+    await pass(999)
+    expect(line().textContent).toBe(UNSAVED)
+    await pass(1)
+    expect(line().textContent).toBe('')
+  })
+
+  it('scripts that follow each other: the text changes three times in the whole streak, and no run is without the undo line', async () => {
+    const seen = []
+    const note = () => { if (line().textContent !== seen.at(-1)) seen.push(line().textContent) }
+    const first = beginFileChange()
+    await pass(12000)
+    first()
+    note()
+    for (let i = 0; i < 10; i += 1) {
+      await pass(1000)
+      const end = beginFileChange()
+      for (let s = 0; s < 7; s += 1) {
+        await pass(500)
+        note()
+        expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+      }
+      end()
+    }
+    for (let i = 0; i < 10; i += 1) {
+      await pass(500)
+      note()
+    }
+    expect(seen).toEqual([UNDO_AND_UNSAVED, UNSAVED, ''])
+    // the next streak starts afresh
+    const next = beginFileChange()
+    await pass(3000)
+    expect(line().textContent).toBe(UNDO_WARNING)
+    next()
+  })
+
+  it('after a cut run it names the seconds once and goes when the wait is over', async () => {
+    act(() => beginCutWait(12000))
+    expect(line().textContent).toBe(CUT_WAIT(15))
+    expect(line().getAttribute('role')).toBe('status')
+    const end = beginFileChange() // also with a write going on, the cut line wins
+    await pass(8000)
+    expect(line().textContent).toBe(CUT_WAIT(15))
+    end()
+    await pass(3999)
+    expect(line().textContent).toBe(CUT_WAIT(15))
+    await pass(1)
+    expect(line().textContent).toBe('')
+  })
+})
+
 describe('SRS-3 FR-5.6: the line follows the undo blocks of the plugin too', () => {
   const fromPlugin = (held) => window.dispatchEvent(new MessageEvent('message', { data: { type: 'UNDO_HELD', payload: { held } } }))
   let fake
@@ -138,7 +202,7 @@ describe('SRS-3 FR-5.6: the line follows the undo blocks of the plugin too', () 
     endSession({ runId: 'r' }) // the script reached its time limit
     await pass(5000)
     expect(result).toBeUndefined()
-    expect(line().textContent).toBe(UNDO_WARNING)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
     await pass(60000)
     expect(result.success, result.message).toBe(true)
     expect(line().textContent).toBe('')
@@ -147,8 +211,12 @@ describe('SRS-3 FR-5.6: the line follows the undo blocks of the plugin too', () 
   it('a call that never settles lets it go at its own limit', async () => {
     runGated('X', {}, () => new Promise(() => {}), { undo: true })
     await pass(HOLD_MAX_MS - 5000)
-    expect(line().textContent).toBe(UNDO_WARNING)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
     await pass(5000)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+    await pass(3000)
+    expect(line().textContent).toBe(UNSAVED)
+    await pass(1000)
     expect(line().textContent).toBe('')
   })
 

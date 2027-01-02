@@ -21,19 +21,15 @@ const propName = (p) => p?.key?.name ?? p?.key?.value;
 const isToolObject = (n) => n?.type === 'ObjectExpression'
   && n.properties.some((p) => p.type === 'Property' && propName(p) === 'inputSchema');
 
-const isToolName = (p) => p?.type === 'Property' && propName(p) === 'name'
+const isToolText = (p) => p?.type === 'Property' && ['name', 'description'].includes(propName(p))
   && ['Literal', 'TemplateLiteral'].includes(p.value.type);
 
-/** Walks both trees side by side; lists every difference that is not one of the three allowed cuts. */
+/** Walks both trees side by side; lists every difference that is not one of the allowed cuts. */
 function differences(before, after, path, inToolObject = false) {
   // .describe(x) cut from a chain: the object of the call must be what is left
   if (isDescribeCall(before) && !isDescribeCall(after)) return differences(before.callee.object, after, path);
-  if (inToolObject && before?.type === 'Property' && propName(before) === 'description'
-    && ['Literal', 'TemplateLiteral'].includes(before.value.type) && after?.value?.value === '') {
-    return differences(before.key, after.key, `${path}.key`);
-  }
   if (Array.isArray(before)) {
-    if (inToolObject) before = before.filter((p) => !isToolName(p));
+    if (inToolObject) before = before.filter((p) => !isToolText(p));
     if (!Array.isArray(after) || before.length !== after.length) return [path];
     return before.flatMap((item, i) => differences(item, after[i], `${path}[${i}]`, inToolObject));
   }
@@ -54,9 +50,9 @@ describe('plugin size: stripToolTexts', () => {
     expect(strip("const a = (z.string())\n  .describe(on ? 'a' : 'b');").code).toBe('const a = (z.string())\n  ;');
   });
 
-  it('plugin size: empties the description of a tool, a template literal too, and only there', () => {
+  it('plugin size: cuts the description of a tool, a template literal too, and only there', () => {
     const tool = "export const t = { id: 'x', description: `Clone ${positionAdvice('clone')}`, inputSchema: s };";
-    expect(strip(tool).code).toBe("export const t = { id: 'x', description: \"\", inputSchema: s };");
+    expect(strip(tool).code).toBe("export const t = { id: 'x',  inputSchema: s };");
     expect(strip("const a = { description: 'kept', name: 'n' };")).toBeNull();
     const schema = "const s = z.object({ description: z.string().describe('t') });";
     expect(strip(schema).code).toBe('const s = z.object({ description: z.string() });');

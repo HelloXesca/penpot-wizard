@@ -6,6 +6,7 @@ import { waitForLayout } from './layoutWait';
 import { withNaturalOrder } from './beautyTree';
 import { looseParts } from './looseParts';
 import { turnCreated } from './api10/touched';
+import { turnOff } from './offScreen';
 
 // SRS-15 FR-1.6: how long check-layout waits for Penpot's layout.
 const LAYOUT_WAIT_MS = 1000;
@@ -70,13 +71,21 @@ export async function handleCheckLayout(payload = {}) {
       result.truncated = true;
       result.looseMore = loose.length - 5;
     }
-    const summary = errors + warnings + loose.length === 0
+    // SRS-43 FR-1.4: what the agent left hidden, and is still there; not what is a `clipped` error already
+    const off = payload.off === true ? turnOff(whole ? null : target)
+      .filter((o) => !result.issues.some((i) => i.type === 'clipped' && i.shape.id === o.id)) : [];
+    for (const { id, name, x, y, board } of off.slice(0, 5)) {
+      result.issues.push({ type: 'off-screen', severity: 'warning', shape: { id, name }, board, at: { x, y } });
+    }
+    result.counts.warnings += off.length;
+    result.truncated ||= off.length > 5;
+    const summary = errors + warnings + loose.length + off.length === 0
       // SRS-37 FR-9.1: a check without findings must not sound like "all that was asked for is there"
       ? `No layout issues found in "${target.name}" (${result.checked} shapes checked). Missing parts are not checked.`
       : `${errors} error(s) and ${result.counts.warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,
-      message: `${summary}${marks.length ? ' Repair each mark-clipped unless meant.' : ''}${loose.length ? ' Repair each loose-part unless meant.' : ''}${LAYOUT_NOTES[layout] ?? ''}`,
+      message: `${summary}${marks.length ? ' Repair each mark-clipped unless meant.' : ''}${loose.length ? ' Repair each loose-part unless meant.' : ''}${off.length ? ' Repair each off-screen unless meant.' : ''}${LAYOUT_NOTES[layout] ?? ''}`,
       payload: {
         shapeId: target.id,
         name: target.name,

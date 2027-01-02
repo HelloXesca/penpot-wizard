@@ -70,7 +70,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 
 - **FR-2.1** What the user made, and what was there before: the script for its reply, the turn for `check-layout`. Also not a group that holds a layer of the user (the rule of SRS-34 FR-8.13). If it cannot be told who made a layer, it is not named.
 - **FR-2.2** Layers beside all screens, such as a title above a screen or an arrow that starts outside and has its middle there; and large backgrounds behind several screens.
-- **FR-2.3** Boards (D-3), and layers that are or hold a main component.
+- **FR-2.3** Boards (D-3), and layers that are or hold a main component. A new board of a screen's size that lies over a screen is the matter of SRS-44 FR-2.2.
 - **FR-2.4** Hidden layers, and layers inside a loose part: only the outer one is named.
 
 ### FR-3: What does not change

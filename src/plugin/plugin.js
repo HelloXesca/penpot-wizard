@@ -9,7 +9,7 @@ import {
 import { dispatchClientQuery } from './dispatch';
 import { hardenRealm } from './script/hardening';
 import { getCaps } from './script/caps';
-import { configureUndoKeep } from './undoKeep';
+import { configureUndoKeep, cutRunWait } from './undoKeep';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
 import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount, noteMade, madeInside } from './script/undoSession';
 import { configurePlanWrite } from './planWrite';
@@ -46,8 +46,17 @@ hardenRealm(privateRefs);
 // Caps are probed with the private refs (the globals are gone now). SCRIPT_RUN is only
 // reachable through onMessage below, registered after hardening (G_GATE).
 const scriptCaps = getCaps(privateRefs);
+// SRS-37 FR-5.3: the mark of an open block lives in the plugin's browser storage, not in the file
+let markStore = null;
+try {
+  markStore = penpot.localStorage;
+} catch (e) {
+  console.warn('No plugin storage:', e);
+}
 configureUndoKeep({
   refs: privateRefs,
+  store: markStore,
+  key: () => 'cut/' + penpot.currentFile?.id + '/' + (penpot.currentUser?.sessionId ?? ''),
   // SRS-3 FR-5.6: the panel warns against undo while one of our blocks is open
   tell: (held) => penpot.ui.sendMessage({ type: PluginMessageType.UNDO_HELD, payload: { held } }),
 });
@@ -72,8 +81,8 @@ configureLintPause({ refs: privateRefs });
 
 console.log('AI Agent Chat Plugin loaded successfully!')
 
-// Open the plugin UI with current theme
-penpot.ui.open("AI Penpot Wizard", `?theme=${penpot.theme}`, {
+// Open the plugin UI with current theme, and with the time the writes must wait after a cut run (SRS-37 FR-5.3)
+penpot.ui.open("AI Penpot Wizard", `?theme=${penpot.theme}&cut=${cutRunWait()}`, {
   width: 500,
   height: 700,
 });
@@ -175,14 +184,14 @@ penpot.ui.onMessage(async (message) => {
   // It stays outside the try below: Rollup does not tree-shake inside try blocks. The probe never throws.
   if (import.meta.env.MODE === 'e2e' && isSrs34Probe(type)) {
     const reply = await handleSrs34Probe(type, payload, penpot, privateRefs.now, privateRefs);
-    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
+    globalThis.penpot?.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }
 
   // E2E build only (trials of SRS-25 and SRS-26). Removed from every other build, like the blocks above.
   if (import.meta.env.MODE === 'e2e' && type === TRIALS_PROBE) {
     const reply = await handleTrialsProbe(payload, penpot, privateRefs.now, privateRefs);
-    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
+    globalThis.penpot?.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }
 
@@ -237,6 +246,7 @@ penpot.ui.onMessage(async (message) => {
     normalizedResponse.payload = {};
   }
 
-  penpot.ui.sendMessage(normalizedResponse);
+  // SRS-45 FR-1.2: the plugin may have been closed meanwhile, and then `penpot` is deleted
+  globalThis.penpot?.ui.sendMessage(normalizedResponse);
 });
 

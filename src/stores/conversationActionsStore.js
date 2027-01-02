@@ -6,7 +6,7 @@ import { getAgentById, $activeAgent, setActiveAgent } from './agentsStore';
 import { $intelligenceLevel, getLevelModelId, resetIntelligenceLevel, diagnoseTextModelFailure } from './settingsStore';
 import { getStartLevel, beginLevelTurn, $guardrailsV2 } from './settingsStore';
 import { healthWanted } from '@/utils/guardrailRouting';
-import { selectionForMessage, selectionSent } from './canvasSelectionStore';
+import { refreshSelectedBoards, selectionForMessage, selectionSent } from './canvasSelectionStore';
 import { $openUserTurns } from './userTurnStore';
 
 // Metadata store
@@ -342,6 +342,7 @@ async function addMessageAndStreamResponse(role, text, hidden = false, review = 
       // SRS-40 FR-3.2: the plugin answers with the texts the turn left that do not fit
       notifyPluginTurn(ClientQueryType.TURN_END, { turnId })
         .then((reply) => noteTextFit(conversationId, review?.rootTurnId ?? turnId, reply?.payload));
+      refreshSelectedBoards(); // SRS-44 FR-1.1
       setTurnModelId('');
       resetIntelligenceLevel();
       currentTurn = null;

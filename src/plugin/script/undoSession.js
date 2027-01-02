@@ -49,15 +49,18 @@ function closeSession(runId) {
   if (!s) return false;
   sessions.delete(runId);
   cancel(s.timer);
-  s.release?.();
   leaveOuterUndo();
+  let finished = false;
   try {
     deps.getPenpot().history.undoBlockFinish(s.blockId);
-    return true;
+    finished = true;
   } catch (err) {
     console.warn('[undoSession] undoBlockFinish failed: ' + (err && err.message));
-    return false;
+  } finally {
+    // SRS-45 FR-3.2: the mark goes only with the block. `finally`: after a close `console` is gone too
+    s.release?.(finished);
   }
+  return finished;
 }
 
 export function beginSession({ runId, watchdogMs } = {}) {

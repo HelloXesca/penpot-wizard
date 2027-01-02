@@ -6,6 +6,7 @@ import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { setPendingHandoff, abortCurrentStream, getTurnHolders, setTurnHolders, isUserStopRequested } from '@/stores/streamingMessageStore';
 import { declinedWatch, takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
 import { checkDelegation, checkHandoff, chainFromContext, MAX_DELEGATION_DEPTH, MAX_HANDOFFS_PER_TURN } from '@/utils/delegation';
+import { tidy } from './pluginTool';
 
 /** IDs of system agent tools - always added to every agent, not user-selectable */
 export const AGENT_TOOL_IDS = ['send-query-to-agent', 'pass-conversation-to-agent'];
@@ -236,4 +237,4 @@ export const passConversationToAgentTool = {
 
 // The indentation of the texts above is not sent to the model.
 export const agentsTools = [sendQueryToAgentTool, passConversationToAgentTool]
-  .map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));
+  .map(tidy);

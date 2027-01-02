@@ -453,7 +453,7 @@ export function createScriptRunner(deps = {}) {
     return new Promise((resolve) => {
       let done = false;
       let timer = null;
-      const failed = (err) => finish({ status: 'error', code: err?.code, message: err && err.message ? String(err.message) : safeString(err) });
+      const failed = (err) => finish({ status: 'error', code: err?.code, message: err && err.message ? '' + err.message : safeString(err) }); // SRS-45: no global, it may answer after the close
       const finish = (r) => {
         if (done) return;
         done = true;
@@ -603,7 +603,7 @@ export function createScriptRunner(deps = {}) {
       let undoBegun = false;
       let release;
       try {
-        const history = penpot.history;
+        const history = getPenpot().history; // SRS-45 FR-3.1: throws once the plugin is closed
         if (history && typeof history.undoBlockBegin === 'function') {
           blockId = history.undoBlockBegin();
           undoBegun = true;
@@ -631,7 +631,9 @@ export function createScriptRunner(deps = {}) {
           return !s.ended && !s.tripped;
         };
         proxy = surface === 'api' ? undefined : createGuardedPenpot(penpot, {
-          guard, ledger, helpers: { insideOf, foreignIn }, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes }, runToken: () => run.live,
+          guard, ledger, helpers: { insideOf, foreignIn }, limits: { maxOps: limits.maxOps, maxCreatedShapes: limits.maxCreatedShapes },
+          // SRS-45 AC-3: a script that goes on after the plugin is closed holds its `penpot` still
+          runToken: () => run.live && !!getPenpot(),
           onWrite: (info) => {
             wroteRaw = true;
             noteRunWrite(info);

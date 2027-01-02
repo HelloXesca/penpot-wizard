@@ -43,6 +43,12 @@ describe('SRS-26 fix store', () => {
     expect(sent[0].payload).toMatchObject({ fromPanel: true, pageId: 'p', args: { colorId: 'c', libraryId: 'acme' } })
   })
 
+  it('SRS-37 FR-5.3: a fix that Stop dropped while it waited says that nothing was changed', async () => {
+    answer = () => ({ success: false, payload: { error: 'stopped', notSent: true } })
+    expect(await fix.runFix(action())).toBe('Stopped. Nothing was changed.')
+    expect(fix.$fix.get().preview).toBeNull()
+  })
+
   it('AC-2: with choices nothing is sent before the preview button, and the preview is read when it opens', async () => {
     answer = () => ({ success: true, payload: { fixed: ['a'], skipped: [], failed: [] } })
     const a = withChoices()

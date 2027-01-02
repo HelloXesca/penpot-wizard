@@ -206,6 +206,19 @@ describe('SRS-15 AC-7 scope and Show (FR-5.3)', () => {
     expect(runner.mock.calls[0][0].shapeIds).toEqual(['x'])
   })
 
+  it('SRS-15 AC-7 FR-5.3, SRS-44 FR-1.1: the same selection sent again with another number of layers is no click', async () => {
+    const board = (layers) => applySelectionMessage({ seq: ++seq, pageId: 'p', pageName: 'Home', total: 2, shapes: ['s-k1', 'c-k1'].map((id) => ({ id, name: id, type: 'board', layers })) })
+    store.initBeautyLint(); await settle()
+    select(['x']); await settle()
+    await store.showFinding(findings[0])
+    board(1); await settle(2000) // the echo
+    runner.mockClear()
+    board(7); await settle(2000) // the agent drew into the board
+    expect(runner).not.toHaveBeenCalled()
+    post(CONTENT_SAVE); await settle()
+    expect(runner.mock.calls.at(-1)[0].shapeIds).toEqual(['x'])
+  })
+
   it('SRS-15 AC-7 FR-5.3: only the first selection after Show is its echo; a later subset is the user\'s and changes the scope', async () => {
     store.initBeautyLint(); await settle()
     select(['x']); await settle()

@@ -22,7 +22,12 @@ function normalize(payload) {
   const shapes = Array.isArray(payload?.shapes)
     ? payload.shapes
       .filter((s) => s && typeof s.id === 'string')
-      .map((s) => ({ id: s.id, name: String(s.name ?? ''), type: String(s.type ?? 'shape') }))
+      .map((s) => ({
+        id: s.id,
+        name: String(s.name ?? ''),
+        type: String(s.type ?? 'shape'),
+        ...(Number.isInteger(s.layers) && s.layers > 0 && { layers: s.layers }), // SRS-44 FR-1.1
+      }))
     : [];
   const total = Number.isInteger(payload?.total) && payload.total >= shapes.length ? payload.total : shapes.length;
   return {
@@ -54,6 +59,12 @@ export async function requestSelectionSnapshot() {
   if (isStandaloneMode) return;
   const response = await sendMessageToPlugin(ClientQueryType.GET_SELECTION, undefined);
   if (response?.success) applySelectionMessage(response.payload);
+}
+
+/** SRS-44 FR-1.1: a selected board that was empty may have layers now; nothing else of the chip can be stale. */
+export function refreshSelectedBoards() {
+  // a copy of a component that is a board has the number too
+  if ($canvasSelection.get().shapes.some((s) => s.type === 'board' || s.type === 'component copy')) requestSelectionSnapshot();
 }
 
 /** FR-3.5: the chip's × button. */

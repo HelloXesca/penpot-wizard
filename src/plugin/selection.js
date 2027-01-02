@@ -21,6 +21,15 @@ export function shapeKind(shape) {
   return shape?.type || 'shape';
 }
 
+/** SRS-44 FR-1.1: the layers directly in a board that lies on the page; undefined when none, or they cannot be read. */
+function layersIn(shape, page) {
+  try {
+    return (shape.type === 'board' && shape.parent?.id === page.root.id && shape.children.length) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * @param {object} deps
  * @param {() => object} deps.getPenpot
@@ -45,11 +54,12 @@ export function createSelectionPublisher({ getPenpot, send, setTimer = setTimeou
         id: s.id,
         name: String(s.name ?? ''),
         type: shapeKind(s),
+        layers: layersIn(s, page),
       })),
     };
   };
 
-  const keyOf = (sel) => `${sel.pageId}|${sel.total}|${sel.shapes.map((s) => `${s.id}:${s.name}`).join(',')}`;
+  const keyOf = (sel) => `${sel.pageId}|${sel.total}|${sel.shapes.map((s) => `${s.id}:${s.name}:${s.layers}`).join(',')}`;
 
   // FR-1.3: seq goes up by one each time the plugin sends a selection that differs from the last.
   const publish = () => {

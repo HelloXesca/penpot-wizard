@@ -42,8 +42,10 @@
 // valueOf/toLocaleString on every other prototype. Assigning on the prototype itself
 // still throws.
 // Global bindings: the global names above (Object, Array, Promise, JSON, Math, ...) are
-// made non-writable and non-configurable on the target global, so `Promise = ...` or
-// `JSON = ...` fails instead of replacing the binding for the plugin's own code.
+// made non-writable on the target global, so `Promise = ...` or `JSON = ...` fails instead of
+// replacing the binding for the plugin's own code. They stay configurable (SRS-45 FR-1.1): when
+// the plugin is closed Penpot deletes every name it gave, and one it cannot delete ends that with
+// an error the user sees. Defining a name anew needs the global object, which no script gets.
 // Each item is handled on its own; failures are reported in getHardeningReport().intrinsics
 // (an item that is already frozen, e.g. by a Penpot SES lockdown, is not a failure).
 // `penpot` and every other non-intrinsic global are never touched.
@@ -294,7 +296,7 @@ export function freezeIntrinsics(target) {
     try {
       const d = gopd(g, name);
       if (!d || !('value' in d)) continue;
-      if (d.writable || d.configurable) defineProperty(g, name, { value: d.value, writable: false, configurable: false, enumerable: d.enumerable });
+      if (d.writable) defineProperty(g, name, { ...d, writable: false });
       bindings.push(name);
     } catch {
       failed.push('global ' + name);

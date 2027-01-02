@@ -126,7 +126,7 @@ describe('freezeIntrinsics on a fresh node:vm realm', () => {
       expect(report.bindings, name).toContain(name)
       const d = Object.getOwnPropertyDescriptor(g, name)
       expect(d.writable, name).toBe(false)
-      expect(d.configurable, name).toBe(false)
+      expect(d.configurable, name).toBe(true) // SRS-45 FR-1.1: Penpot deletes it at the close
     }
     const frozen = run(`[
       Object.prototype, Array.prototype, Function.prototype, Object.getPrototypeOf(Object), String.prototype, Number.prototype,
@@ -163,10 +163,11 @@ describe('freezeIntrinsics on a fresh node:vm realm', () => {
       t('functionCall', () => { Object.getPrototypeOf(Object).call = () => 'forged'; });
       t('fnProp', () => { Array.prototype.map.extra = 1; });
       t('typedArrayFrom', () => { Object.getPrototypeOf(Uint8Array).from = () => 'forged'; });
-      t('deleteGlobal', () => { delete globalThis.Promise; });
       out;`)
     for (const [k, v] of Object.entries(attempts)) expect(v, k).toBe('TypeError')
     expect(run("typeof Error.prepareStackTrace + ':' + (({}).polluted === undefined) + ':' + JSON.stringify({ a: 1 }) + ':' + typeof Promise")).toBe('undefined:true:{"a":1}:function')
+    // SRS-45 FR-1.1: a locked name can be deleted (by who holds the global object, as Penpot does at the close)
+    expect(run("'use strict'; delete globalThis.Promise; typeof Promise")).toBe('undefined')
 
     // the override mistake is tamed: instances can still shadow inherited members
     const own = run(`'use strict';

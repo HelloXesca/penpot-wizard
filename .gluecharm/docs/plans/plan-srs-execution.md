@@ -299,10 +299,12 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
   - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
-### State of parts 6.15, 6.25, 6.26 and 6.32 to 6.41 (2 January 2027)
+### State of parts 6.12, 6.13, 6.15, 6.25, 6.26, 6.32 and 6.34 to 6.47 (2 January 2027)
 
 | Part | What | SRS | State |
 |---|---|---|---|
+| 6.12 | Spike: fixes by code | SRS-34, phase 5 | Done, not proven. Way 1, code repairs: 28% against 46%. Way 2, the agent repairs and code checks: it saw a lost icon but could not put it back |
+| 6.13 | Repair: fixes by code | SRS-34, phase 5 | Left out, as 6.12 proved no solution. The button stays off |
 | 6.15 | Moving components, the smaller promise | SRS-36 | Off. The product owner's choice is open: the wizard never deletes a copy by itself (recommended), or it compares the missing things too. Each is one more big repair |
 | 6.25 | A page is read in parts, and a screen in one read | SRS-37 FR-13 | Merged (PR 128). Tried with a model: 135 layers in one read, 221 in 3. Left: shadows and gradients have no message for a refused colour |
 | 6.26 | A script of an agent deletes nothing without asking | SRS-38 | Merged (PR 128). Scripts tried in Penpot; AC-6 is open |
@@ -315,6 +317,12 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 | 6.39 | A layer that the agent made lies over a screen but not in it | SRS-42 | Merged (PR 128). In four runs with a model no loose part was left and the advice never came up. A last time measurement follows |
 | 6.40 | A script that Penpot takes back says so | SRS-10 FR-12.3 | Merged (PR 128), tried in Penpot. The QuickJS engine does not notice a rollback |
 | 6.41 | **Replace** never takes a main component out with a part | SRS-26 FR-5.3, AC-12 | Merged (PR 128), tried in Penpot |
+| 6.42 | Spike: an agent that may not delete by script asks for it with a tool | SRS-38 FR-5 | Done |
+| 6.43 | The two directors have the delete tools, and a no holds for the whole message | SRS-38 FR-5 | Merged (PR 129, 130), tried in Penpot |
+| 6.44 | After a cut run the plugin waits before it writes, and the panel says when work is not saved yet | SRS-37 FR-5.3, FR-5.5 | Merged (PR 131), tried in Penpot |
+| 6.45 | A change that moves a part off its screen is said at once | SRS-43 | Merged (PR 131), tried in Penpot. D-1 to D-4 follow the recommendation |
+| 6.46 | A new screen never goes over an existing one. After 6.45 | SRS-44 | Merged (PR 131), tried in Penpot. D-1 to D-5 follow the recommendation |
+| 6.47 | Closing the plugin shows no error | SRS-45 | Merged (PR 131), tried in Penpot. D-5 is open for the owner |
 
 ## 5. Trials
 

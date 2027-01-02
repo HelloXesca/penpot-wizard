@@ -13,8 +13,9 @@ import { findForbiddenTokens } from '../../../../scripts/checkPluginBundle.js'
 import { createFakePenpot } from '@/codeMode/testing/fakePenpotApi'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { MessageSourceName, ClientQueryType } from '@/types/types'
-import { ESCAPE_SCRIPTS } from '@/security/__tests__/escapeCorpus'
+import { ESCAPE_SCRIPTS, NAME_LOCK_SCRIPTS } from '@/security/__tests__/escapeCorpus'
 import { relocationBuilt } from '@/utils/relocationSwitch'
+import { FROZEN_GLOBALS } from '../hardening'
 
 const root = resolve(__dirname, '../../../..')
 const FN = 'Func' + 'tion'
@@ -42,7 +43,7 @@ beforeAll(async () => {
 const MOVE_CODE = ['mayClear', 'moveUnit', 'relayout', 'writeLock', 'landing']
 const held = (text) => MOVE_CODE.filter((name) => new RegExp(`\\b(function|const) ${name}\\b`).test(text))
 
-function boot(globals = {}) {
+function boot(globals = {}, prepare = () => {}) {
   const fake = createFakePenpot()
   const sent = []
   let handler = null
@@ -56,6 +57,7 @@ function boot(globals = {}) {
     },
   }
   p.on = () => Symbol('l')
+  prepare(p)
   const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} }
   const ctx = vm.createContext({
     penpot: p,
@@ -75,7 +77,9 @@ function boot(globals = {}) {
     await handler({ source: MessageSourceName.Client, type, messageId, payload })
     return sent.find((m) => m.messageId === messageId)
   }
-  return { fake, penpot: p, ctx, ask, handlerReady: () => typeof handler === 'function' }
+  // what Penpot does with a message: it calls the listener and nobody else catches
+  const send = (type, payload) => handler({ source: MessageSourceName.Client, type, messageId: 'x' + (seq += 1), payload })
+  return { fake, penpot: p, ctx, ask, send, sent, handlerReady: () => typeof handler === 'function' }
 }
 
 describe('plugin bundle with the script runner', () => {
@@ -229,7 +233,7 @@ describe('plugin bundle: realm intrinsics are frozen at start-up (SRS-3 16.6)', 
       frozen: [Object.prototype, Array.prototype, Object.getPrototypeOf(Object), Promise, Promise.prototype, JSON, Math, Reflect, Date,
         Error, Error.prototype, TypeError.prototype, Map.prototype, Object.getPrototypeOf(Uint8Array).prototype, Intl].every(Object.isFrozen),
       bindings: ['Object', 'Array', 'Promise', 'JSON', 'Math', 'Reflect', 'Date', 'Error', 'Symbol', 'Map', 'Set']
-        .map((n) => Object.getOwnPropertyDescriptor(globalThis, n)).every((d) => d && !d.writable && !d.configurable),
+        .map((n) => Object.getOwnPropertyDescriptor(globalThis, n)).every((d) => d && !d.writable && d.configurable),
       penpotFrozen: Object.isFrozen(penpot),
       penpotWritable: Object.getOwnPropertyDescriptor(globalThis, 'penpot').writable,
     })`, ctx)
@@ -290,6 +294,45 @@ describe('plugin bundle: realm intrinsics are frozen at start-up (SRS-3 16.6)', 
     expect(err.payload.error.rawPosition.line).toBe(5)
   })
 
+  it('SRS-45 AC-2 FR-2: no script replaces, deletes or redefines a locked name or gets the global object, with or without the pre-scan', async () => {
+    const { ctx, ask } = boot()
+    const g = vm.runInContext('globalThis', ctx)
+    const names = () => FROZEN_GLOBALS.map((n) => {
+      const d = Object.getOwnPropertyDescriptor(g, n)
+      return [n, d?.value, d?.writable, d?.configurable]
+    })
+    const before = names()
+    const extra = { limits: { ...limits, maxIterations: 200000, timeoutMs: 4000, maxSyncSliceMs: 2000 } }
+    for (const entry of NAME_LOCK_SCRIPTS) {
+      for (const bypass of [false, true]) {
+        const label = entry.name + (bypass ? ', scan bypassed' : '')
+        let res
+        if (bypass) res = await runRaw(ask, entry.code, extra)
+        else {
+          try {
+            res = await runPrepared(ask, entry.code, extra)
+          } catch (err) {
+            expect(err.type, label).toMatch(/SyntaxError|ScriptRejected/) // never reached the engine
+          }
+        }
+        const now = names()
+        for (const [i, [name, value, ...flags]] of now.entries()) {
+          expect(value === before[i][1], `${label}: ${name} replaced`).toBe(true)
+          expect(flags, `${label}: ${name}`).toEqual(before[i].slice(2))
+        }
+        if (!res) continue
+        expect(JSON.stringify(res.payload), label).not.toContain('GLOBAL')
+        if (entry.name.startsWith('lock-this-') || entry.name === 'lock-walk-values') expect(res.payload.ok, `${label}: ${res.message}`).toBe(true)
+        if (entry.refused) {
+          expect(res.payload.ok, `${label}: ${res.message}`).toBe(true)
+          expect(res.payload.result.filter((r) => r !== 'TypeError'), label).toEqual([])
+          expect(res.payload.result.length, label).toBeGreaterThanOrEqual(10)
+        }
+        if (entry.name === 'lock-walk-values') expect(res.payload.result.walked, label).toBeGreaterThan(100)
+      }
+    }
+  }, 60000)
+
   it('the whole escape corpus, run back to back in ONE hardened realm, leaves it working (real-Penpot failure mode)', async () => {
     const { ctx, fake, ask } = boot()
     const seen = []
@@ -335,4 +378,183 @@ describe('plugin bundle: realm intrinsics are frozen at start-up (SRS-3 16.6)', 
     // (residual, SRS-3 16.6: a rejecting async function of the script itself is not covered)
     expect(seen).toEqual([])
   }, 120000)
+})
+
+// SRS-45: closing the plugin. Penpot 2.20.2 (create-sandbox.ts, create-plugin.ts) removes the listeners and the
+// timers and then runs, in strict code, `delete globalThis[name]` for every name it gave to the plugin.
+const PENPOT_NAMES = [
+  'penpot', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+  'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'decodeURI', 'decodeURIComponent', 'encodeURI', 'encodeURIComponent',
+  'Object', 'Boolean', 'Symbol', 'Number', 'BigInt', 'Math', 'Date', 'String', 'RegExp', 'Array', 'Int8Array',
+  'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'BigInt64Array',
+  'BigUint64Array', 'Float32Array', 'Float64Array', 'Map', 'Set', 'WeakMap', 'WeakSet', 'ArrayBuffer', 'DataView',
+  'Atomics', 'JSON', 'Promise', 'Proxy', 'Intl', 'console', 'devicePixelRatio', 'atob', 'btoa', 'structuredClone',
+]
+const CLOSE = `'use strict'; for (const name of ${JSON.stringify(PENPOT_NAMES)}) delete globalThis[name]`
+
+describe('SRS-45: closing the plugin', () => {
+  const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms))
+
+  // one plugin in a fake Penpot that can be closed. `hold(what)` says which Penpot call does not come back yet.
+  function open({ hold = () => false } = {}) {
+    const timers = new Set()
+    const held = []
+    const errors = []
+    const store = new Map()
+    const calls = {}
+    const gate = (what, value) => {
+      calls[what] = (calls[what] || 0) + 1
+      if (!hold(what, calls[what])) return Promise.resolve(value)
+      return new Promise((resolve, reject) => held.push({ what, ok: () => resolve(value), fail: () => reject(new Error(what + ' failed')) }))
+    }
+    const rig = boot({
+      setTimeout: (f, ms) => {
+        const id = setTimeout(() => { timers.delete(id); f() }, ms)
+        timers.add(id)
+        return id
+      },
+      clearTimeout: (id) => { clearTimeout(id); timers.delete(id) },
+      clearInterval: () => {},
+      devicePixelRatio: 1,
+      atob: (s) => s,
+      btoa: (s) => s,
+      structuredClone: (v) => v,
+    }, (p) => {
+      Object.defineProperty(p, 'localStorage', { value: {
+        getKeys: () => [...store.keys()],
+        getItem: (k) => store.get(k) ?? null,
+        setItem: (k, v) => store.set(k, v),
+        removeItem: (k) => store.delete(k),
+      } })
+      Object.defineProperty(p, 'waitForLayoutUpdate', { value: () => gate('layout'), writable: true })
+      Object.defineProperty(p, 'waitForSave', { value: () => gate('save'), writable: true })
+      Object.defineProperty(p, 'uploadMediaUrl', { value: () => gate('upload', { id: 'image-1', width: 1, height: 1 }) })
+    })
+    const record = (e) => errors.push(String((e && e.message) || e))
+    const close = () => {
+      for (const id of timers) clearTimeout(id)
+      vm.runInContext(CLOSE, rig.ctx)
+    }
+    const start = (type, payload) => rig.send(type, payload).catch(record)
+    return { ...rig, held, errors, store, close, start, record }
+  }
+
+  // Closes while `held` calls wait, then lets them come back; returns what was there at the close and after it.
+  async function closeAndRelease(rig, how = 'ok') {
+    const saved = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', rig.record)
+    const look = () => ({ shapes: rig.fake.shapes().map((s) => s.name), begun: rig.fake.history.begun })
+    try {
+      rig.close()
+      const at = look()
+      const sent = rig.sent.length
+      for (const h of rig.held.splice(0)) h[how]()
+      await tick(100)
+      return { at, after: look(), answers: rig.sent.length - sent }
+    } finally {
+      process.removeAllListeners('unhandledRejection')
+      for (const l of saved) process.on('unhandledRejection', l)
+    }
+  }
+
+  const marks = (rig) => [...rig.store.keys()].filter((k) => k.startsWith('cut/'))
+  const draw = 'const r = penpot.createRectangle(); r.name = "Drawn"; return 1;'
+  const run = (rig, source, extra = {}) => rig.start(ClientQueryType.SCRIPT_RUN, {
+    runId: 'close', source, lineOffset: 2, limits: { layoutWaitMs: 2000, saveWaitMs: 2000 }, onError: 'keep', surface: 'both', ...extra,
+  })
+
+  it('AC-1 FR-1.1: the names Penpot gives are all there at the start, and every locked one cannot be written', () => {
+    const { ctx } = open()
+    const g = vm.runInContext('globalThis', ctx)
+    const locked = PENPOT_NAMES.filter((n) => FROZEN_GLOBALS.includes(n))
+    expect(locked).toHaveLength(32)
+    for (const name of locked) {
+      expect(Object.getOwnPropertyDescriptor(g, name), name).toMatchObject({ writable: false, configurable: true })
+      expect(() => vm.runInContext(`'use strict'; ${name} = null`, ctx), name).toThrow(/read only/)
+    }
+  })
+
+  it('AC-1 FR-1.1: closed when idle, Penpot deletes every name it gave, without an error', async () => {
+    const rig = open()
+    const { at, after } = await closeAndRelease(rig)
+    const g = vm.runInContext('globalThis', rig.ctx)
+    expect(PENPOT_NAMES.filter((name) => name in g)).toEqual([])
+    expect(after).toEqual(at)
+    expect(rig.errors).toEqual([])
+  })
+
+  for (const [when, hold] of [
+    ['before its block', (what, n) => what === 'layout' && n === 1],
+    ['for the layout, in its block', (what, n) => what === 'layout' && n === 2],
+    ['for the save, after its block', (what) => what === 'save'],
+  ]) {
+    for (const how of ['ok', 'fail']) it(`AC-3 FR-1.2 FR-3: closed while a script waits ${when} (${how} after the close): no error, nothing written, no block begun`, async () => {
+      const rig = open({ hold })
+      run(rig, draw)
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect(rig.held).toHaveLength(1)
+      const { at, after, answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(after).toEqual(at)
+      expect(answers).toBe(0)
+      expect(marks(rig)).toHaveLength(rig.fake.history.open)
+      // the three places: nothing drawn yet and no block, a drawn shape in a marked block, a finished block
+      expect([at.shapes.length, rig.fake.history.open]).toEqual(when.startsWith('before') ? [0, 0] : when.includes('in its block') ? [1, 1] : [1, 0])
+    })
+  }
+
+  // planWrite.js: a write of a plan that fails is put back, and the block waits for the layout before it ends
+  for (const how of ['ok', 'fail']) {
+    it(`AC-3 FR-3.2: closed while a plan's write is put back (${how} after the close): the open block keeps its mark`, async () => {
+      const rig = open({ hold: (what) => what === 'layout' })
+      const shape = rig.penpot.createRectangle()
+      shape.fills = [{ fillColor: '#111111', fillOpacity: 1 }]
+      rig.start('PLAN_WRITE', { runId: 'p', writes: [{ id: shape.id, fill: '#222222' }, { id: 'nope', x: 1 }], expects: [{ id: shape.id, fill: '#111111' }], fromPanel: true })
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect([rig.held.length, rig.fake.history.open, marks(rig).length]).toEqual([1, 1, 1])
+      const { answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(answers).toBe(0)
+      expect([rig.fake.history.open, marks(rig).length]).toEqual([1, 1])
+    })
+  }
+
+  for (const how of ['ok', 'fail']) {
+    it(`AC-3 FR-1.2: closed while a script itself waits for Penpot (${how} after the close): nothing more is drawn`, async () => {
+      const rig = open({ hold: (what, n) => what === 'layout' && n === 2 })
+      run(rig, 'penpot.createRectangle(); await penpot.waitForLayoutUpdate(); penpot.createRectangle(); return 1;')
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect(rig.held).toHaveLength(1)
+      const { at, after, answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(after).toEqual(at)
+      expect(answers).toBe(0)
+      expect(at.shapes).toHaveLength(1)
+      expect([...rig.store.keys()].filter((k) => k.startsWith('cut/'))).toHaveLength(rig.fake.history.open)
+    })
+
+    it(`AC-3 FR-1.2: closed while a script of one screen that rolls back waits (${how} after the close): nothing is written`, async () => {
+      const rig = open({ hold: (what, n) => what === 'layout' && n === 2 })
+      run(rig, 'penpot.createRectangle(); await penpot.waitForLayoutUpdate(); penpot.createRectangle(); return 1;', { onError: 'rollback', pageId: 'page-1' })
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect(rig.held).toHaveLength(1)
+      const { at, after, answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(after).toEqual(at)
+      expect(answers).toBe(0)
+      expect(at.shapes).toHaveLength(1)
+    })
+
+    it(`AC-3 FR-1.2: closed while an image is uploaded (${how} after the close): no error, no answer`, async () => {
+      const rig = open({ hold: (what) => what === 'upload' })
+      rig.start(ClientQueryType.ADD_IMAGE, { name: 'i', url: 'https://example.invalid/i.png' })
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect(rig.held).toHaveLength(1)
+      const { at, after, answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(after).toEqual(at)
+      expect(answers).toBe(0)
+    })
+  }
 })

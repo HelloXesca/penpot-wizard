@@ -114,7 +114,8 @@ Playfair Display).`,
     function: async ({ shapeId } = {}, options) => {
       // SRS-42 FR-1.6: an agent's own check, not a script's (no options) and not a Drawer's of build-screens
       const loose = options && !options.experimental_context?.screenPage;
-      const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId, ...(loose && { loose: true }) });
+      // SRS-43 FR-1.4: any agent's own check, also the Drawer's of build-screens
+      const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId, ...(loose && { loose: true }), ...(options && { off: true }) });
       return checkLayoutHooks.suggestions ? checkLayoutHooks.suggestions(response, { shapeId }, options) : response;
     },
     toModelOutput: (a) => checkLayoutHooks.toModelOutput?.(a) ?? { type: 'json', value: a.output },

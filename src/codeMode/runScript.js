@@ -34,7 +34,8 @@ import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
-import { beginFileChange } from '../stores/fileChangeStore.js';
+import { beginFileChange, holdWrite, writesHeld } from '../stores/fileChangeStore.js';
+import { placeNote } from '../utils/placeNotes.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -271,6 +272,7 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
   if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
   // SRS-42 FR-1.1: also of a failed and a stopped script
   if (o.loose?.length) out.loose = looseNote(o.loose, o.looseMore, { surface, board });
+  if (o.place) out.place = placeNote(o.place); // SRS-43 FR-1.1, also of a failed script
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;
   if (Number.isFinite(o.loadMs)) out.stats.loadMs = o.loadMs;
   if (Array.isArray(o.undo?.rollbackFailures)) out.undo.rollbackFailures = o.undo.rollbackFailures.slice(0, MAX_CREATED_IDS).map(String);
@@ -504,6 +506,11 @@ async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, 
 
 /** The public entry point (see the top of this file). */
 export function runScript(args) {
+  // SRS-37 FR-5.3: after a cut run a script starts when the writes may, so that the wait uses none of its time limit.
+  // A stopped one takes the path of a cancelled run: it never reaches the engine
+  if (writesHeld()) {
+    return holdWrite(args?.signal).then((go) => (go ? runScript(args) : runScriptCore({ ...args, signal: AbortSignal.abort() })));
+  }
   // E2E build only (SRS-34 FR-1.1): times each script. In every other build this branch and the import
   // are removed. It stays outside any try block: Rollup does not tree-shake inside try blocks.
   const done = beginFileChange(); // SRS-3 FR-5.6
