@@ -35,6 +35,7 @@ import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
 import { beginFileChange, holdWrite, writesHeld } from '../stores/fileChangeStore.js';
+import { placeNote } from '../utils/placeNotes.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -271,6 +272,7 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
   if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
   // SRS-42 FR-1.1: also of a failed and a stopped script
   if (o.loose?.length) out.loose = looseNote(o.loose, o.looseMore, { surface, board });
+  if (o.place) out.place = placeNote(o.place); // SRS-43 FR-1.1, also of a failed script
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;
   if (Number.isFinite(o.loadMs)) out.stats.loadMs = o.loadMs;
   if (Array.isArray(o.undo?.rollbackFailures)) out.undo.rollbackFailures = o.undo.rollbackFailures.slice(0, MAX_CREATED_IDS).map(String);

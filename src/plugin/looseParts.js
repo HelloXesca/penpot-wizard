@@ -5,7 +5,7 @@ import { foreignIn } from './api10/ownShapes';
 const NAMED = 5; // as many as any answer lists; the names of the rest are not read
 const LEAF = new Set(['rectangle', 'ellipse', 'text', 'path', 'image']);
 // NFR-3: every property of a Penpot shape is a slow read (SRS-15 S-3), so each is read once, and no layer of a screen
-const hidden = (s) => {
+export const hidden = (s) => {
   const h = s.hidden;
   return h === true || (h === undefined && s.visible === false);
 };

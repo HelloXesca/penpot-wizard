@@ -6,6 +6,7 @@ import { beginOwn, endOwn, takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
 import { looseParts } from './looseParts';
+import { beginMoves, beginPlaceTurn, endMoves, noteMove } from './offScreen';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
 const MAX_TEXTS = 50;
@@ -24,7 +25,7 @@ const shapeOf = (id) => pp()?.currentPage?.getShapeById(id);
 const STAMPED = ['characters', 'fontSize', 'fontId', 'fontFamily', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'width', 'height', 'growType'];
 const stamp = (s) => STAMPED.map((k) => s[k]).join('\n');
 const NAMES = 5;
-const short = (name) => (name.length > 40 ? `${name.slice(0, 37)}...` : name);
+export const short = (name) => (name.length > 40 ? `${name.slice(0, 37)}...` : name);
 
 function hidden(shape) {
   for (let s = shape; s; s = s.parent) if (s.hidden) return true;
@@ -126,10 +127,12 @@ export function beginRun() {
   run = new Map();
   takeRefused();
   beginOwn();
+  beginMoves(); // SRS-43
 }
 
 /** guardedPenpot's onWrite info: a raw write, called before it happens. Never throws. */
 export function noteRunWrite({ owner, key, args } = {}) {
+  noteMove({ owner, key, args });
   if (!run) return;
   try {
     const applies = /^apply/.test(key);
@@ -158,13 +161,15 @@ export function endRun(madeIds = [], waited = 'ok', board, inner) {
   }
   // SRS-42 FR-1.1: what the script left on the page over a screen
   const loose = looseParts(pp(), new Set(madeIds), board, undefined, inner);
-  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }) };
+  const place = endMoves(madeIds, inner); // SRS-43 FR-1.1
+  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }), ...(place.off && { place }) };
 }
 
 // ---------------------------------------------------------------- the turn (FR-3.2)
 
 /** A review turn has the same key and keeps the record. */
 export function beginFitTurn(key) {
+  beginPlaceTurn(key);
   if (key != null && key === turnKey) return;
   turnKey = key ?? null;
   turn = new Map();

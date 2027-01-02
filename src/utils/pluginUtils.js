@@ -1,6 +1,7 @@
 import { MessageSourceName, ClientQueryType } from "@/types/types";
 import { isStandaloneMode, getMockResponse } from "@/utils/standaloneUtils";
 import { isFromPluginHost } from "@/utils/messageSource";
+import { placeNote } from "@/utils/placeNotes";
 import { beginFileChange, holdWrite, writesHeld } from "@/stores/fileChangeStore";
 
 const PLUGIN_TIMEOUT_MS = 20000;
@@ -50,6 +51,14 @@ export const drawShape = async (shapeType, params) => {
   }
 }
 
+// SRS-43 FR-1.2, FR-1.3 (NFR-4: the words are made here, not in the plugin): in the message and in the payload
+const withPlaceNote = (response) => {
+  const { place, ...payload } = response.payload ?? {};
+  if (!place) return response;
+  const note = placeNote(place);
+  return { ...response, message: `${response.message ?? ''} ${note}`.trim(), payload: { ...payload, placeNote: note } };
+};
+
 export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => {
   if (isStandaloneMode) {
     return getMockResponse(type);
@@ -78,7 +87,7 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
         ) {
           clearTimeout(timeout);
           window.removeEventListener('message', handleMessage);
-          resolve(response);
+          resolve(withPlaceNote(response));
         }
       };
       const timeout = setTimeout(() => {

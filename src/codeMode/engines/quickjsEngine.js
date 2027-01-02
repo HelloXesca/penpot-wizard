@@ -801,6 +801,7 @@ export function createQuickjsEngine(deps = {}) {
         if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
         if (p.refusedDeletions) fit.refusedDeletions = p.refusedDeletions;
         if (p.loose) fit = { ...fit, loose: p.loose, looseMore: p.looseMore }; // SRS-42 FR-1.1
+        if (p.place) fit.place = p.place; // SRS-43 FR-1.1
         if (rollback) {
           rolledBack = true;
           for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);

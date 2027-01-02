@@ -1,0 +1,98 @@
+// @vitest-environment node
+// SRS-43 AC-2: a script of both engines names what it left outside its screen, also when it fails.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { z } from 'zod'
+import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
+import { dispatchClientQuery } from '../dispatch'
+import { createScriptRunner } from '../script/scriptRunner'
+import { beginSession, endSession, configureUndoSession, madeInside } from '../script/undoSession'
+import { beginRun, endRun } from '../textFit'
+import { resetTurnState } from '../api10/turnState'
+import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
+import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
+import { runScript, createMutex } from '@/codeMode/runScript'
+import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
+import { ClientQueryType as T } from '@/types/types'
+
+let fake
+let home
+let icon
+beforeEach(() => {
+  fake = createFakePenpot10()
+  globalThis.penpot = fake.penpot
+  resetTurnState()
+  home = fake.shapeOn(fake.activePageId(), 'board', { name: 'Home', x: 0, y: 0, width: 390, height: 844 })
+  icon = fake.childOf(home, 'rect', { name: 'Icon', x: 139, y: 787, width: 24, height: 24 })
+})
+afterEach(() => { delete globalThis.penpot })
+
+const run = (engine, code, registry) => runScript({
+  code,
+  agentCodeMode: { engine, limits: { timeoutMs: 5000, maxSyncSliceMs: 500, layoutWaitMs: 100, saveWaitMs: 100 } },
+  deps: { registry, mutex: createMutex(), debug() {} },
+})
+
+function onPlugin(code) {
+  const runner = createScriptRunner({ tools: [] })
+  const send = async (type, payload) => (type === 'SCRIPT_RUN' ? runner.handleScriptRun(payload) : { success: true, payload: { evaluator: 'function' } })
+  const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+  registry.register(createPluginEngine({ send }))
+  return run('plugin', code, registry)
+}
+
+function onQuickjs(code) {
+  configureUndoSession({ getPenpot: () => fake.penpot })
+  const send = async (type, payload) => {
+    if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
+    if (type === 'SCRIPT_END') {
+      const inner = madeInside(payload.runId)
+      return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds, 'ok', undefined, inner) } }
+    }
+    return dispatchClientQuery(type, payload)
+  }
+  const modify = {
+    id: 'modify-rectangle',
+    inputSchema: z.object({ shapeId: z.string(), parentY: z.number() }),
+    function: ({ shapeId, parentY }) => send(T.MODIFY_SHAPE, { shapeId, propertiesToModify: { parentY } }),
+  }
+  const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
+  registry.register(createQuickjsEngine({ send, getTools: () => [modify] }))
+  return run('quickjs', code, registry)
+}
+
+const NOTE = (id) => `Now wholly outside the board "Home" (390 x 844), which hides what is outside it: "Icon" (${id}) at 139, 1567. Move each back unless it is meant.`
+const byId = (id) => `const s = penpot.currentPage.getShapeById(${JSON.stringify(id)});\n`
+
+describe('SRS-43 AC-2: the plugin engine', () => {
+  it('names the part after a raw write, and after a script that fails after it', async () => {
+    const r = await onPlugin(byId(icon) + 's.parentY = 1567; return 1')
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.place).toBe(NOTE(icon))
+    fake.record(icon).y = 787
+    const failed = await onPlugin(byId(icon) + 's.y = 1567; throw new Error("no")')
+    expect(failed.success).toBe(false)
+    expect(failed.place).toBe(NOTE(icon))
+  })
+
+  it('says nothing when the part stays on the screen', async () => {
+    expect((await onPlugin(byId(icon) + 's.y = 700')).place).toBeUndefined()
+  })
+
+  it('is judged at the end: moved out and back is quiet', async () => {
+    expect((await onPlugin(byId(icon) + 's.y = 1567; s.y = 787')).place).toBeUndefined()
+  })
+})
+
+describe('SRS-43 AC-2: the QuickJS engine', () => {
+  const call = (id) => `await api.modifyRectangle({ shapeId: ${JSON.stringify(id)}, parentY: 1567 });\n`
+
+  it('names the part an api call moved, also when the script fails after it', async () => {
+    const r = await onQuickjs(call(icon) + 'return 1')
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.place).toBe(NOTE(icon))
+    fake.record(icon).y = 787
+    const failed = await onQuickjs(call(icon) + 'throw new Error("no")')
+    expect(failed.success).toBe(false)
+    expect(failed.place).toBe(NOTE(icon))
+  }, 30000)
+})

@@ -1,0 +1,37 @@
+// SRS-43 FR-1.2, FR-1.3, NFR-1, AC-1, AC-2: the words for what was left outside a screen.
+import { describe, it, expect } from 'vitest'
+import { placeNote } from '../placeNotes'
+
+const HOME = { name: 'Home', width: 390, height: 844 }
+const part = (id, name, x, y, board = HOME) => ({ id, name, x, y, board })
+
+describe('SRS-43 placeNote', () => {
+  it('AC-1: the words of the case of §1', () => {
+    const note = placeNote({
+      off: [part('i1', 'Icon / Search', 274, 1567)],
+      offMore: 0,
+      hint: { type: 'group', name: 'Tab bar', x: 135, y: 780, askX: 139, askY: 787, useX: 4, useY: 7 },
+    })
+    expect(note).toBe('Now wholly outside the board "Home" (390 x 844), which hides what is outside it: "Icon / Search" (i1) at 274, 1567. '
+      + 'parentX and parentY count from the direct parent, here the group "Tab bar" at 135, 780: for 139, 787 on the screen use parentX 4, parentY 7. '
+      + 'Move each back unless it is meant.')
+  })
+
+  it('AC-2, NFR-1: long names: the list is cut at 900 characters and the rest counted', () => {
+    const name = 'n'.repeat(37) + '...'
+    const id = '00000000-0000-4000-8000-000000000001'
+    const note = placeNote({ off: Array.from({ length: 5 }, () => part(id, name, 274, 1567)), offMore: 2 })
+    expect(note.length).toBeLessThanOrEqual(900)
+    expect(note).toContain(`"${name}" (${id}) at 274, 1567; `)
+    expect(note).toMatch(/\. \d more\. Move each back unless it is meant\.$/)
+    const short = placeNote({ off: Array.from({ length: 5 }, (_, i) => part(`p${i}`, `p${i}`, 0, 900)), offMore: 2 })
+    expect(short).toContain('"p4" (p4) at 0, 900. 2 more. Move')
+  })
+
+  it('names two boards, and makes a name safe', () => {
+    const card = { name: 'Card "x"\n<b>', width: 300, height: 80 }
+    const note = placeNote({ off: [part('a', 'A', 1, 2), part('b', 'B', 3, 4, card)], offMore: 0 })
+    expect(note).toContain('"A" (a) at 1, 2. Now wholly outside the board "Card ”x” ‹b›" (300 x 80)')
+    expect(note).not.toContain('\n')
+  })
+})
