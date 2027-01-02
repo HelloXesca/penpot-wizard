@@ -10,7 +10,7 @@ import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
 import { runScript, createMutex } from '@/codeMode/runScript'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
-import { addOwn, isOwn, takeRefused, usersIn } from '../protected'
+import { addOwn, isOwn, takeRefused } from '../protected'
 import { dispatchClientQuery } from '../../dispatch'
 import { resetTurnState } from '../../api10/turnState'
 import { prepareScript } from '@/codeMode/prepareScript'
@@ -539,8 +539,21 @@ describe('SRS-38: what would go along stays', () => {
     expect(message).toContain(`delete-shape itself, not in a script, with shapeId "${main}"`)
   })
 
-  it('a main that cannot be read counts as holding one', () => {
-    expect(usersIn(null)).toEqual({ list: [], over: true })
+  it('the script removes the main of its own component and then the component', async () => {
+    const out = await run(`${mine()} c.mainInstance().remove(); c.remove(); return 1`)
+    expect(out.error).toBeUndefined()
+    expect(out.refusedDeletions).toBeUndefined()
+  })
+
+  it('the script\'s component whose main cannot be read stays', async () => {
+    const local = fake.penpot.library.local
+    const create = local.createComponent.bind(local)
+    local.createComponent = (shapes) => {
+      const c = create(shapes)
+      return Object.defineProperty(c, 'mainInstance', { value: () => { throw new Error('unreadable') } })
+    }
+    const out = await run(`${mine()} c.remove()`)
+    expect(out.refusedDeletions).toMatchObject([{ kind: 'component', name: 'Mine' }])
   })
 
   const holdsOne = 'is or holds the original of the component "Button"'

@@ -31,7 +31,16 @@ const readers = {
     const r = findComponent(componentId);
     if (r.error) return r;
     if (r.lib.id !== pp().library.local.id) return { error: `Component "${r.comp.name}" is in library "${r.lib.name}". Delete it in that file.` };
-    return r.deleted ? { error: `Component "${r.comp.name}" is already deleted.` } : { name: fullName(r.comp) };
+    if (r.deleted) return { error: `Component "${r.comp.name}" is already deleted.` };
+    // what lies in its original goes with it: the other originals are named too
+    let found = { list: [], over: true };
+    try {
+      const main = r.comp.mainInstance();
+      found = main ? originalsIn(main) : { list: [], over: false };
+    } catch {
+      // not known what it holds: the card says so
+    }
+    return { name: fullName(r.comp), list: found.list.filter((c) => c.id !== componentId).map((c) => c.name), over: found.over };
   },
   'remove-tokens-set': ({ setId }) => {
     const { c, error } = editableCatalog();

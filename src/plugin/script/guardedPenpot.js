@@ -380,11 +380,14 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     // judged by what would go with it now, whoever made it: also an own component takes what lies in its main
     if (kind === 'layer' || (kind === 'component' && isOwn(o.id))) {
       let top = o;
+      let unread = false;
       try {
         if (kind === 'component') top = o.mainInstance();
       } catch {
+        unread = true;
         top = null;
       }
+      if (!top && !unread) return; // its main is gone: nothing lies in it
       const found = usersIn(top);
       if (!found.over && !found.list.length) return;
       why = holds(found);

@@ -74,7 +74,7 @@ export function summarizeToolCall(toolId, target = {}) {
     case 'restore-version':
       return `Restore the whole file to version ${name} saved at ${target.createdAt}. Changes made since then are replaced for everyone.`;
     case 'delete-component':
-      return `Delete component ${name} from this file's library. Its copies stay without an original.`;
+      return `Delete component ${name} from this file's library. Its copies stay without an original.${alsoHeld(target)}`;
     case 'remove-tokens-set':
       return `Remove token set ${name} and its tokens (${target.tokens}).`;
     case 'delete-token-theme':
@@ -90,6 +90,11 @@ export function summarizeToolCall(toolId, target = {}) {
     default:
       return `Run ${toolId}.`;
   }
+}
+
+function alsoHeld({ list, over }) {
+  if (over) return ' It has too many layers to check: it may hold originals of other components.';
+  return list?.length ? ` It also holds the originals of ${list.map(quote).join(', ')}; they go with it, and their copies stay without an original.` : '';
 }
 
 const quote = (v) => `"${String(v ?? '').slice(0, 80)}"`;

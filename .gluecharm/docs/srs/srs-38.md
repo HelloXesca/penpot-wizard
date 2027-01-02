@@ -71,7 +71,7 @@ The card itself came from a security review (19 December 2026) and was never wri
 - **FR-1.4** The only exception to FR-1.1 to FR-1.3: a script may delete its own. Not its own are:
   - what an earlier script made, because the user may have started to use it;
   - a layer that holds something protected which this script did not make, also when the script made the layer and moved the original into it;
-  - a component that the script made, while such an original lies in it;
+  - a component that the script made, while such an original lies in it, or while its original cannot be read. Once the script has removed that original, nothing lies in it;
   - a page. `page.remove()` is always refused, as today, also for a page that the script made.
 - **FR-1.5** Ordinary layers, also copies of components and layers inside an original, are deleted as today.
 
@@ -89,7 +89,7 @@ The card itself came from a security review (19 December 2026) and was never wri
   - Scripts get all these functions without the part that asks: there the call is refused.
 - **FR-3.2** One answer counts for one call. One card can hold several things, and lists them.
 - **FR-3.3** The name on the card comes from the file. For every tool that asks, the plugin reads it by the id just before the card, never from what the agent wrote. If the id is not found, or the name cannot be read, the call is refused without a card. Two tools have no name to read: `delete-comment` shows the author and the start of the comment that was found, and `restore-version` the label and the date of the version that was found. Part 6.21 builds this for its four tools.
-- **FR-3.4** For a component, the card also says that its copies stay without an original.
+- **FR-3.4** For a component, the card also says that its copies stay without an original. It names every other component whose original lies in its original, as `delete-shape` does, and says so when not all can be checked.
 - **FR-3.5** To change the value of a token the plugin deletes it and makes it again. That does not ask. If making it fails, the old token is put back, or the result says that it is gone.
 
 ### FR-4: Texts and order

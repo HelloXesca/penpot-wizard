@@ -64,6 +64,23 @@ describe('SRS-38 FR-3.3: the card shows the real name read from the file', () =>
       .toBe('Delete component "Buttons / Primary" from this file\'s library. Its copies stay without an original.')
   })
 
+  it('a component whose original holds other originals names them (FR-3.4)', async () => {
+    const outer = component('Card')
+    const inner = component('Logo')
+    const of = (id) => local().components.find((c) => c.id === id).mainInstance()
+    of(outer).appendChild(of(inner))
+    expect(await summaryOf('delete-component', { componentId: outer }))
+      .toBe('Delete component "Card" from this file\'s library. Its copies stay without an original. It also holds the originals of "Logo"; they go with it, and their copies stay without an original.')
+  })
+
+  it('a component with too many layers to check says so', async () => {
+    const id = component('Big')
+    const main = local().components.find((c) => c.id === id).mainInstance()
+    for (let i = 0; i < 2000; i += 1) main.appendChild(fake.penpot.createRectangle())
+    expect(await summaryOf('delete-component', { componentId: id }))
+      .toContain('It has too many layers to check: it may hold originals of other components.')
+  })
+
   it('a token set and a theme', async () => {
     const set = local().tokens.addSet({ name: 'brand/light' })
     set.addToken({ type: 'color', name: 'bg', value: '#FFFFFF' })
