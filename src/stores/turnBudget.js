@@ -26,7 +26,8 @@ let declined = [];
 /** `what` is said to the calling agent; `keys` name the objects, so no second card asks for them. */
 export const noteDeclined = (what, keys = []) => { declined.push({ what, keys }); };
 
-export const declinedBefore = (keys) => declined.some((d) => d.keys.some((k) => keys.includes(k)));
+/** What was declined that holds one of `keys`. */
+export const declinedBefore = (keys) => declined.filter((d) => d.keys.some((k) => keys.includes(k)));
 
 /**
  * Wraps the result of a call to other agents: `mark()` before the call, `say(result)` after it. The

@@ -20,17 +20,30 @@ let seq = 0;
 const DECLINED_MESSAGE =
   'The user declined this action, so nothing was changed. Do not try it again in another way; ' +
   'tell the user what you wanted to do and ask how to continue.';
-const DECLINED_BEFORE_MESSAGE =
-  'The user already declined this in this turn, so they were not asked again and nothing was changed. ' +
-  'Do not try another way and do not pass it to another agent; tell the user and ask how to continue.';
+/** A refusal without a card: it names what was declined, and what of this call can still be asked for. */
+const declinedBeforeMessage = (no, others) =>
+  `The user already declined ${no.map(quote).join(', ')} in this turn, so they were not asked and nothing was changed. ` +
+  'Do not ask for it again, try another way or pass it to another agent. ' +
+  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone.` : 'Tell the user and ask how to continue.');
 
-/** What a card is about. A component goes by its id, whether the component or its layer is deleted. */
-function declineKeys(toolId, input, target) {
-  const held = (target.componentIds ?? []).map((id) => `component:${id}`);
-  if (toolId === 'modify-tokens-set') return input.tokensToRemove.map((n) => `token:${input.setId}:${n}`);
-  if (toolId === 'delete-component') return held;
-  const id = input.pageId ?? input.setId ?? input.themeId ?? input.shapeId ?? input.seqNumber ?? target.createdAt;
-  return [`${toolId}:${id}`, ...held];
+// what tells two objects of a tool apart; delete-comment has a pageId too, which is not it
+const ID_OF = {
+  'delete-page': (input) => input.pageId,
+  'remove-tokens-set': (input) => input.setId,
+  'delete-token-theme': (input) => input.themeId,
+  'delete-comment': (input) => input.seqNumber,
+  'restore-version': (input, target) => `${target.createdAt} ${target.name}`,
+};
+
+/** The objects of a card, as { key, name }. A component goes by its id, also when its layer is deleted. */
+function objectsOf(toolId, input, target) {
+  if (toolId === 'modify-tokens-set') return target.list.map((name) => ({ key: `token:${input.setId}:${name}`, name }));
+  if (toolId === 'delete-component' || toolId === 'delete-shape') {
+    const names = toolId === 'delete-component' ? [target.name, ...(target.list ?? [])] : target.list;
+    const ids = target.componentIds ?? (input.componentId ? [input.componentId] : []);
+    return ids.map((id, i) => ({ key: `component:${id}`, name: names[i] }));
+  }
+  return [{ key: `${toolId}:${ID_OF[toolId](input, target)}`, name: target.name }];
 }
 
 function settle(id, approved) {
@@ -142,11 +155,19 @@ export function withApproval(toolId, execute) {
     }
     if (sometimes && !payload.list.length && !payload.over) return execute(input, options);
     const summary = summarizeToolCall(toolId, payload);
-    const keys = declineKeys(toolId, input, payload);
+    const objects = objectsOf(toolId, input, payload);
+    // a layer is also itself, but it cannot be asked for apart from what it holds
+    const layer = toolId === 'delete-shape' ? [{ key: `delete-shape:${input.shapeId}`, name: payload.name }] : [];
+    const keys = [...layer, ...objects].map((o) => o.key);
     // SRS-38 FR-5.2: a no is not asked about again, whichever agent tries
-    if (declinedBefore(keys)) {
-      noteDeclined(summary, keys);
-      return { success: false, message: DECLINED_BEFORE_MESSAGE, payload: { declined: true } };
+    const earlier = declinedBefore(keys);
+    if (earlier.length) {
+      const said = new Set(earlier.flatMap((d) => d.keys));
+      // no new keys: what was not declined stays open
+      for (const { what } of earlier) noteDeclined(what);
+      const no = [...layer, ...objects].filter((o) => said.has(o.key)).map((o) => o.name);
+      const others = objects.filter((o) => !said.has(o.key)).map((o) => o.name);
+      return { success: false, message: declinedBeforeMessage(no, others), payload: { declined: true } };
     }
     const approved = await requestApproval({
       toolId,

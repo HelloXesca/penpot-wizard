@@ -51,7 +51,7 @@ describe('SRS-38 FR-5.2: no second card for what was declined', () => {
     for (const [toolId, input] of [['delete-component', { componentId: component }], ['delete-shape', { shapeId: main }]]) {
       const again = await call(toolId, input)
       expect(again.payload).toEqual({ declined: true })
-      expect(again.message).toContain('already declined')
+      expect(again.message).toContain('already declined "Button"')
       expect($pendingApprovals.get()).toHaveLength(0)
     }
     expect(there()).toBe(true)
@@ -78,6 +78,58 @@ describe('SRS-38 FR-5.2: no second card for what was declined', () => {
     await card()
     respondToApproval($pendingApprovals.get()[0].id, false)
     await next
+  })
+})
+
+describe('SRS-38 FR-5.2: only what was declined is held', () => {
+  const answerCard = async (toolId, input) => {
+    const answer = call(toolId, input)
+    await card()
+    const { id, summary } = $pendingApprovals.get()[0]
+    respondToApproval(id, false)
+    await answer
+    return summary
+  }
+  const refused = async (toolId, input) => {
+    const answer = await call(toolId, input)
+    expect(answer.payload).toEqual({ declined: true })
+    expect($pendingApprovals.get()).toHaveLength(0)
+    return answer.message
+  }
+
+  it('a comment goes by its number, not by the page', async () => {
+    const pageId = fake.penpot.currentPage.id
+    for (const content of ['first', 'second']) await call('add-comment', { position: { x: 0, y: 0 }, content })
+    await answerCard('delete-comment', { seqNumber: 1, pageId })
+    expect(await answerCard('delete-comment', { seqNumber: 2, pageId })).toContain('#2')
+    resetTurnBudget()
+    await answerCard('delete-comment', { seqNumber: 1, pageId })
+    await refused('delete-comment', { seqNumber: 1 })
+  })
+
+  it('a refusal without a card holds no more than the no did', async () => {
+    const set = fake.penpot.library.local.tokens.addSet({ name: 's' })
+    for (const name of ['a', 'b', 'c']) set.addToken({ type: 'color', name, value: '#111111' })
+    const tokens = (...tokensToRemove) => ['modify-tokens-set', { setId: set.id, tokensToRemove }]
+    await answerCard(...tokens('a', 'b'))
+    const said = declinedWatch()
+    const message = await refused(...tokens('b', 'c'))
+    expect(message).toContain('already declined "b" in this turn')
+    expect(message).toContain('Not declined: "c"')
+    expect(said({ message: '' }).declinedByUser).toEqual(['Delete the tokens "a", "b" from set "s".'])
+    expect(await answerCard(...tokens('c'))).toBe('Delete the tokens "c" from set "s".')
+  })
+
+  it('a no on a board covers the originals its card named, and no other', async () => {
+    const holder = fake.penpot.createBoard()
+    holder.name = 'Screen'
+    const logo = fake.penpot.createBoard()
+    logo.name = 'Logo'
+    const made = fake.penpot.library.local.createComponent([logo])
+    holder.appendChild(logo)
+    await answerCard('delete-shape', { shapeId: holder.id })
+    expect(await refused('delete-component', { componentId: made.id })).toContain('"Logo"')
+    expect(await answerCard('delete-component', { componentId: component })).toContain('"Button"')
   })
 })
 
