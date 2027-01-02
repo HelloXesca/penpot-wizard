@@ -246,6 +246,7 @@ penpot.ui.onMessage(async (message) => {
     normalizedResponse.payload = {};
   }
 
-  penpot.ui.sendMessage(normalizedResponse);
+  // SRS-45 FR-1.2: the plugin may have been closed meanwhile, and then `penpot` is deleted
+  globalThis.penpot?.ui.sendMessage(normalizedResponse);
 });
 

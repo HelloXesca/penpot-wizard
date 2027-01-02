@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-45
 **Title:** What happens when the user closes the plugin, idle or during a write
-**Version:** 0.1
-**Status:** For review. Nothing of it is built. The formal model passes (§6). The repair was tried outside Penpot, in the SES library (§1)
+**Version:** 0.2
+**Status:** For review. Built (part 6.47); the unit tests and the formal model pass (§6, §8). The checks in Penpot (AC-5 to AC-7) are not done
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (FR-4.7, FR-4.8 and §16.6, the protection against scripts), SRS-37 (FR-5.3, the cut run)
@@ -62,7 +62,7 @@
 
 ### NFR
 
-- **NFR-1** `plugin.js` does not grow: 53 bytes less, counted by replacing the three places in the built file (67 less for the lock, 14 more for the other two).
+- **NFR-1** `plugin.js` does not grow: as built it is 46 bytes smaller (§8).
 
 ### What the lock protects, and what is given up
 
@@ -102,6 +102,7 @@ So the rules of the wait stay the same, but it can come up more often: in the se
 
 **Known misses:**
 
+- A tool (not a script) that writes in several steps and waits between them was not tried; only the image upload was.
 - Cause 2 in other leftover code than the last answer. None was seen in the four cases that were tried.
 - What a write has drawn before the close stays, as today.
 - When the panel reloads itself, Penpot runs the plugin again in the same place, where our start has deleted `setTimeout`. This was read in the source, not tried, and is not part of this SRS.
@@ -135,23 +136,42 @@ So the rules of the wait stay the same, but it can come up more often: in the se
 | FR-3.1 | `nothing_begun_after` | No block is begun after the close | `G_FRESH` |
 | FR-3.2 | `open_block_is_marked` | A block that is open after the close has its mark | `G_MARK` |
 
+**Also not covered by the model:** a script that goes on through the `penpot` it already holds (§7, fourth line). AC-3 tests it.
+
 **Commands**
 
 - `npm run test:formal:srs45` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
 - `npm run test:formal:srs45:mutants`: each of the 5 guards off must break its invariant, and 5 witnesses must be reached (closed idle; closed while a script waits to begin; closed inside its block; a left block with its mark; opened again while the old block is open).
 
-**Result, 2 January 2027, Quint 0.33.0:** no violation found (seed `0xb0526a2604d2e6c5`). Mutants: 0 problems, 5 of 5 broke their invariant and 5 of 5 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code, SES or Penpot follows them.
+**Result, 2 January 2027, Quint 0.33.0, after the build:** no violation found (seed `0xde257b4d258b092c`). Mutants: 0 problems, 5 of 5 broke their invariant and 5 of 5 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code, SES or Penpot follows them.
 
 **Not covered by the model:** whether a script can get the global object (FR-2.3: AC-2, AC-7; the model takes it as given); the freeze, the deleted names and the pre-scan (FR-2.2: AC-2, and `srs3_hardening.qnt` for the order, which does not change); opening other plugins (FR-1.3: AC-5, AC-6); the wait after opening again (`srs37_cut_run.qnt`); several tools at once; the size (NFR-1: AC-4).
 
 ## 7. Order of work
 
-One part (6.47), no spike: cause 1 is proven. Three lines:
+One part (6.47), no spike: cause 1 is proven. Four lines; the fourth was found while building:
 
 | File | Today | New | For |
 |---|---|---|---|
 | `src/plugin/script/hardening.js`, line 297 | `if (d.writable \|\| d.configurable) defineProperty(g, name, { value: d.value, writable: false, configurable: false, enumerable: d.enumerable });` | `if (d.writable) defineProperty(g, name, { ...d, writable: false });` | FR-1.1, FR-2.1 |
 | `src/plugin/plugin.js`, line 249 | `penpot.ui.sendMessage(normalizedResponse);` | `globalThis.penpot?.ui.sendMessage(normalizedResponse);` | FR-1.2 |
 | `src/plugin/script/scriptRunner.js`, line 606 | `const history = penpot.history;` | `const history = getPenpot().history;` | FR-3.1 |
+| `src/plugin/script/scriptRunner.js`, the guarded penpot of a run | `runToken: () => run.live,` | `runToken: () => run.live && !!getPenpot(),` | FR-1.2, AC-3 |
+
+**Why the fourth line.** A script that waits inside its block (`await penpot.waitForLayoutUpdate()`) holds its guarded `penpot` still. With the three lines only, it went on after the close and drew a shape: seen in the unit test with the fake Penpot. Every use of that `penpot` now asks first whether the plugin is still open.
 
 The comments at the head of `hardening.js` ("made non-writable and non-configurable") and SRS-3 §16.6 are changed with it. First the tests of AC-2 on today's code, then the repair, then AC-5 to AC-7 in Penpot.
+
+## 8. Results of part 6.47, 2 January 2027
+
+| Check | Result |
+|---|---|
+| AC-1, `pluginBundle.test.js` | Before the repair both cases failed, one with "Cannot delete property 'Object'". After it: all 51 names are deleted, and the 32 locked ones cannot be written |
+| AC-2, `NAME_LOCK_SCRIPTS` (`escapeCorpus.js`), 22 scripts, each with and without the pre-scan | Pass before and after: no locked name changed, no script got the global object. The `this` cases are split into 14 scripts |
+| AC-3, `pluginBundle.test.js` | Closed before the block, in it, for the save, with a script that waits itself (keep and rollback) and during an image upload (answer and failure): no error, no answer, nothing written or begun after the close. Each of the four lines of §7, put back alone, makes at least one case fail; for the first, AC-1 does |
+| AC-4 | `plugin.js` 408,546 bytes before, 408,500 after, 46 less; 1,100 bytes of 409,600 are free |
+| Security suite | Passes; no entry added to its known gaps |
+| In SES (the library of §1), built plugin before and after, AC-2 scripts without the pre-scan and the constructor way | No name changed and no script got the global object, before and after. The constructor way: "is not a valid constructor". Penpot's loop: 14 of 51 names before, 51 of 51 after. This is not AC-7, which is in Penpot |
+| Formal (AC-8) | `test:formal:srs45` and its mutants pass (§6) |
+
+AC-2 says "new cases in `escapeCorpus.js`". They are there, in a list of their own: the security suite runs in the realm of vitest, which has no lock, so `pluginBundle.test.js` runs them in the built plugin, which has it.
