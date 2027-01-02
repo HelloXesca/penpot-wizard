@@ -256,7 +256,7 @@ Added on 1 January 2027 by the two rules in section 4. The undo and saving spike
 | 6.24 | Small spike: donut chart, page check that misses what was asked, hidden shapes, **Change home** | SRS-37 U-5, U-7, U-8, U-9 |
 | 6.25 | An agent reads at most 24,000 characters of a page at a time | SRS-37 U-12 |
 | 6.26 | A script of an agent deletes nothing without asking. After 6.21 | SRS-38 |
-| 6.27 | Spike: find texts that lost the link to their library style | SRS-39 |
+| 6.27 | Spike: find texts that lost the link to their library style. **Done on 2 January 2027:** they can be repaired, but the plugin cannot find them by itself; only a file that the user downloads shows them. No repair part. The product owner decides (SRS-39 D-1, D-2) | SRS-39 |
 | 6.28 | A text that is made bigger keeps its words inside the box. Starts with a short trial in Penpot | SRS-40 |
 | 6.29 | Repair of fast edits: large boards, the reason when the agent gets the request, texts of drawn screens. After 6.20 | SRS-34 FR-11 |
 | 6.30 | Repair: changing a text no longer resets its line height to 1. Found on 1 January 2027, in the code since February 2026. Built first | SRS-10 FR-1.10 |

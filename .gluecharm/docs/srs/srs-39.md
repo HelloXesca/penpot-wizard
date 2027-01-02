@@ -104,13 +104,14 @@ Part 6.27, 2 January 2027, real Penpot 2.20.2, no model, $0. The test file had r
 |---|---|---|
 | (a) Does `validate()` report a wrong link? | **No.** 0 errors with all five in the file | 3 of 3 |
 | (b) Does the export of the plugin work? | **No.** `currentFile.export` fails with "No matching clause", for `penpot` and for `zip` | 13 tries, none worked |
-| (c) Does the file that the user downloads hold the links? | **Yes.** The `.penpot` file shows all 12 texts with `typographyRefId` and `typographyRefFile`. Whether the ids of the texts are those of the open file is not recorded | 1 of 1 |
+| (c) Does the file that the user downloads hold the links? | **Yes.** The `.penpot` file shows all 12 texts with `typographyRefId` and `typographyRefFile`. They were found by the ids that they have in the open file | 1 of 1 |
 | (d) Does `applyToText` repair a text? | **Yes.** The link is right, box and size stay the same, one undo takes it back. The link of a part is repaired too | 3 of 3 |
 | (d) Does the text then follow the library? | **Yes.** Right and repaired texts follow a change of the library, wrong ones do not | 3 of 3 |
 | (e) Is the raw `applyTypography` on a part also wrong? | **Yes** | 2 of 2 |
 
 **Also seen**
 
+- **A half-wrong text followed a change of the library as a whole,** its wrong part too. The link of that part stayed wrong.
 - **The repair takes away changes made by hand.** A text with the size 40 went back to the 28 of its style (3 of 3). This is the case of FR-3.3.
 - **New links are right.** `applyTypography` in a script of an agent, which now goes through the style, 3 of 3. `applyToTextRange` on a part, 3 of 3.
 - **Later changes keep a right link,** each with one exact undo, 3 of 3 each: new words by a tool and by a script, the size of a whole text and of a part, `replace-color`, a clone, and a component with its copy. `flatten` makes a path of the text, so the link ends there; one undo brings back the text and its link.
@@ -132,10 +133,10 @@ Part 6.27, 2 January 2027, real Penpot 2.20.2, no model, $0. The test file had r
 ## 6. Acceptance criteria
 
 - **AC-1** Unit tests: every way of the plugin that puts a style on a text, and a script with `applyTypography` on a text and on a part, with a style of a connected library: the library's id is saved, or the script is refused. In Penpot without a model, 5 of 5, read in the file's data. Covers FR-1. **Unit tests pass** (`deletions.test.js` for scripts). **In Penpot partly:** scripts and parts of a text were right, 3 of 3 each (§4.1); 5 of 5 was not run.
-- **AC-2** The answers (a) to (e) of the spike are written here, with the version of Penpot and the number of tries. Covers FR-4. **Met,** 2 January 2027 (§4.1), except whether the ids in the downloaded file are those of the open one.
+- **AC-2** The answers (a) to (e) of the spike are written here, with the version of Penpot and the number of tries. Covers FR-4. **Met,** 2 January 2027 (§4.1).
 - **AC-3** *(only if D-1 is yes, as AC-4 and AC-5)* Unit tests on data with right, wrong and mixed links, equal texts without a style, a style that is gone and one that is in two libraries; and a read that is cut off. Covers FR-2.
 - **AC-4** Unit tests: no write without a click; a text edited after the read; a text whose look would change, chosen and not chosen; a write that Penpot ignores. Covers FR-3.1 to FR-3.4.
-- **AC-5 (in Penpot, no model)** First: the ids of the texts in a downloaded file are those of the open file. Then a file with 20 wrong texts made by the released code: all are found and repaired, one undo brings them back, and after a new change in the library the repaired ones follow, 5 of 5. Covers FR-2, FR-3.
+- **AC-5 (in Penpot, no model)** A file with 20 wrong texts made by the released code: all are found and repaired, one undo brings them back, and after a new change in the library the repaired ones follow, 5 of 5. Covers FR-2, FR-3.
 - **AC-6** If FR-5 is built: in Penpot, chosen texts are linked again and follow the next change, 5 of 5, and no text says "checked". Covers FR-5.
 - **AC-7** The release notes hold the sentence of FR-6.1, and a person followed its steps once in Penpot. Covers FR-6.
 - **AC-8 (formal)** The commands of §7 pass. Covers the requirements in its table.
