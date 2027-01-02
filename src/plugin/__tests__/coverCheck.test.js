@@ -179,3 +179,85 @@ describe('SRS-44 FR-2: through the tools and the script', () => {
     expect(endRun([bg]).place).toBeUndefined()
   })
 })
+
+describe('SRS-44 FR-2.1: which layers count', () => {
+  const put = (ids, values) => ids.forEach((id) => Object.assign(fake.record(id), values))
+
+  it('at least half of the older layers', () => {
+    put(old.slice(0, 24), { y: 2000 })
+    expect(made(add(recipe))).toEqual({})
+    put(old.slice(0, 1), { y: 20 })
+    expect(made(add(recipe)).covered.count).toBe(23)
+  })
+
+  it('only those that lie wholly below', () => {
+    put(old.slice(0, 24), { x: 380 }) // 30 wide: sticks out
+    expect(made(add(recipe))).toEqual({})
+    put(old.slice(0, 1), { x: 10 })
+    expect(made(add(recipe)).covered.count).toBe(23)
+  })
+
+  it('NFR-2: the first 50 layers of a write are looked at', () => {
+    const small = Array.from({ length: 50 }, () => add(recipe, 'rect', { x: 10, y: 10, width: 5, height: 5 }))
+    const bg = add(recipe)
+    noteScriptCreated([...small, bg])
+    expect(covered([...small, bg])).toEqual({})
+    expect(covered([...small.slice(1), bg]).covered?.id).toBe(bg)
+  })
+})
+
+describe('SRS-44 FR-2.2: which board lies below', () => {
+  it('not a board made in this turn', () => {
+    noteScriptCreated([recipe])
+    expect(made(onPage(0, 0, 390, 844))).toEqual({})
+    beginTouched({ turnId: 500 })
+    expect(made(onPage(0, 0, 390, 844)).over.screen.id).toBe(recipe)
+  })
+
+  it('not a hidden one', () => {
+    fake.record(recipe).hidden = true
+    expect(made(onPage(0, 0, 390, 844))).toEqual({})
+    fake.record(recipe).hidden = false
+    expect(made(onPage(0, 0, 390, 844)).over.screen.id).toBe(recipe)
+  })
+
+  it('one of at least 320 x 480', () => {
+    const low = onPage(1200, 0, 300, 400)
+    fake.childOf(low, 'rect')
+    expect(made(onPage(1000, 0, 390, 844))).toEqual({})
+    Object.assign(fake.record(low), { width: 320, height: 480 })
+    expect(made(onPage(1000, 0, 390, 844)).over.screen.id).toBe(low)
+  })
+
+  it('the middle of the old one in the new one is enough', () => {
+    expect(made(onPage(150, 0, 1000, 844)).over?.screen.id).toBe(recipe)
+  })
+
+  it('the middle of the new one in the old one is enough', () => {
+    const wide = onPage(2000, 0, 1400, 900)
+    fake.childOf(wide, 'rect')
+    expect(made(onPage(2250, 0, 390, 844)).over?.screen.id).toBe(wide)
+  })
+})
+
+describe('SRS-43 FR-1.1, SRS-44 FR-2.3: the layers a script made inside its parts', () => {
+  it('a new group that holds only such layers is named when it is off its screen', () => {
+    const lost = () => {
+      const g = add(recipe, 'group', { name: 'Card', x: 30, y: 2000, width: 20, height: 20, fills: [] })
+      return [g, add(g, 'rect', { x: 30, y: 2000, width: 20, height: 20, fills: [] })]
+    }
+    beginRun()
+    const [g, child] = lost()
+    noteScriptCreated([g])
+    expect(endRun([g], 'ok', undefined, [child]).place?.off.map((o) => o.id)).toEqual([g])
+  })
+
+  it('they are not older layers of the screen', () => {
+    beginRun()
+    const bg = add(recipe)
+    noteScriptCreated([bg])
+    expect(endRun([bg], 'ok', undefined, old).place).toBeUndefined()
+    beginRun()
+    expect(endRun([bg]).place.covered.count).toBe(46)
+  })
+})
