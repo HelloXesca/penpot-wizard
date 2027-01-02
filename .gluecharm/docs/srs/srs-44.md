@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-44
 **Title:** Where a new screen goes when another screen is selected
-**Version:** 0.1
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Version:** 0.2
+**Status:** For review. Built (part 6.46), not yet tried in Penpot (AC-5 to AC-8). The formal model passes (§6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-12 (the selection in a message), SRS-15 (what the agent made in a turn), SRS-34 (FR-3.3 free place, FR-6.2 size of a request), SRS-42 (the same way of telling the agent)
@@ -43,24 +43,24 @@
 
 ## 3. Requirements
 
-**Screen:** a board directly on the page with at least one layer in it. **Older layer:** a visible layer that was there before this turn.
+**Screen:** a board directly on the page with at least one layer in it. **Older layer:** a visible layer directly in the screen that the agent made neither in this turn nor with this write.
 
 ### FR-1: What the agent knows before it draws
 
 - **FR-1.1** In the message, the line of a selected board that lies directly on the page also says how many layers are directly in it: `- "Recipe" (board, id …, 46 layers in it)`. The number is read when the selection is read (SRS-12 FR-1).
 - **FR-1.2** It never says that a board is empty. The number is from the moment of the selection, and the user may have drawn in the board since. With no layers, or when it cannot be read, the line stays as it is today.
-- **FR-1.3** The common instructions get one short sentence after the rule about the selection: "A new screen gets its own board, or an empty selected one." This is for every agent, also those that are called by another one.
+- **FR-1.3** When a selected board on the page has layers, the selection block of the message gets one sentence after its list: "A new screen gets its own board, not a selected one that has layers." It is in the message and not in the common instructions, as the Designer's request has no room for it (NFR-1). So it reaches every agent, also those that are called by another one. An empty selected board gets no sentence.
 
 ### FR-2: What the answer says when it happens all the same
 
-- **FR-2.1 Covered.** When a tool of an agent or a script (both engines) puts a solid layer into a screen that fills at least half of it, and at least half of the older layers directly in it, and at least 3, lie wholly below that layer, the answer says so: the id and name of the screen, and how many older layers are covered.
-- **FR-2.2 Board over board.** When an agent makes a board directly on the page, of at least 320 x 480 px, and it overlaps a screen of at least that size, the answer names both.
+- **FR-2.1 Covered.** When a tool of an agent or a script (both engines) puts a solid layer into a screen that fills at least half of it (a rectangle or a board that it made, directly in the screen, not hidden, with opacity of at least 0.99 and a fill of at least 0.99: a colour, a gradient or an image), and at least half of the older layers directly in it, and at least 3, lie wholly below that layer, the answer says so: the id and name of the screen, and how many older layers are covered.
+- **FR-2.2 Board over board.** When an agent makes a board directly on the page, of at least 320 x 480 px, and it lies over a visible screen of at least that size that it did not make in this turn, the answer names both. **Over:** the middle of one lies in the other. SRS-42 names no board as a loose part (its FR-2.3), so no second, contrary advice is given.
 - **FR-2.3 Quiet** are:
   - a see-through layer, such as the dark layer behind a dialog, and a layer that lies below the older ones, such as a background;
   - layers that the agent made in this turn;
-  - a new board that wholly holds the other one (a backdrop or a section), or that is smaller than the size above (a dialog);
+  - a new board that wholly holds the other one and is at least 1 px larger in width or height (a backdrop or a section), or that is smaller than the size above (a dialog);
   - what the user does by hand.
-- **FR-2.4** The answer gives the free place of SRS-34 FR-3.3, read after the write, and what to do. For covered layers: "If the user asked for a new screen, make a board at x, y, move your layers into it and give this board its old name again. If you are to change this screen, go on." For a board over a board: move it to x, y unless it is meant.
+- **FR-2.4** The answer gives the free place of SRS-34 FR-3.3, read after the write, and what to do. For covered layers: "If the user asked for a new screen, make a board at x, y, move your layers into it and, if you renamed this board, give it its old name again. If you are to change this screen, go on." For a board over a board: move it to x, y unless it is meant.
 - **FR-2.5** Once for each board in a turn, so that an agent that redesigns a screen is not told again with every script.
 
 ### FR-3: What does not change
@@ -70,12 +70,14 @@
 
 ### NFR: Limits
 
-- **NFR-1 Size of a request.** The sentence of FR-1.3 is at most 60 characters. The Designer then is at about 59,960 of 60,000 (59,902 in SRS-42 §8). If it does not fit when it is built, something else in the common instructions is made shorter; the limit is not raised.
-- **NFR-2 Time.** At most 10 ms more to read a selection of 50 boards, and 50 ms more for an answer, on a screen with 400 layers and on a page with 100 boards. Older layers are read only when the write made a solid layer that fills at least half of the screen. No new wait, and no model is called.
+- **NFR-1 Size of a request.** No instruction and no tool description grows (FR-1.3), so the Designer stays at 59,902 of 60,000 (SRS-42 §8). The sentence of FR-1.3 is at most 70 characters of a message.
+- **NFR-2 Time.** At most 10 ms more to read a selection of 50 boards, and 50 ms more for an answer, on a screen with 400 layers and on a page with 100 boards. Older layers are read only when the write made a solid layer that fills at least half of the screen. Of a write that makes more than 50 layers, the first 50 are looked at. No new wait, and no model is called.
 - **NFR-3 Size of the plugin.** At most 1.5 KB more in `plugin.js`. Together with SRS-43 (2 KB) this leaves about 1.7 KB of the 5,200 bytes left after part 6.44. The words of a script's answer are made in the panel.
 - **NFR-4 Length.** At most 600 characters in an answer, with names cut at 40 characters.
 
 **What is enforced, honestly:** nothing stops the agent. FR-1 makes the right way likely, and FR-2 makes the wrong way visible to the agent in the same turn. Whether a model then does the right thing is measured (AC-5 to AC-7), not proven.
+
+**One screen, once:** FR-2.5 counts the screen that is named. A screen that was named as covered is not named again in that turn for a board over it, and the other way round.
 
 ## 4. Decisions
 
@@ -87,13 +89,15 @@
 | D-4 | Draw into an empty selected board? | Yes. The user has most likely made it for that | Open |
 | D-5 | Say it also when a board that has layers is renamed? | No. Renaming is common and harms nothing by itself | Open |
 
-**False alarms that remain:** a redesign that puts a new background over the old content is told once per turn. The words "if you are to change this screen, go on" are for this case. A board put over a screen on purpose, as large as that screen, is named once.
+**False alarms that remain:** a redesign that puts a new background over the old content is told once per turn. The words "if you are to change this screen, go on" are for this case. A board put over a screen on purpose, as large as that screen, is named once. So is a background that a tool puts on top first and sends back after: the words "if you are to change this screen, go on" cover it.
 
 **Known misses:**
 
 - A screen drawn over another one without a large solid layer, piece by piece, or with its layers in a group. FR-1 is then the only help, and `check-layout` if it is called. Whether the seen run had such a background is not in the report.
 - A new screen in an old one that has fewer than 3 layers, or whose layers are all in one group.
 - A selected layer inside a screen: the message does not say that its screen is full.
+- The number of layers is from the moment of the selection.
+- A large layer after the first 50 layers that one write makes (NFR-2).
 - An agent that is told and goes on all the same.
 
 ## 5. Acceptance criteria
@@ -131,8 +135,20 @@
 
 **Result, 2 January 2027, Quint 0.33.0:** no violation found (seed `0x3a364db22fa81965`). Mutants: 0 problems, 10 of 10 broke their invariant and 5 of 5 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code, Penpot or a model follows them.
 
+**Run again for part 6.46, 2 January 2027, Quint 0.33.0:** `npm run test:formal:srs44`: no violation (seed `0x5aba6f5e56d1722e`, 20,000 traces of 30 steps). `test:formal:srs44:mutants`: 0 problems, 10 of 10 mutants and 5 of 5 witnesses. The model did not change.
+
 **Not covered by the model:** the sentence of FR-1.3 and whether an agent follows it or the answer (AC-5 to AC-7); the numbers of FR-2.1 and FR-2.2 (half, 3 layers, 320 x 480) and the shape of an overlap, as boards are places on a line and a layer covers all or nothing (AC-2, AC-3); backdrops and dialogs (FR-2.3: AC-3); the words (FR-2.4: AC-2); the two engines and the tools (AC-2); FR-3.2 and the undo steps (AC-4); all limits (NFR-1 to NFR-4: AC-2, AC-4, AC-8).
 
 ## 7. Order of work
 
-One part (6.46), no spike: each cause in the code is proven, and the one that is assumed is tested first (AC-5 on the build of today, 4 runs). If a new screen goes wrong there also with nothing selected, D-2 is looked at again before anything is built. Then FR-1 (`src/plugin/selection.js`, `src/utils/selectionContext.js`, one sentence in `src/assets/tools/agentsTools.js`). Then FR-2, beside SRS-42 in `endRun` and with the rule of SRS-43 in the gate, so after part 6.45; the free place comes from `freePlace` in `src/plugin/pageSummary.js`. SRS-12 FR-5.1 and FR-5.3 get a line that points here.
+One part (6.46), no spike: each cause in the code is proven, and the one that is assumed is tested first (AC-5 on the build of today, 4 runs). If a new screen goes wrong there also with nothing selected, D-2 is looked at again before anything is built. Then FR-1 (`src/plugin/selection.js`, `src/utils/selectionContext.js`, the sentence of FR-1.3 in the selection block). Then FR-2, beside SRS-42 in `endRun` and with the rule of SRS-43 in the gate, so after part 6.45; the free place comes from `freePlace` in `src/plugin/pageSummary.js`. SRS-12 FR-5.1 and FR-5.3 get a line that points here.
+
+## 8. Result (part 6.46)
+
+**Built:** the number of layers in `src/plugin/selection.js`, `src/stores/canvasSelectionStore.js` (it dropped the field) and `src/utils/selectionContext.js`; the rule in `src/plugin/coverCheck.js`, called by the gate through `src/plugin/offScreen.js` and by `endRun`; the words in `src/utils/placeNotes.js`.
+
+**Unit tests:** `coverCheck.test.js` 20 (AC-2, AC-3, AC-4), `offScreenRun.test.js` 2 more (AC-2, both engines), `selection.test.js` 5 more and `selectionContext.test.js` 3 more (AC-1). `requestSize.test.js` passes unchanged.
+
+**Size:** `plugin.js` 406,840 bytes before this part, 408,527 after (1,687 more; 1,073 free). NFR-3 (1.5 KB) is not met, by about 150 bytes. The Designer's request is unchanged.
+
+**Not done:** the 4 runs on the build before (AC-5, first half), AC-5 to AC-8, so the times of NFR-2 are not measured.

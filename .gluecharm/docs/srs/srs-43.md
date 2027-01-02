@@ -150,4 +150,6 @@ One part (6.45), no spike: the cause is proven. First the rule as one function, 
 
 **Size:** `plugin.js` 404,316 bytes before, 406,840 after (2,524 more; 2,760 free). The code of this part takes more than the 2 KB of NFR-4. About 1,600 bytes more are paid by leaving the empty tool descriptions out of the plugin build (`scripts/stripToolTexts.js`; the tool factories take a missing description). So NFR-4 is not met. The hint of FR-1.3 and the advice of `off-screen` are made in the panel to save space.
 
+**With part 6.46** (same files): the SRS-43 model was run again, no violation (seed `0x622ef53653cc9187`), mutants 0 problems.
+
 **Not done:** AC-6 and AC-7 (in Penpot), so the times of NFR-3 are not measured.
