@@ -56,8 +56,9 @@ const truthy = (v, ...args) => (typeof v === 'function' ? !!v(...args) : !!v);
 export async function runGated(type, payload, handler, meta = {}) {
   let input = payload;
   // SRS-15 R-1: a request the panel sends for its own UI (Show on a finding) must not take the
-  // rollback notice that belongs to the agent's next tool result (FR-12.3).
-  const withNotice = payload?.fromPanel === true ? (r) => r : takeNotice;
+  // rollback notice that belongs to the agent's next tool result (FR-12.3). Nor does a call inside a script, whose
+  // reply the agent may never see.
+  const withNotice = payload?.fromPanel === true || outerUndoOpen() ? (r) => r : takeNotice;
 
   if (meta.pageWrite) {
     const refusal = checkPageWrite(pageIdOf(payload));

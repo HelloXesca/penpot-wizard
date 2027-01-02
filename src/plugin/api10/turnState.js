@@ -21,6 +21,8 @@ const fresh = () => ({
 });
 
 let state = fresh();
+let rollbacks = 0; // for a script to tell whether one happened while it ran; never reset
+export const rollbackCount = () => rollbacks;
 
 export const getTurnState = () => ({ ...state });
 
@@ -66,14 +68,16 @@ export function markPageContextChanged() {
 }
 
 export function noteRollback() {
+  rollbacks += 1;
   state.rollbackNotice = !state.rollbackTold;
   state.rollbackTold = false;
   markPageContextChanged();
 }
 
-/** FR-12.3: a script's own answer says that Penpot undid its changes, so the notice does not say it again. */
-export function noteRollbackTold() {
-  if (!takeRollbackNotice()) state.rollbackTold = true;
+/** FR-12.3: a script's own answer says it. `came`: the event is here already, else the notice it brings is dropped. */
+export function noteRollbackTold(came) {
+  takeRollbackNotice();
+  state.rollbackTold = !came;
   markPageContextChanged();
 }
 

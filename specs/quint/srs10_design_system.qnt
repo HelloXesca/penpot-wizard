@@ -550,47 +550,79 @@ module srs10_modify {
   val inv_keepsUngiven = not(lost)
 }
 
-// SRS-10 FR-12.3: a script whose save Penpot rolled back says so itself. A module of its own: one rollback, and the
-// contentrollback event, the script's answer and later tool calls in any order.
+// SRS-10 FR-12.3: a script says itself that Penpot took changes back. A module of its own: one rollback, whose
+// contentrollback event comes before, during or after the run (or before the save is refused), and gated tool calls,
+// from the chat between runs and from the script during one.
 module srs10_rollback {
   val G_TOLD = true         // false: the event adds the notice although the script's answer said it
+  val G_SEEN = true         // false: the answer drops the next notice also when the event is here already
+  val G_COUNT = true        // false: only a refused save counts, not the event seen while the script ran
+  val G_HOLD = true         // false: a call inside a script takes the notice, which the agent may never see
 
+  var phase: int            // 0 before the run, 1 running, 2 answered
   var pending: bool         // the notice is due on the next tool result
-  var told: bool            // the answer said it, and the event has not come
+  var told: bool            // the next event's notice is to be dropped
   var evented: bool
-  var answered: bool
-  var repeated: bool        // ghost: a notice after the script's answer
+  var inRun: bool           // the event came while the script ran
+  var refused: bool         // the save was refused as rolled back
+  var agentTold: bool       // ghost: something the agent sees said it
+  var repeated: bool        // ghost: a notice after the script's answer had said it
   var failed: bool          // ghost: the answer was not a success
 
-  action init = all { pending' = false, told' = false, evented' = false, answered' = false, repeated' = false, failed' = false }
+  action init = all {
+    phase' = 0, pending' = false, told' = false, evented' = false, inRun' = false, refused' = false,
+    agentTold' = false, repeated' = false, failed' = false,
+  }
+
+  action start = all {
+    phase == 0,
+    phase' = 1,
+    pending' = pending, told' = told, evented' = evented, inRun' = inRun, refused' = refused,
+    agentTold' = agentTold, repeated' = repeated, failed' = failed,
+  }
 
   action event = all {
     not(evented),
     evented' = true,
-    pending' = (not(told and G_TOLD) or pending),
+    inRun' = (phase == 1),
+    pending' = (pending or not(told and G_TOLD)),
     told' = false,
-    answered' = answered, repeated' = repeated, failed' = failed,
+    phase' = phase, refused' = refused, agentTold' = agentTold, repeated' = repeated, failed' = failed,
   }
 
   action answer = all {
-    not(answered),
-    answered' = true,
-    failed' = true,
-    pending' = false,
-    told' = (not(pending) and not(evented)),
-    evented' = evented, repeated' = repeated,
+    phase == 1,
+    nondet any_ = Set(true, false).oneOf()
+    val rej = any_ and (inRun or not(evented))   // a rollback from before the run refuses no save of this one
+    val undone = rej or (inRun and G_COUNT)
+    all {
+      phase' = 2,
+      refused' = rej,
+      failed' = undone,
+      agentTold' = (agentTold or undone),
+      pending' = (pending and not(undone)),
+      told' = (if (undone) not(inRun and G_SEEN) else told),
+    },
+    evented' = evented, inRun' = inRun, repeated' = repeated,
   }
 
   action call = all {
-    pending' = false,
-    repeated' = (repeated or (answered and pending)),
-    told' = told, evented' = evented, answered' = answered, failed' = failed,
+    val held = phase == 1 and G_HOLD
+    val seen = phase != 1 and pending
+    all {
+      pending' = (pending and held),
+      agentTold' = (agentTold or seen),
+      repeated' = (repeated or (seen and refused)),
+    },
+    phase' = phase, told' = told, evented' = evented, inRun' = inRun, refused' = refused, failed' = failed,
   }
 
-  action step = any { event, answer, call }
+  action step = any { start, event, answer, call }
 
   val inv_saidOnce = not(repeated)
-  val inv_failsWhenUndone = answered implies failed
-  val inv_nothingLeftUntold = (evented and not(answered) and not(pending)) implies not(told)
-  val all_rollback = and { inv_saidOnce, inv_failsWhenUndone, inv_nothingLeftUntold }
+  val inv_failsWhenUndone = (phase == 2 and (inRun or refused)) implies failed
+  // every rollback is told at least once: said already, or still due
+  val inv_told = (evented and phase != 1) implies (agentTold or pending)
+  val inv_nothingDropped = told implies not(evented)
+  val all_rollback = and { inv_saidOnce, inv_failsWhenUndone, inv_told, inv_nothingDropped }
 }

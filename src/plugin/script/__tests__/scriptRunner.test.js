@@ -757,6 +757,7 @@ describe('SRS-10 FR-12.3, SRS-3 FR-4.12: a script whose changes Penpot rolled ba
   const gated = () => runGated('X', {}, async () => ({ success: true, message: 'ok', payload: {} }), {})
   const rolledBack = (arrives) => {
     fake.penpot.waitForSave = () => {
+      for (const shape of [...fake.penpot.currentPage.root.children]) shape.remove() // as Penpot does
       if (arrives) noteRollback()
       return Promise.reject(new Error('Changes were rolled back'))
     }
@@ -780,7 +781,7 @@ describe('SRS-10 FR-12.3, SRS-3 FR-4.12: a script whose changes Penpot rolled ba
     expect(out.saved).toBe(false)
     expect(out.error.message).toMatch(NOTICE)
     expect(out.error.message).toContain('Read the page again')
-    expect(out.error.hint).toContain('do not use ids from this run')
+    expect(out.error.hint).toContain('only if the page still has it')
     expect(out.createdShapeIds).toEqual([])
     expect(out.stats.createdCount).toBe(0)
     expect(out.result).toBeUndefined()
@@ -805,4 +806,71 @@ describe('SRS-10 FR-12.3, SRS-3 FR-4.12: a script whose changes Penpot rolled ba
       const res = await createScriptRunner({ tools: stubTools() }).handleScriptRun(payloadFor('return 1', { limits: { saveWaitMs: 50 } }))
       expect(res.payload).toMatchObject({ ok: true, result: 1, saved })
     })
+})
+
+describe('SRS-10 FR-12.3: a rollback while the script runs, and what is still there', () => {
+  const NOTICE = /Penpot undid recent changes/
+  const ok = async () => ({ success: true, message: 'ok', payload: {} })
+  const tools = () => [...stubTools(),
+    { id: 'get-page-opened', inputSchema: z.object({}), function: async () => ({ success: true, message: 'ok', payload: { openedPage: { id: 'gone-page', from: 'p' } } }) },
+    { id: 'get-thing', inputSchema: z.object({}), function: () => runGated('X', {}, ok, {}) },
+    // the event comes while the script runs; with `gone`, Penpot takes away what was made so far
+    { id: 'get-event', inputSchema: z.object({ gone: z.boolean().optional() }), function: async ({ gone }) => {
+      if (gone) for (const s of [...fake.penpot.currentPage.root.children]) s.remove()
+      noteRollback()
+      return { success: true, message: 'ok', payload: {} }
+    } },
+  ]
+  const run = async (code) => {
+    const res = await createScriptRunner({ tools: tools() }).handleScriptRun(payloadFor(code))
+    return res.payload
+  }
+  beforeEach(() => {
+    resetTurnState()
+    beginTurn({})
+  })
+  afterEach(() => resetTurnState())
+
+  it('is not a success although the save works, also when an api call follows the event', async () => {
+    const out = await run('await api.createRectangle({ width: 10 }); await api.getEvent({ gone: true }); await api.getThing({}); const b = penpot.createBoard(); return b.id')
+    expect(out.ok).toBe(false)
+    expect(out.saved).toBe(true)
+    expect(out.error.message).toMatch(NOTICE)
+    expect(out.error.message).toContain('Some of what it made is still there')
+    expect(out.createdShapeIds).toEqual(fake.penpot.currentPage.root.children.map((s) => s.id))
+    expect(out.createdShapeIds).toHaveLength(1)
+    expect(out.result).toBeUndefined()
+    expect((await runGated('X', {}, ok, {})).payload.notice).toBeUndefined() // said once
+    noteRollback() // another one is told
+    expect((await runGated('X', {}, ok, {})).payload.notice).toMatch(NOTICE)
+  })
+
+  it('does not name a page that the rollback took away', async () => {
+    const out = await run('await api.getPageOpened({}); await api.getEvent({})')
+    expect(out.ok).toBe(false)
+    expect(out.openedPage).toBeUndefined()
+  })
+
+  it('a notice from before the run is not taken by an api call in the script', async () => {
+    noteRollback()
+    const out = await run('await api.getThing({}); return 1')
+    expect(out.ok).toBe(true)
+    expect((await runGated('X', {}, ok, {})).payload.notice).toMatch(NOTICE)
+  })
+
+  it('tells a script that only reads to read and run again', async () => {
+    const out = await run('await api.getEvent({}); await api.getThing({}); return penpot.currentPage.name')
+    expect(out.ok).toBe(false)
+    expect(out.error).toMatchObject({ rule: 'penpot-undid-read', message: 'Penpot undid recent changes in this file. Read the page again, then run this script again.' })
+    expect(out.createdShapeIds).toEqual([])
+  })
+
+  it('knows the rollback by its code, and leaves out the reports of gone work', async () => {
+    fake.penpot.waitForSave = () => Promise.reject(Object.assign(new Error('refused'), { code: 'rolled-back' }))
+    const out = await run('const t = penpot.createText("a long text that does not fit"); t.resize(1, 1); throw new Error("boom")')
+    expect(out.ok).toBe(false)
+    expect(out.error.message).toMatch(NOTICE)
+    expect(out.undo).toEqual({ grouped: false, rolledBack: false })
+    expect(out.textFit).toBeUndefined()
+  })
 })

@@ -59,7 +59,8 @@ export const RULE_HINTS = Object.freeze({
     'The api.* functions are not available here. Use the penpot object instead.',
   'code-too-large': 'Split the work into several smaller scripts.',
   'penpot-undid':
-    'Read the page before anything else, and do not use ids from this run. Do not run the same script again as it is.',
+    'Read the page before anything else, and use an id from this run only if the page still has it. Do not run the same script again as it is.',
+  'penpot-undid-read': 'This script changed nothing.',
 });
 
 // Engine error names that are already run-script types, plus aliases.
