@@ -2,6 +2,7 @@ import { z } from 'zod';
 import iconsCatalog from './iconsToolCatalog.json';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType, ToolResponse } from '@/types/types';
+import { tidy } from './pluginTool';
 
 const inputSchema = z.object({
   libraryId: z.string().describe('Icon library ID to use. This parameter is mandatory.'),
@@ -242,4 +243,4 @@ const list = [
 ];
 
 // The indentation of the texts above is not sent to the model.
-export const iconsTool = list.map((t) => ({ ...t, description: t.description?.replace(/\s+/g, ' ').trim() }));
+export const iconsTool = list.map(tidy);

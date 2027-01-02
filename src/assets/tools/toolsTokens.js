@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClientQueryType } from '@/types/types';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
+import { tidy } from './pluginTool';
 import {
   createTokensSetSchema,
   applyTokensSchema,
@@ -190,4 +191,4 @@ const list = [
 ];
 
 // The indentation of the texts above is not sent to the model.
-export const toolsTokens = list.map((t) => ({ ...t, description: t.description?.replace(/\s+/g, ' ').trim() }));
+export const toolsTokens = list.map(tidy);

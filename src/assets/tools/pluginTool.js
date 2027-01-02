@@ -4,6 +4,9 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 
 const LONG_TIMEOUT_MS = 60000;
 
+/** A description without the indentation of its source. The plugin build has no descriptions. */
+export const tidy = (t) => ({ ...t, description: t.description?.replace(/\s+/g, ' ').trim() });
+
 /**
  * @param {{ id: string, name: string, description: string, inputSchema: object, type: string,
  *           timeoutMs?: number, long?: boolean, toPayload?: (input) => object }} def
@@ -11,10 +14,10 @@ const LONG_TIMEOUT_MS = 60000;
  */
 export function pluginTool({ id, name, description, inputSchema, type, timeoutMs, long = false, toPayload }) {
   const ms = timeoutMs ?? (long ? LONG_TIMEOUT_MS : undefined);
-  return {
+  return tidy({
     id,
     name,
-    description: description?.replace(/\s+/g, ' ').trim(),
+    description,
     inputSchema,
     function: async (input) => {
       try {
@@ -24,5 +27,5 @@ export function pluginTool({ id, name, description, inputSchema, type, timeoutMs
         return { success: false, message: `${id} failed: ${message}`, payload: { error: message } };
       }
     },
-  };
+  });
 }
