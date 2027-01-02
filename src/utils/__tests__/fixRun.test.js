@@ -404,6 +404,15 @@ describe('SRS-34 AC-21 a check that cannot judge', () => {
     expect(result.outcomeUnknown).toBeUndefined()
   })
 
+  it('SRS-37 FR-5.3: Stop while the write waits after a cut run says stopped, not failed', async () => {
+    const w = world(goalScreen())
+    const send = async (type, payload) => (type === T.PLAN_WRITE ? { success: false, payload: { error: 'stopped', notSent: true } } : w.send(type, payload))
+    const result = await runAdjust({ shapeIds: ['sub1'], goal: 'bigger' }, { send, planOptions })
+    expect(result).toMatchObject({ status: 'stopped' })
+    expect(settles(w)).toEqual([])
+    expect(goalResultText(result)).toBe('Stopped. Nothing was changed.')
+  })
+
   it('SRS-34 AC-21: a write that was not answered in time says that its outcome is not known', async () => {
     const w = world(goalScreen())
     const send = async (type, payload) => (type === T.PLAN_WRITE ? { success: false, payload: { error: 'timeout', outcomeUnknown: true } } : w.send(type, payload))

@@ -7,7 +7,7 @@ import { actionId, needsPreview, textsOf, previewOf, refusalText, resultText } f
 import { fixNowBuilt } from '@/utils/fixNowSwitch';
 import { lintRuleIds } from '@/utils/guardrailRouting';
 import { effectiveIgnored } from '@/utils/reuseIgnore';
-import { fixNowText } from '@/assets/reviewTexts';
+import { FIX_NOW, fixNowText } from '@/assets/reviewTexts';
 import { ClientQueryType } from '@/types/types';
 
 export const FIX_NOW_ID = 'fix-now';
@@ -59,6 +59,7 @@ async function ask(type, action, asset) {
   try {
     const res = await sendFromPanel(type, message(action, asset));
     if (res?.success) return res.payload;
+    if (res?.payload?.notSent) return { reason: 'stopped' }; // SRS-37 FR-5.3
     return { reason: res?.payload?.outcomeUnknown ? 'lost' : res?.payload?.reason ?? 'bad' };
   } catch {
     return { reason: 'lost' };
@@ -120,7 +121,7 @@ export async function runFix(action, { choice = action.asset, fromPreview = fals
     await openPreview(action, choice);
     return null;
   }
-  const text = resultText(action, reply, names(choice));
+  const text = reply.reason === 'stopped' ? FIX_NOW.stopped : resultText(action, reply, names(choice));
   // the text goes when a later check lists what was fixed again, as after an undo (FR-3.10)
   fixed = { ids: new Set(reply.fixed ?? []), asset: action.asset?.id ?? null, seen: $beautyLint.get().result };
   set({ result: text });
