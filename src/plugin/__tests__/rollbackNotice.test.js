@@ -6,12 +6,13 @@ vi.mock('@/utils/pluginUtils', () => ({ sendMessageToPlugin: vi.fn(), drawShape:
 
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
-import { noteRollback, resetTurnState } from '../api10/turnState'
+import { noteRollback, resetTurnState, takeRollbackNotice } from '../api10/turnState'
 import { dispatchClientQuery } from '../dispatch'
 import { ClientQueryType as T } from '@/types/types'
 import { API10_QUERY_TYPES as Q } from '../api10/queryTypes'
 import { readFileSkills } from '@/stores/fileSkillsStore'
 import { renderPreview } from '@/assets/tools/previewTools'
+import { cutPage } from '@/utils/pageParts'
 
 const NOTICE = /Penpot undid recent changes/
 let sent
@@ -45,5 +46,23 @@ describe('SRS-10 FR-12.3: who takes the rollback notice', () => {
     expect(call.payload.notice).toMatch(NOTICE)
     expect(call.message).toMatch(NOTICE)
     expect((await dispatchClientQuery(T.GET_CURRENT_PAGE, {})).payload.notice).toBeUndefined()
+  })
+
+  it.each([{ boardId: 'gone' }, { from: 999 }])('an answer that cutPage words itself keeps it: %o', async (args) => {
+    noteRollback()
+    const part = cutPage(await dispatchClientQuery(T.GET_CURRENT_PAGE, {}), args)
+    expect(part.message).toMatch(/not on this page|Nothing to read/)
+    expect(part.message).toMatch(NOTICE)
+    expect(part.payload.notice).toMatch(NOTICE)
+  })
+
+  it('is dropped when another file is open', () => {
+    noteRollback()
+    const { penpot } = globalThis
+    const own = Object.getOwnPropertyDescriptor(penpot, 'currentFile')
+    Object.defineProperty(penpot, 'currentFile', { value: { id: 'other-file' }, configurable: true })
+    expect(takeRollbackNotice()).toBeNull()
+    Object.defineProperty(penpot, 'currentFile', own)
+    expect(takeRollbackNotice()).toBeNull()
   })
 })

@@ -184,12 +184,15 @@ export function cutPage(result, { from = 1, boardId, pageId } = {}, limit = PAGE
   const page = result?.payload
   if (!result?.success || !Array.isArray(page?.shapes)) return result
   const first = Math.max(1, Math.floor(from) || 1)
+  // SRS-10 FR-12.3: an answer built here keeps the notice
+  const told = (success, message, payload) =>
+    page.notice ? { success, message: `${message} ${page.notice}`, payload: { ...payload, notice: page.notice } } : { success, message, payload }
 
   const byId = new Map(page.shapes.map((s) => [s.id, s]))
   let layers = page.shapes
   if (boardId) {
     layers = layers.filter((s) => s.id === boardId || above(byId, s).some((p) => p.id === boardId))
-    if (!layers.length) return { success: false, message: `Board ${boardId} is not on this page.`, payload: {} }
+    if (!layers.length) return told(false, `Board ${boardId} is not on this page.`, {})
   }
   // the screens first (FR-13.3)
   const entries = inOrder(layers, byId).map((s) => ({ list: 'shapes', item: compactLayer(s), at: s.parentIndex ?? 0 }))
@@ -206,7 +209,7 @@ export function cutPage(result, { from = 1, boardId, pageId } = {}, limit = PAGE
   for (const item of boardId ? [] : page.colors ?? []) entries.push({ list: 'colors', item: tidy(item) })
   if (first > 1 && first > entries.length) {
     const message = `Nothing to read from ${first}: there are ${entries.length} entries.`
-    return { success: true, message, payload: { name: page.name, id: page.id, totalEntries: entries.length } }
+    return told(true, message, { name: page.name, id: page.id, totalEntries: entries.length })
   }
 
   const head = { ...page, shapes: [], components: [], ...(page.colors ? { colors: [] } : {}) }

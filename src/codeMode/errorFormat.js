@@ -193,6 +193,7 @@ const UNMAKING_HINT = 'Do not try this another way: work on a copy of the compon
 /** The fixed hint for an error (rule hint first, then type hint), plus "did you mean". */
 export function hintFor({ type, rule, hint, message } = {}, ctx = {}) {
   const base =
+    (rule?.startsWith('penpot-undid') && RULE_HINTS[rule]) ||
     (UNMAKING.test(message) && UNMAKING_HINT) ||
     (rule && RULE_HINTS[rule]) ||
     (rule && typeof hint === 'string' && hint) ||

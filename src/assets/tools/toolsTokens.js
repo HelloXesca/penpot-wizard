@@ -54,6 +54,7 @@ const list = [
           try {
             const activateRes = await sendMessageToPlugin(ClientQueryType.ACTIVATE_TOKENS_SET, {
               setName: input.name,
+              keepNotice: true, // SRS-10 FR-12.3: the reply is worded here
             });
             if (activateRes.success && activateRes.payload) {
               response.payload.setId = activateRes.payload.setId;

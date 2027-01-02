@@ -33,6 +33,7 @@ export const resetTurnState = () => {
 };
 
 const currentPageId = () => pp()?.currentPage?.id ?? null;
+const fileId = () => pp()?.currentFile?.id ?? true;
 
 export function beginTurn({ label, turnId, rootTurnId, review, health } = {}) {
   state = {
@@ -70,7 +71,7 @@ export function markPageContextChanged() {
 
 export function noteRollback() {
   rollbacks += 1;
-  state.rollbackNotice = !state.rollbackTold;
+  state.rollbackNotice = !state.rollbackTold && fileId(); // the file it is about
   state.rollbackTold = false;
   markPageContextChanged();
 }
@@ -84,8 +85,10 @@ export function noteRollbackTold(came) {
 
 /** FR-12.3: returns the notice once, then clears it. */
 export function takeRollbackNotice() {
-  if (!state.rollbackNotice) return null;
+  const about = state.rollbackNotice;
+  if (!about) return null;
   state.rollbackNotice = false;
+  if (about !== fileId()) return null; // another file is open now
   return 'Penpot undid recent changes in this file. Read the page again before you continue.';
 }
 
