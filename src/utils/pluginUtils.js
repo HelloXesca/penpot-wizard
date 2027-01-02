@@ -1,7 +1,7 @@
 import { MessageSourceName, ClientQueryType } from "@/types/types";
 import { isStandaloneMode, getMockResponse } from "@/utils/standaloneUtils";
 import { isFromPluginHost } from "@/utils/messageSource";
-import { beginFileChange } from "@/stores/fileChangeStore";
+import { beginFileChange, holdWrite, writesHeld } from "@/stores/fileChangeStore";
 
 const PLUGIN_TIMEOUT_MS = 20000;
 
@@ -14,6 +14,12 @@ const LONG_WRITES = new Set([
   'PLACE_COMPONENT', 'CREATE_VARIANT_SET', 'PROMOTE_TO_LIBRARY', 'REPLACE_COLOR', 'CREATE_DESIGN_SYSTEM',
   'CREATE_LIBRARY_COLORS', 'CREATE_LIBRARY_TYPOGRAPHIES', 'CONNECT_LIBRARY',
 ].map((name) => ClientQueryType[name]));
+
+// SRS-37 FR-5.3: after a cut run only these are sent at once: reads, and calls that end something. Anything else
+// waits, so a type that is new or forgotten here only waits.
+export const PASS = /^(?:(?:GET|READ|LIST|EXPORT|TURN|E2E)_.*|PAGE_SUMMARY|SCRIPT_(?:CAPS|ABORT|END|MADE)|PLAN_SETTLE|CHECK_FIX|CHECK_LAYOUT|RENDER_PREVIEW|LINT_DESIGN|LOOK_AT|GENERATE_CODE|VALIDATE_FILE|EXTRACT_DESIGN_SYSTEM)$/;
+
+const STOPPED = { success: false, message: 'Stopped before anything was written.', payload: { error: 'stopped', notSent: true } };
 
 const pluginUnavailableResponse = (err) => ({
   success: true,
@@ -48,6 +54,9 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
   if (isStandaloneMode) {
     return getMockResponse(type);
   }
+
+  // Before any time limit starts. With no wait the request is posted in the same tick
+  if (writesHeld() && !PASS.test(type) && !(await holdWrite())) return STOPPED;
 
   let changed;
   try {

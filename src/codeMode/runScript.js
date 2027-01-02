@@ -34,7 +34,7 @@ import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
-import { beginFileChange } from '../stores/fileChangeStore.js';
+import { beginFileChange, holdWrite, writesHeld } from '../stores/fileChangeStore.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -504,6 +504,11 @@ async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, 
 
 /** The public entry point (see the top of this file). */
 export function runScript(args) {
+  // SRS-37 FR-5.3: after a cut run a script starts when the writes may, so that the wait uses none of its time limit.
+  // A stopped one takes the path of a cancelled run: it never reaches the engine
+  if (writesHeld()) {
+    return holdWrite(args?.signal).then((go) => (go ? runScript(args) : runScriptCore({ ...args, signal: AbortSignal.abort() })));
+  }
   // E2E build only (SRS-34 FR-1.1): times each script. In every other build this branch and the import
   // are removed. It stays outside any try block: Rollup does not tree-shake inside try blocks.
   const done = beginFileChange(); // SRS-3 FR-5.6

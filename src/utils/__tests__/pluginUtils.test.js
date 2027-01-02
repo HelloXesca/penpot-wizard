@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { sendMessageToPlugin } from '../pluginUtils'
+import { sendMessageToPlugin, PASS } from '../pluginUtils'
+import { beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
+import { API10_HANDLERS } from '@/plugin/api10'
+import { LEGACY_GATE } from '@/plugin/api10/legacyGate'
 
 function mockParent(reply) {
   const spy = vi.spyOn(window.parent, 'postMessage').mockImplementation((msg) => {
@@ -53,5 +56,60 @@ describe('sendMessageToPlugin', () => {
     mockParent({ type: 'X', success: true, payload: {} })
     const res = await sendMessageToPlugin('X', {}, { timeoutMs: 1000 })
     expect(res.success).toBe(true)
+  })
+})
+
+describe('SRS-37 FR-5.3: writes wait after a cut run', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+  const posted = (spy) => spy.mock.calls.map(([m]) => m.type)
+
+  it('a write is sent after the wait and then has its whole time limit; reads go at once', async () => {
+    vi.useFakeTimers()
+    const spy = mockParent(null)
+    beginCutWait(25000)
+    let answer
+    sendMessageToPlugin('REPLACE_COLOR', {}).then((r) => { answer = r })
+    const reads = ['GET_COLORS', 'SCRIPT_ABORT', 'SCRIPT_END', 'TURN_BEGIN', 'E2E_TRIALS']
+    reads.forEach((type) => sendMessageToPlugin(type, {}))
+    expect(posted(spy)).toEqual(reads)
+    await vi.advanceTimersByTimeAsync(24999)
+    expect(answer).toBeUndefined()
+    expect(posted(spy)).toEqual(reads)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(posted(spy)).toEqual([...reads, 'REPLACE_COLOR'])
+    await vi.advanceTimersByTimeAsync(19999)
+    expect(answer).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(answer.payload.error).toBe('timeout')
+  })
+
+  it('Stop answers a held write and never sends it', async () => {
+    vi.useFakeTimers()
+    const spy = mockParent(null)
+    beginCutWait(10000)
+    const held = sendMessageToPlugin('MOVE_END', {})
+    stopHeldWrites()
+    expect(await held).toMatchObject({ success: false, payload: { notSent: true } })
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('with no wait the request is posted in the same tick', () => {
+    vi.useFakeTimers()
+    const spy = mockParent(null)
+    sendMessageToPlugin('REPLACE_COLOR', {})
+    expect(posted(spy)).toEqual(['REPLACE_COLOR'])
+  })
+
+  // the panel's list and the plugin's gates are two lists: this ties them
+  it('no request that the gates know as a write passes', () => {
+    const gates = [...Object.entries(LEGACY_GATE), ...Object.entries(API10_HANDLERS).map(([type, h]) => [type, h.gate ?? {}])]
+    const writes = gates.filter(([, g]) => g.undo || g.pageWrite || g.destructive || g.projectComments).map(([type]) => type)
+    expect(writes.length).toBeGreaterThan(40)
+    const others = ['SCRIPT_RUN', 'SCRIPT_BEGIN', 'SAVE_FILE_SKILL', 'DELETE_FILE_SKILL', 'ADD_IMAGE', 'MOVE_BEGIN', 'MOVE_END', 'APPLY_FIX', 'PLAN_WRITE']
+    expect([...writes, ...others].filter((type) => PASS.test(type))).toEqual([])
   })
 })

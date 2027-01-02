@@ -17,6 +17,7 @@ import { ERROR_TYPES } from '../errorFormat'
 import { DEFAULT_LIMITS, LIMIT_BOUNDS } from '../config'
 import { createFakePenpot } from '../testing/fakePenpotApi'
 import { createScriptRunner } from '@/plugin/script/scriptRunner'
+import { beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
 import {
   normalizeScriptOutput, formatStats, getFallbackNotice, isAborted, truncateResult, truncateLogs, buildCodeFrame,
 } from '@/components/Chat/ChatMessages/ToolCallDetails/scriptCallHelpers'
@@ -581,5 +582,35 @@ describe('runScript + real scriptRunner (WP-1.6 alignment)', () => {
     expect(r.stats.ops).toBeGreaterThan(0)
     expect(r.stats.ops).toBeLessThan(100)
     expectConforms(r)
+  })
+})
+
+describe('SRS-37 FR-5.3: a script after a cut run', () => {
+  afterEach(() => vi.useRealTimers())
+  const start = (engine, extra = {}) => runScript({ code: 'return 1', deps: { engines: [engine], debug() {} }, ...extra })
+
+  it('reaches the engine only when the wait is over, with its full limit', async () => {
+    vi.useFakeTimers()
+    const engine = fakeEngine()
+    beginCutWait(10000)
+    const done = start(engine, { agentCodeMode: { engine: 'plugin' } })
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(engine.run).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await done).success).toBe(true)
+    expect(engine.run.mock.calls[0][0].limits.timeoutMs).toBe(DEFAULT_LIMITS.timeoutMs)
+  })
+
+  it.each([['Stop', () => stopHeldWrites()], ['an abort', (c) => c.abort()]])('%s during the wait cancels it before it starts', async (_, stop) => {
+    vi.useFakeTimers()
+    const engine = fakeEngine()
+    const controller = new AbortController()
+    beginCutWait(10000)
+    const done = start(engine, { signal: controller.signal })
+    stop(controller)
+    const result = await done
+    expect(result.error).toMatchObject({ type: 'Aborted', message: 'The script was cancelled before it started.' })
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(engine.run).not.toHaveBeenCalled()
   })
 })
