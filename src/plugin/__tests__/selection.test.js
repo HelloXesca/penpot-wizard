@@ -118,6 +118,17 @@ describe('SRS-44 FR-1.1, FR-1.2: the layers of a selected board', () => {
     expect(read(board()).layers).toBe(46)
   })
 
+  it('a board that was empty and has been filled since is sent again with a new seq', () => {
+    const filled = board({ children: [] })
+    pp = { selection: [filled], currentPage: { id: 'p1', name: 'Home', root } }
+    const pub = make()
+    const before = pub.snapshot()
+    filled.children = Array.from({ length: 12 })
+    const after = pub.snapshot()
+    expect(after.seq).toBe(before.seq + 1)
+    expect(after.shapes[0].layers).toBe(12)
+  })
+
   it.each([
     ['an empty board', board({ children: [] })],
     ['a board in a board', board({ parent: { id: 'other' } })],

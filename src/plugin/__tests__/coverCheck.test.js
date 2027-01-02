@@ -45,7 +45,7 @@ describe('SRS-44 AC-2: the answer', () => {
     expect(r.covered).toEqual({ id: bg, name: 'Background', count: 46, screen: { id: recipe, name: 'Recipe' } })
     expect(meets(r.free, boards())).toBe(false)
     const words = placeNote(r)
-    expect(words).toBe(`Your new layer "Background" (${bg}) covers 46 older layers of the screen "Recipe" (${recipe}). If the user asked for a new screen, make a board at ${r.free.x}, ${r.free.y}, move your layers into it and, if you renamed this board, give it its old name again. If you are to change this screen, go on.`)
+    expect(words).toBe(`Your new layer "Background" (${bg}) covers 46 older layers of screen "Recipe" (${recipe}). Asked for a new screen? Make a board at ${r.free.x}, ${r.free.y}, move your layers there and, if renamed, restore this one's name. Else go on.`)
     expect(words.length).toBeLessThanOrEqual(600)
     expect(made(add(recipe))).toEqual({})
     beginFitTurn(`next${turn}`)
@@ -58,7 +58,7 @@ describe('SRS-44 AC-2: the answer', () => {
     const r = made(day)
     expect(r.over).toEqual({ id: day, name: 'Day', screen: { id: recipe, name: 'Recipe' } })
     expect(meets(r.free, boards())).toBe(false)
-    expect(placeNote(r)).toBe(`Your new board "Day" (${day}) lies over the screen "Recipe" (${recipe}). Move it to ${r.free.x}, ${r.free.y} unless it is meant.`)
+    expect(placeNote(r)).toBe(`Your new board "Day" (${day}) lies over screen "Recipe" (${recipe}). Move it to ${r.free.x}, ${r.free.y} unless meant.`)
     expect(made(onPage(0, 0, 390, 844))).toEqual({})
   })
 
@@ -84,11 +84,17 @@ describe('SRS-44 AC-3: quiet, each with a partner that differs in one thing', ()
     ['see-through by opacity', { opacity: 0.5 }],
     ['see-through by its fill', { fills: [{ fillColor: '#000000', fillOpacity: 0.5 }] }],
     ['without a fill', { fills: [] }],
+    ['a gradient that fades out', { fills: [{ fillColorGradient: { stops: [{ offset: 0, opacity: 0 }, { offset: 1, opacity: 1 }] } }] }],
     ['a small card', { height: 400 }],
     ['hidden', { hidden: true }],
   ])('%s', (_what, extra) => {
     expect(named(add(recipe, 'rect', extra))).toEqual([])
     expect(named(add(recipe))).toEqual(['covered'])
+  })
+
+  it('a gradient with solid stops covers', () => {
+    const fills = [{ fillColorGradient: { stops: [{ offset: 0, opacity: 1 }, { offset: 1 }] } }]
+    expect(named(add(recipe, 'rect', { fills }))).toEqual(['covered'])
   })
 
   it('a background at the bottom of the order', () => {

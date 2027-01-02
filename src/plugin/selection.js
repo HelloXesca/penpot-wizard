@@ -59,7 +59,7 @@ export function createSelectionPublisher({ getPenpot, send, setTimer = setTimeou
     };
   };
 
-  const keyOf = (sel) => `${sel.pageId}|${sel.total}|${sel.shapes.map((s) => `${s.id}:${s.name}`).join(',')}`;
+  const keyOf = (sel) => `${sel.pageId}|${sel.total}|${sel.shapes.map((s) => `${s.id}:${s.name}:${s.layers}`).join(',')}`;
 
   // FR-1.3: seq goes up by one each time the plugin sends a selection that differs from the last.
   const publish = () => {

@@ -10,7 +10,7 @@ module srs44_base {
   const G_ORDER: bool  // FR-2.3 nor does one below the older layers
   const G_OWN: bool    // FR-2.3 layers of this turn are not older ones
   const G_FRESH: bool  // FR-2.4 the free place is read after the write
-  const G_ONCE: bool   // FR-2.5 once for each board and turn
+  const G_ONCE: bool   // FR-2.5 once for each screen and turn
   const G_KEEP: bool   // FR-3.1 the plugin moves nothing
 
   pure val IDS = 1.to(3)
@@ -20,8 +20,9 @@ module srs44_base {
   type Board = { on: bool, at: int, old: int, mine: int }
 
   pure def free(b: int -> Board): int = IDS.fold(0, (m, i) => if (b.get(i).on and b.get(i).at >= m) b.get(i).at + 1 else m)
-  pure def over(b: int -> Board, i: int): bool =
-    IDS.exists(j => j != i and b.get(j).on and b.get(j).at == b.get(i).at and b.get(j).old + b.get(j).mine > 0)
+  // the screens that board i lies over
+  pure def under(b: int -> Board, i: int): Set[int] =
+    IDS.filter(j => j != i and b.get(j).on and b.get(j).at == b.get(i).at and b.get(j).old + b.get(j).mine > 0)
 
   var boards: int -> Board
   var meant: int -> Board     // the boards as the last act of the user or the agent left them
@@ -34,7 +35,7 @@ module srs44_base {
   var named: Set[int]
   var place: int              // the free place in the answer
   var early: int              // the free place when the turn began
-  var times: int -> int       // how often each board was named in this turn
+  var times: int -> int       // how often each screen was named in this turn
   var apart: bool             // a new screen was taken out of an old one
 
   action init = {
@@ -65,13 +66,15 @@ module srs44_base {
     selected' = selected, count' = count, place' = place, early' = free(boards), times' = IDS.mapBy(_ => 0), apart' = apart,
   }
 
-  // after a write: what the answer names
-  action answer(b: int -> Board, i: int, kind: str, c: str, says: bool): bool = {
-    val tells = says and (not(G_ONCE) or times.get(i) == 0)
+  // after a write to board i: the answer names one screen, the written one or one below it, that it has not named yet
+  action answer(b: int -> Board, i: int, kind: str, c: str, screens: Set[int]): bool = {
+    val open = screens.filter(s => not(G_ONCE) or times.get(s) == 0)
+    val screen = open.fold(0, (m, s) => if (m == 0 or s < m) s else m)
+    val tells = screen != 0
     all {
       meant' = b, boards' = if (tells and not(G_KEEP)) b.set(i, { ...b.get(i), at: free(b) }) else b,
-      last' = kind, wrote' = i, cover' = c, named' = if (tells) Set(i) else Set(), place' = if (G_FRESH) free(b) else early,
-      times' = if (tells) times.set(i, times.get(i) + 1) else times,
+      last' = kind, wrote' = i, cover' = c, named' = if (tells) Set(screen) else Set(), place' = if (G_FRESH) free(b) else early,
+      times' = if (tells) times.set(screen, times.get(screen) + 1) else times,
       selected' = selected, count' = count, block' = block, early' = early, apart' = apart,
     }
   }
@@ -79,12 +82,13 @@ module srs44_base {
   action draw(i: int, c: str): bool = {
     val b = boards.get(i)
     val covers = c == "solid" or (c == "glass" and not(G_GLASS)) or (c == "below" and not(G_ORDER))
-    all { b.on, answer(boards.set(i, { ...b, mine: b.mine + 1 }), i, "draw", c, G_COVER and covers and (b.old > 0 or (not(G_OWN) and b.mine > 0))) }
+    all { b.on, answer(boards.set(i, { ...b, mine: b.mine + 1 }), i, "draw", c,
+      if (G_COVER and covers and (b.old > 0 or (not(G_OWN) and b.mine > 0))) Set(i) else Set()) }
   }
 
   action newBoard(i: int, at: int): bool = {
     val b = boards.set(i, { on: true, at: at, old: 0, mine: 1 })
-    all { not(boards.get(i).on), answer(b, i, "board", "small", G_BOARD and over(b, i)) }
+    all { not(boards.get(i).on), answer(b, i, "board", "small", if (G_BOARD) under(b, i) else Set()) }
   }
 
   // the agent follows the answer: its layers go to a new board at the free place
@@ -106,7 +110,8 @@ module srs44_base {
   val full_is_told = (last == "message" and selected != 0 and count > 0) implies block == "layers"                       // FR-1.1
   val never_called_empty = (last == "message" and block == "empty") implies boards.get(selected).old == 0                // FR-1.2
   val cover_is_said = (last == "draw" and cover == "solid" and meant.get(wrote).old > 0) implies times.get(wrote) > 0     // FR-2.1
-  val board_is_said = (last == "board" and over(meant, wrote)) implies named.contains(wrote)                             // FR-2.2
+  val board_is_said = (last == "board" and under(meant, wrote) != Set())
+    implies under(meant, wrote).exists(j => times.get(j) > 0)                                                            // FR-2.2
   val only_solid = (last == "draw" and named != Set()) implies cover == "solid"                                          // FR-2.3
   val own_is_quiet = last == "draw" implies named.forall(i => meant.get(i).old > 0)                                      // FR-2.3
   val place_is_free = named != Set() implies IDS.forall(i => meant.get(i).on implies meant.get(i).at < place)            // FR-2.4

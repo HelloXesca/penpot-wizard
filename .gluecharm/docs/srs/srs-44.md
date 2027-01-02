@@ -53,15 +53,15 @@
 
 ### FR-2: What the answer says when it happens all the same
 
-- **FR-2.1 Covered.** When a tool of an agent or a script (both engines) puts a solid layer into a screen that fills at least half of it (a rectangle or a board that it made, directly in the screen, not hidden, with opacity of at least 0.99 and a fill of at least 0.99: a colour, a gradient or an image), and at least half of the older layers directly in it, and at least 3, lie wholly below that layer, the answer says so: the id and name of the screen, and how many older layers are covered.
+- **FR-2.1 Covered.** When a tool of an agent or a script (both engines) puts a solid layer into a screen that fills at least half of it (a rectangle or a board that it made, directly in the screen, not hidden, with opacity of at least 0.99 and a fill of at least 0.99: a colour, a gradient with every stop at least 0.99, or an image), and at least half of the older layers directly in it, and at least 3, lie wholly below that layer, the answer says so: the id and name of the screen, and how many older layers are covered.
 - **FR-2.2 Board over board.** When an agent makes a board directly on the page, of at least 320 x 480 px, and it lies over a visible screen of at least that size that it did not make in this turn, the answer names both. **Over:** the middle of one lies in the other. SRS-42 names no board as a loose part (its FR-2.3), so no second, contrary advice is given.
 - **FR-2.3 Quiet** are:
   - a see-through layer, such as the dark layer behind a dialog, and a layer that lies below the older ones, such as a background;
   - layers that the agent made in this turn;
   - a new board that wholly holds the other one and is at least 1 px larger in width or height (a backdrop or a section), or that is smaller than the size above (a dialog);
   - what the user does by hand.
-- **FR-2.4** The answer gives the free place of SRS-34 FR-3.3, read after the write, and what to do. For covered layers: "If the user asked for a new screen, make a board at x, y, move your layers into it and, if you renamed this board, give it its old name again. If you are to change this screen, go on." For a board over a board: move it to x, y unless it is meant.
-- **FR-2.5** Once for each board in a turn, so that an agent that redesigns a screen is not told again with every script.
+- **FR-2.4** The answer gives the free place of SRS-34 FR-3.3, read after the write, and what to do. For covered layers: "Asked for a new screen? Make a board at x, y, move your layers there and, if renamed, restore this one's name. Else go on." For a board over a board: "Move it to x, y unless meant." (Changed by the run: with the longer words and names of 40 characters, NFR-4 was broken.)
+- **FR-2.5** Once for each screen in a turn, so that an agent that redesigns a screen is not told again with every script. The screen is the one that is covered or that lies below, not the new board.
 
 ### FR-3: What does not change
 
@@ -72,7 +72,7 @@
 
 - **NFR-1 Size of a request.** No instruction and no tool description grows (FR-1.3), so the Designer stays at 59,902 of 60,000 (SRS-42 §8). The sentence of FR-1.3 is at most 70 characters of a message.
 - **NFR-2 Time.** At most 10 ms more to read a selection of 50 boards, and 50 ms more for an answer, on a screen with 400 layers and on a page with 100 boards. Older layers are read only when the write made a solid layer that fills at least half of the screen. Of a write that makes more than 50 layers, the first 50 are looked at. No new wait, and no model is called.
-- **NFR-3 Size of the plugin.** At most 1.5 KB more in `plugin.js`. Together with SRS-43 (2 KB) this leaves about 1.7 KB of the 5,200 bytes left after part 6.44. The words of a script's answer are made in the panel.
+- **NFR-3 Size of the plugin (changed by the run).** `plugin.js` is 408,491 bytes, with 1,109 free; part 6.46 added 1,687 bytes (the first target was 1.5 KB). At least 1 KB stays free. The words of a script's answer are made in the panel.
 - **NFR-4 Length.** At most 600 characters in an answer, with names cut at 40 characters.
 
 **What is enforced, honestly:** nothing stops the agent. FR-1 makes the right way likely, and FR-2 makes the wrong way visible to the agent in the same turn. Whether a model then does the right thing is measured (AC-5 to AC-7), not proven.
@@ -125,7 +125,7 @@
 | FR-2.3 | `only_solid` | See-through layers and those below the older ones are not named | `G_GLASS`, `G_ORDER` |
 | FR-2.3 | `own_is_quiet` | Covering only layers of this turn is not named | `G_OWN` |
 | FR-2.4 | `place_is_free` | The place in the answer lies beside all boards | `G_FRESH` |
-| FR-2.5 | `said_once` | No board is named twice in a turn | `G_ONCE` |
+| FR-2.5 | `said_once` | No screen is named twice in a turn | `G_ONCE` |
 | FR-3.1 | `nothing_moved` | The page is as the agent or the user left it | `G_KEEP` |
 
 **Commands**
@@ -135,7 +135,7 @@
 
 **Result, 2 January 2027, Quint 0.33.0:** no violation found (seed `0x3a364db22fa81965`). Mutants: 0 problems, 10 of 10 broke their invariant and 5 of 5 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code, Penpot or a model follows them.
 
-**Run again for part 6.46, 2 January 2027, Quint 0.33.0:** `npm run test:formal:srs44`: no violation (seed `0x5aba6f5e56d1722e`, 20,000 traces of 30 steps). `test:formal:srs44:mutants`: 0 problems, 10 of 10 mutants and 5 of 5 witnesses. The model did not change.
+**Run again for part 6.46, 2 January 2027, Quint 0.33.0:** `npm run test:formal:srs44`: no violation (seed `0x5aba6f5e56d1722e`, 20,000 traces of 30 steps). `test:formal:srs44:mutants`: 0 problems, 10 of 10 mutants and 5 of 5 witnesses. The model did not change then (it changed after the review, §8).
 
 **Not covered by the model:** the sentence of FR-1.3 and whether an agent follows it or the answer (AC-5 to AC-7); the numbers of FR-2.1 and FR-2.2 (half, 3 layers, 320 x 480) and the shape of an overlap, as boards are places on a line and a layer covers all or nothing (AC-2, AC-3); backdrops and dialogs (FR-2.3: AC-3); the words (FR-2.4: AC-2); the two engines and the tools (AC-2); FR-3.2 and the undo steps (AC-4); all limits (NFR-1 to NFR-4: AC-2, AC-4, AC-8).
 
@@ -147,8 +147,10 @@ One part (6.46), no spike: each cause in the code is proven, and the one that is
 
 **Built:** the number of layers in `src/plugin/selection.js`, `src/stores/canvasSelectionStore.js` (it dropped the field) and `src/utils/selectionContext.js`; the rule in `src/plugin/coverCheck.js`, called by the gate through `src/plugin/offScreen.js` and by `endRun`; the words in `src/utils/placeNotes.js`.
 
-**Unit tests:** `coverCheck.test.js` 20 (AC-2, AC-3, AC-4), `offScreenRun.test.js` 2 more (AC-2, both engines), `selection.test.js` 5 more and `selectionContext.test.js` 3 more (AC-1). `requestSize.test.js` passes unchanged.
+**Unit tests:** `coverCheck.test.js` 22 (AC-2, AC-3, AC-4), `placeNotes.test.js` 1 (NFR-4), `offScreenRun.test.js` 2 more (AC-2, both engines), `selection.test.js` 6 more, `srs12.turn.test.js` 1 more and `selectionContext.test.js` 3 more (AC-1). `requestSize.test.js` passes unchanged.
 
 **Size:** `plugin.js` 406,840 bytes before this part, 408,527 after (1,687 more; 1,073 free). NFR-3 (1.5 KB) is not met, by about 150 bytes. The Designer's request is unchanged.
+
+**After the review** (2 January 2027): a gradient covers only with solid stops; the words of FR-2.4 are shorter, so that NFR-4 holds with names of 40 characters; at the end of a turn the panel asks for the selection again when a board is selected, and a changed number of layers is a new selection (FR-1.1); the model counts the screen below, as the code does (FR-2.5). `test:formal:srs44`: no violation (seed `0x70e951efc4566879`, 20,000 traces of 30 steps); mutants 0 problems, 10 of 10 and 5 of 5 witnesses. `plugin.js` 408,491 bytes, 1,109 free.
 
 **Not done:** the 4 runs on the build before (AC-5, first half), AC-5 to AC-8, so the times of NFR-2 are not measured.

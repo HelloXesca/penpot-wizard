@@ -37,3 +37,25 @@ describe('SRS-43 placeNote', () => {
     expect(note).not.toContain('\n')
   })
 })
+
+describe('SRS-43 NFR-1, SRS-44 NFR-1: the limits', () => {
+  const long = (c) => c.repeat(37) + '...'
+  const uuid = '00000000-0000-4000-8000-000000000001'
+  const named = (c) => ({ id: uuid, name: long(c) })
+
+  it('parts on 5 boards with long names stay within 900 characters', () => {
+    const off = ['a', 'b', 'c', 'd', 'e'].map((c) => part(uuid, long(c), 274, 1567, { name: long(c), width: 390, height: 844 }))
+    const note = placeNote({ off, offMore: 0 })
+    expect(note.length).toBeLessThanOrEqual(900)
+    expect(note).toMatch(/\. \d more\. Move each back unless it is meant\.$/)
+  })
+
+  it('covered and over with names of 40 characters stay within 600 characters', () => {
+    const note = placeNote({
+      covered: { ...named('a'), count: 9999, screen: named('b') },
+      over: { ...named('c'), screen: named('d') },
+      free: { x: -100000.5, y: -100000.5 },
+    })
+    expect(note.length).toBeLessThanOrEqual(600)
+  })
+})

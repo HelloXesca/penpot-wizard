@@ -29,7 +29,7 @@ function under(s, boards, own) {
 
 /** How many older layers of `screen` lie wholly below the new layer `s`, when they are at least 3 and half of all. */
 function below(s, screen, own) {
-  if (!solid(s.opacity) || !Array.from(s.fills).some((f) => solid(f.fillOpacity))) return 0;
+  if (!solid(s.opacity) || !Array.from(s.fills).some((f) => solid(f.fillOpacity) && !f.fillColorGradient?.stops.some((t) => !solid(t.opacity)))) return 0;
   const a = s.bounds;
   const b = screen.bounds;
   if (shared(a.x, a.width, b.x, b.width) * shared(a.y, a.height, b.y, b.height) * 2 < b.width * b.height) return 0;

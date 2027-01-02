@@ -61,6 +61,11 @@ export async function requestSelectionSnapshot() {
   if (response?.success) applySelectionMessage(response.payload);
 }
 
+/** SRS-44 FR-1.1: a selected board that was empty may have layers now; nothing else of the chip can be stale. */
+export function refreshSelectedBoards() {
+  if ($canvasSelection.get().shapes.some((s) => s.type === 'board')) requestSelectionSnapshot();
+}
+
 /** FR-3.5: the chip's × button. */
 export function leaveOutSelection() {
   if ($canvasSelection.get().total > 0) $selectionLeftOut.set(true);

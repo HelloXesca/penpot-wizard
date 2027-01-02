@@ -31,10 +31,10 @@ const layer = ({ name, id }) => `"${safeName(name)}" (${id})`;
 function coverText({ covered, over, free }) {
   const at = free && `${free.x}, ${free.y}`;
   return [
-    covered && `Your new layer ${layer(covered)} covers ${covered.count} older layers of the screen ${layer(covered.screen)}. `
-      + `If the user asked for a new screen, make a board at ${at}, move your layers into it and, if you renamed this board, `
-      + 'give it its old name again. If you are to change this screen, go on.',
-    over && `Your new board ${layer(over)} lies over the screen ${layer(over.screen)}. Move it to ${at} unless it is meant.`,
+    covered && `Your new layer ${layer(covered)} covers ${covered.count} older layers of screen ${layer(covered.screen)}. `
+      + `Asked for a new screen? Make a board at ${at}, move your layers there and, if renamed, restore `
+      + 'this one\'s name. Else go on.',
+    over && `Your new board ${layer(over)} lies over screen ${layer(over.screen)}. Move it to ${at} unless meant.`,
   ].filter(Boolean).join(' ');
 }
 
