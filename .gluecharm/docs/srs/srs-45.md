@@ -3,7 +3,7 @@
 **Document ID:** SRS-45
 **Title:** What happens when the user closes the plugin, idle or during a write
 **Version:** 0.2
-**Status:** For review. Built (part 6.47); the unit tests and the formal model pass (§6, §8). The checks in Penpot (AC-5 to AC-7) are not done
+**Status:** For review. Built (part 6.47); the unit tests and the formal model pass (§6, §8). AC-5 to AC-7 pass in Penpot (§8)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (FR-4.7, FR-4.8 and §16.6, the protection against scripts), SRS-37 (FR-5.3, the cut run)
@@ -184,3 +184,13 @@ The comments at the head of `hardening.js` ("made non-writable and non-configura
 | Formal (AC-8) | `test:formal:srs45` and its mutants pass (§6) |
 
 AC-2 says "new cases in `escapeCorpus.js`". They are there, in a list of their own: the security suite runs in the realm of vitest, which has no lock, so `pluginBundle.test.js` runs them in the built plugin, which has it.
+
+**In Penpot 2.20.2, 2 January 2027, no model:**
+
+| Check | Result |
+|---|---|
+| AC-5 | No red message, no error and nothing drawn after the close: idle 5 of 5, during a write 5 of 5 (0 to 2,500 ms after it was sent), a short script 10 of 10, an image upload 5 of 5. The build before shows the message with the same check, 2 of 2. After a cut run the line comes and goes, and one undo takes back only the cut write, 3 of 3. A save that came late after a lost connection: 1 run, no error, all layers saved |
+| AC-6 | Another plugin opens at the first try while ours is open, 2 of 2. With the build before it did not open, 1 of 1: the assumption of §1 is confirmed |
+| AC-7 | 22 scripts without the pre-scan: none changed a name or got the global object |
+
+Not tried: a plugin made by somebody else (the other plugin was another copy of ours), and a save that Penpot refuses.
