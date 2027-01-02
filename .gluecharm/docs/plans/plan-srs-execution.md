@@ -304,7 +304,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 | Part | What | SRS | State |
 |---|---|---|---|
 | 6.12 | Spike: fixes by code | SRS-34, phase 5 | Done, not proven. Way 1, code repairs: 28% against 46%. Way 2, the agent repairs and code checks: it saw a lost icon but could not put it back |
-| 6.13 | Repair: fixes by code | SRS-34, phase 5 | Left out, as 6.12 proved no solution. The button stays off |
+| 6.13 | Repair: fixes by code | SRS-34, phase 5 | Left out, as 6.12 proved no solution. The fixes by code stay as they are: on in `develop`, off in `main` until the product owner says yes |
 | 6.15 | Moving components, the smaller promise | SRS-36 | Off. The product owner's choice is open: the wizard never deletes a copy by itself (recommended), or it compares the missing things too. Each is one more big repair |
 | 6.25 | A page is read in parts, and a screen in one read | SRS-37 FR-13 | Merged (PR 128). Tried with a model: 135 layers in one read, 221 in 3. Left: shadows and gradients have no message for a refused colour |
 | 6.26 | A script of an agent deletes nothing without asking | SRS-38 | Merged (PR 128). Scripts tried in Penpot; AC-6 is open |
