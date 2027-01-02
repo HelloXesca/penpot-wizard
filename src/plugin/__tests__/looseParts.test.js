@@ -6,7 +6,19 @@ const shape = (type, name, x, y, width, height, extra = {}, children) =>
   ({ id: name, name, type, x, y, width, height, ...(children && { children }), ...extra })
 const board = (name, x = 0, y = 0, width = 390, height = 844, children = [], extra = {}) => shape('board', name, x, y, width, height, extra, children)
 const icon = (name = `i${(n += 1)}`, x = 100, y = 100, extra = {}) => shape('rectangle', name, x, y, 40, 40, extra)
-const penpotWith = (...kids) => ({ flags: {}, currentPage: { root: { id: 'root', children: kids } } })
+// the plugin finds the mains through the components, and the boards through findShapes
+const penpotWith = (...kids) => {
+  const all = []
+  const walk = (s, parent) => {
+    s.parent = parent
+    all.push(s)
+    for (const c of s.children ?? []) walk(c, s)
+  }
+  const root = { id: 'root', children: kids }
+  kids.forEach((k) => walk(k, root))
+  const components = all.filter((s) => s.isComponentMainInstance?.()).map((s) => ({ mainInstance: () => s }))
+  return { flags: {}, currentPage: { root, findShapes: ({ type }) => all.filter((s) => s.type === type) }, library: { local: { components } } }
+}
 const run = (kids, ids = kids.filter((k) => k.type !== 'board').map((k) => k.id), ...rest) => looseParts(penpotWith(...kids), new Set(ids), ...rest)
 const names = (...args) => run(...args).map((p) => p.name)
 
@@ -98,27 +110,27 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
     expect(run([home(), svg, icon('other')], ['svg'], undefined, undefined, ['in', 'other']).map((p) => p.name)).toEqual(['svg'])
   })
 
-  it('SRS-42 NFR-3: nothing is read without ids; a board no part lies over is not read inside', () => {
+  it('SRS-42 NFR-3: nothing is read without ids, and no screen is read inside', () => {
     let reads = 0
     const counted = (name, x) => Object.defineProperty(board(name, x), 'children', { get: () => { reads += 1; return [] } })
     const untouched = { get currentPage() { throw new Error('read') } }
     expect(looseParts(untouched, new Set())).toEqual([])
-    run([counted('far', 5000), icon('a')], ['a'])
+    const penpot = penpotWith(counted('far', 5000), counted('near', 0), icon('a'), icon('b'))
+    reads = 0 // the helper's own walk
+    expect(looseParts(penpot, new Set(['a', 'b']))).toHaveLength(2)
     expect(reads).toBe(0)
-    // twice: for a main in it, and for large boards in it; not again for the second part
-    run([counted('near', 0), icon('a'), icon('b')], ['a', 'b'])
-    expect(reads).toBe(2)
   })
 
   it('SRS-42 NFR-3, FR-3.1: 500 layers on the page within 50 ms, and nothing is written', () => {
     const kids = [board('Home'), ...Array.from({ length: 499 }, (_, i) => icon(`l${i}`, 10, i % 700))]
-    const before = JSON.stringify(kids)
+    const text = () => JSON.stringify(kids, (key, value) => (key === 'parent' ? undefined : value))
+    const before = text()
     const t = performance.now()
     expect(run(kids)).toHaveLength(499)
     const ms = performance.now() - t
     process.stdout.write(`\nlooseParts, 500 layers: ${ms.toFixed(1)} ms\n`)
     expect(ms).toBeLessThan(50)
-    expect(JSON.stringify(kids)).toBe(before)
+    expect(text()).toBe(before)
   })
 
   it('SRS-42 NFR-3: one large screen, of 4,000 layers, within 50 ms', () => {

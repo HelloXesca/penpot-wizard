@@ -19,11 +19,13 @@ function fakePenpot(tree) {
     if (node.children) {
       Object.defineProperty(shape, 'children', { get: () => (flags.naturalChildOrdering ? kids : [...kids].reverse()) })
     }
+    kids.forEach((k) => { k.parent = shape })
     byId.set(node.id, shape)
     return shape
   }
   const root = wrap(tree)
-  return { flags, currentPage: { root, getShapeById: (id) => byId.get(id) || null } }
+  const findShapes = ({ type }) => [...byId.values()].filter((shape) => shape.type === type && shape.id !== root.id)
+  return { flags, currentPage: { root, getShapeById: (id) => byId.get(id) || null, findShapes } }
 }
 
 const solid = [{ fillColor: '#ffffff' }]

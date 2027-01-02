@@ -83,7 +83,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 
 - **NFR-1 Length.** The addition to a reply is at most 1,200 characters with the advice. Names are cut at 40 characters. Parts are added while they fit, at most 5, and the rest is counted ("3 more"). `check-layout` lists at most 5, after its other issues, and counts all of them.
 - **NFR-2 Instructions.** No agent's instructions or tool descriptions grow. The limit is 60,000 characters (SRS-34 FR-6.2), and the Designer has under 200 left (59,815 in SRS-41 §8).
-- **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. A board is read inside only when a loose part lies over it. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
+- **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. No layer of a screen is read: the mains come from the local components, and the large boards right inside a board from the boards of the page. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
 - **NFR-4 Size.** 1,694 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
 
 ## 4. Decisions
@@ -169,7 +169,25 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
 **Measured:**
 
 - Size (NFR-4): `plugin.js` 393,817 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 1,694 more. Test build 442,553 (limit 450,560). Unminified 743,424, was 740,528 (limit of its test 778,240).
-- Time (NFR-3, not met yet: no measurement in Penpot), unit test on plain objects, so reads of real Penpot are not in it: 500 loose parts on the page over one screen in under 1 ms; one screen of 4,000 layers in under 1 ms.
+- Time (NFR-3): **not met in the first build, and not measured since the repair.**
+
+  **First measurement**, real Penpot, 2 January 2027, head 3d6299b3, load 6 to 7, by the tester:
+
+  | Case | Loose-part check |
+  |---|---|
+  | 500 loose layers over one screen | 272 to 385 ms |
+  | One loose 8 x 8 rectangle over a screen of 1,000 layers | 340 to 365 ms |
+  | The plugin's own check after a script, over the screen against beside it | about 340 ms more |
+
+  **Property reads**, counted with a stand-in in `looseParts.reads.test.js`, before and after the repair:
+
+  | Case | Before | After |
+  |---|---|---|
+  | One part over a screen of 10 layers | 72 | 23 |
+  | One part over a screen of 1,000 layers | 3,042 | 23 |
+  | 500 parts over one screen | 14,543 | 3,520 |
+
+  The cause was that every layer of the screen was read, for a main component and for large boards. Now the reads grow only with the loose parts (7 each), the boards and the local components. **Limits of this:** 500 loose parts need 3,500 reads at least, as each is judged and counted; whether that is under 50 ms is not known, and it is likely not. Reading the main of a component is slow (SRS-23 T-4: about 0.15 ms each), so a file with some hundred local components can pass 50 ms by this alone. By default one script makes at most 300 shapes (a setting of an agent can raise it to 3,000), so the reply of one script judges at most that many, and 500 loose parts are a case of several scripts, which `check-layout` judges together.
 - Requests (NFR-2): no instruction or tool description changed; the Designer is at 59,902.
 - Formal (AC-9): `npm run test:formal:srs42`, 20,000 traces of 30 steps, no violation (seed `0x876fcb9e5537e5a4`); `:mutants`, 0 problems. Quint 0.33.0.
 - AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 are open.
