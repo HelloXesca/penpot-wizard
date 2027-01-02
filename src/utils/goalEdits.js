@@ -1,17 +1,18 @@
 // SRS-34 FR-10: small edits by goal. Code takes the values from the design, tries the possible edits on the copy and
 // picks the one nearest to the asked amount. Pure; runs in the panel.
-import { lintDesign } from '../plugin/beautyLint';
+import { lintDesign, standOuts, textContrasts } from '../plugin/beautyLint';
 import { mode } from '../plugin/beautyRules/shared';
 import { contrast, parseColour } from '../plugin/colourMath';
 import { analyzeLayout } from '../plugin/layoutCheck';
 import { applyWrites, better, indexTree, regionsOf, scoreRegion, sumScores } from './fixCopy';
-import { damageOf, filled, guardOf, harmful, leastRoom, standingAt } from './fixGuard';
-
+import { damageOf, fadedOf, filled, guardOf, harmful, leastRoom, standingAt } from './fixGuard';
 import { affectedRegions, changedWrite, expectsOf, oldValue, parentsFirst, groupAndInside, mergedWrites, placedByLayout, protectedWhy } from './fixPlan';
 
 export const GOALS = ['more-space', 'less-space', 'bigger', 'smaller', 'stronger', 'quieter', 'line-up'];
 export const AMOUNTS = { 'a-little': 1.2, clearly: 1.5, 'a-lot': 2 };
 const LESS = new Set(['less-space', 'smaller', 'quieter']);
+/** The goals about how much a shape stands out (SRS-34 FR-10.7): no text is spared the contrast rule because it was asked. */
+export const PROMINENCE = new Set(['stronger', 'quieter']);
 const MAX_EDITS = 400;
 const MAX_VALUES = 24;
 const MAX_ALIKE = 30;
@@ -502,9 +503,14 @@ function pickOne(tree, request, {
     if (next.unmodelled && edit.writes.some((w) => w.x !== undefined || w.y !== undefined)) continue;
     if (!wentRightWay(edit, request.goal, tree, next)) continue;
     const { meant } = spaced.length ? { meant: { spaced: [...spaced, ...(edit.meant?.spaced ?? [])] } } : edit;
-    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground, meant }), { meant });
+    const harm = harmful(damageOf(start, next, { guard, targets: new Set([...made, ...edit.writes.map((w) => w.id)]), asked: PROMINENCE.has(request.goal) ? undefined : filled([...written, ...edit.writes]), pageBackground: lintOptions?.pageBackground, meant }), { meant });
     if (harm.length) {
       refused([...new Set(harm.map((d) => d.kind))]);
+      continue;
+    }
+    const lost = PROMINENCE.has(request.goal) ? unseen(guard, start, next, edit.writes, lintOptions?.pageBackground) : [];
+    if (lost.length) {
+      refused([...new Set(lost.map((d) => d.kind))]);
       continue;
     }
     const changed = new Map(affectedRegions(regions, edit.writes).map((r) => [r.id, scoreRegion(next, r.id, opts)]));
@@ -520,6 +526,18 @@ function pickOne(tree, request, {
   }
   if (!found) return { ...nothing('nothing-fits'), refusedBy };
   return { status: 'ok', edit: found.edit, writes: found.edit.writes, ...expectsOf(tree, found.edit.writes), base, score: found.score, regions, after: found.after };
+}
+
+/**
+ * FR-10.7, beside damageOf: what a change of prominence leaves unseen (`faded`), and a written text that passed B-4 and
+ * no longer does, also when its colour stayed (a lighter weight needs more contrast). `guard` keeps what `base` was.
+ */
+function unseen(guard, base, after, writes, pageBackground) {
+  guard.standOuts ??= standOuts(base, pageBackground);
+  guard.failing ??= textContrasts(base, pageBackground);
+  const ids = new Set(writes.map((w) => w.id));
+  const failing = [...textContrasts(after, pageBackground).keys()].filter((id) => ids.has(id) && !guard.failing.has(id));
+  return [...fadedOf(base, after, { pageBackground, was: guard.standOuts }), ...failing.map((id) => ({ kind: 'contrast', id }))];
 }
 
 /** FR-10.5: the lever of every changed shape, read back on the real page, went the asked way. */

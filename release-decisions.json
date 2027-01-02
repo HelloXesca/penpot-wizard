@@ -4,6 +4,5 @@
   "fastEdits": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 25-30" },
   "fixNow": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 14-16" },
   "scriptsComponentBuilder": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 31" },
-  "scriptsModifier": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 18" },
-  "drawingHelpers": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 17" }
+  "scriptsModifier": { "main": null, "date": null, "commit": null, "faults": "SRS-37 §3: 18" }
 }

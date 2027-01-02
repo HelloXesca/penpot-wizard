@@ -172,6 +172,7 @@ export function createLedger() {
     hold: (id) => held.add(id),
     held,
     wrappers: new Set(), // what tools made outside the ledger, named when a rollback leaves it
+    placed: new Set(), // copies that place-component made (SRS-34 FR-8.13)
     own: () => new Set([...list, ...inner].filter((id) => !held.has(id))),
     ids: () => list.slice(),
     get ops() {

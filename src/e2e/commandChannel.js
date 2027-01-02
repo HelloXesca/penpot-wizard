@@ -14,9 +14,9 @@
 //   run-srs23-screens: SRS-23 step 4, the screens in Penpot; its write checks only on a file named "E2E ..."
 //   run-srs23-comments | run-srs23-comments-person: SRS-23 step 4, the comments in Penpot
 //   run-srs23-scale args { check: 'SCALE-...', target? }: SRS-23 step 4 sizes, one check per command
-//   adhoc args: { code, engine?, onError?, ui?: true, dropEmpty? }; ui: the script has the `ui` helpers;
-//     dropEmpty: as for an agent on CODE_MODE_AGENTS (SRS-34 FR-6.1)
-//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode?, ui? } }
+//   adhoc args: { code, engine?, onError?, dropEmpty? }; dropEmpty: as for an agent on CODE_MODE_AGENTS
+//     (SRS-34 FR-6.1)
+//   agent-run args: { prompt, agentId?, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?: false, phase2?: { codeMode? } }
 //     SRS-34 speed run: { speed: 'A'|'B'|'C'|'D', clean?: true, level?, ... }; prompt and agentId are fixed
 //     (any sent are ignored) and the reply holds no text: { commandId, agentRun: { ok, speed } }
 //   speed-summary: { commandId, speed: { A: { n, failed, median, values, counts, row }, ... } } of the kept runs
@@ -97,7 +97,7 @@ export function createCommandChannel({ handlers, fetchFn = (...a) => fetch(...a)
       return post(r ? { commandId: id, cleanup: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'adhoc') {
-      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.ui ? { ui: true } : {}), ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
+      const r = await handlers.adhoc({ code: String(args?.code ?? ''), engine: args?.engine === 'quickjs' ? 'quickjs' : 'plugin', onError: args?.onError === 'rollback' ? 'rollback' : 'keep', ...(args?.dropEmpty === true ? { dropEmpty: true } : {}) });
       return post(r ? { commandId: id, adhoc: r } : { commandId: id, error: { message: 'busy' } });
     }
     if (action === 'agent-run') {

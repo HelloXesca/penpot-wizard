@@ -13,6 +13,7 @@
 // is only known inside the handler (FR-4.3, FR-4.4: more than 50 shapes changed).
 import { errorText, fail, pp, shapeOnCurrentPage } from './common';
 import { outerUndoOpen } from './undoDepth';
+import { keepUndoOpen } from '../undoKeep';
 import { beforeRequest, afterRequest } from './touched';
 import { afterTool, beforeTool } from '../textFit';
 import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
@@ -84,9 +85,13 @@ export async function runGated(type, payload, handler, meta = {}) {
   const writes = !!(meta.undo || meta.pageWrite || meta.destructive);
   const write = writes ? beginProjectWrite() : null;
   let blockId;
+  let release;
   let result;
   try {
-    if (grouping) blockId = history.undoBlockBegin();
+    if (grouping) {
+      blockId = history.undoBlockBegin();
+      release = keepUndoOpen(history, blockId);
+    }
     result = await handler(input, ctx);
   } catch (err) {
     result = fail(errorText(err));
@@ -94,6 +99,7 @@ export async function runGated(type, payload, handler, meta = {}) {
     if (writes) endProjectWrite(write, meta.projectLists);
     // Also after a failure: the comment may have been written.
     if (meta.projectComments) noteCommentWrite();
+    release?.();
     if (grouping) {
       try {
         history.undoBlockFinish(blockId);

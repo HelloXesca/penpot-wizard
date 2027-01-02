@@ -326,7 +326,7 @@ export function createFakePenpot10(options = {}) {
             const part = rec.charFills.slice(start, end);
             return part.every((x) => JSON.stringify(x) === JSON.stringify(part[0])) ? hand(part[0]) : 'mixed';
           },
-          set fills(next) { note('textRange.fills'); if (writable(rec)) for (let i = start; i < end; i += 1) rec.charFills[i] = keep(next); },
+          set fills(next) { note('textRange.fills'); if (writable(rec)) { for (let i = start; i < end; i += 1) rec.charFills[i] = keep(next); dropTokens(rec, 'fills'); } },
         };
       },
       // as real Penpot: the open file's id, also for a style of a connected library
@@ -357,11 +357,18 @@ export function createFakePenpot10(options = {}) {
         if (!writable(rec)) return true; // S-2: ignored without an error
         if (key === 'name' && typeof value !== 'string') return true;
         rec[key] = keep(value);
+        dropTokens(rec, key);
         return true;
       },
     });
     views.set(v, rec.id);
     return v;
+  }
+
+  // as real Penpot (2027-01-01): writing the fills or strokes takes their tokens off, also when a value stays
+  function dropTokens(rec, key) {
+    const gone = { fills: ['fill'], strokes: ['strokeColor', ...SIDES], shadows: ['shadow'] }[key];
+    if (gone && rec.tokens) rec.tokens = Object.fromEntries(Object.entries(rec.tokens).filter(([k]) => !gone.includes(k)));
   }
 
   // a board without layout moves or stretches its children as their constraints say when it is resized
@@ -1098,22 +1105,32 @@ export function createFakePenpot10(options = {}) {
     },
     shapesColors(shapes) {
       const map = new Map();
+      // as real Penpot: grouped by the raw values (an unset opacity is not 1), and without the link of a library
+      // that is not connected
+      const known = (file) => !file || file === localLibId || connected.some((c) => c.id === file);
       walk(shapes, (r) => {
-        (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+        // as real Penpot: the fills of a text are "content", once for each stretch, numbered inside it
+        const stretches = r.charFills
+          ? r.charFills.filter((f, i) => JSON.stringify(f) !== JSON.stringify(r.charFills[i - 1]))
+          : [Array.isArray(r.fills) ? r.fills : []];
+        const property = r.type === 'text' ? 'content' : 'fill';
+        stretches.flatMap((fills) => fills.map((f, index) => [f, index])).forEach(([f, index]) => {
           if (f.fillColorGradient) {
             const key = JSON.stringify(f.fillColorGradient);
             if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
-            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+            map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
           }
           if (!f.fillColor) return;
-          const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
-          if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
-          map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          const ref = known(f.fillColorRefFile) ? f.fillColorRefId : undefined;
+          const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity}|${ref ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(ref ? { id: ref, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
+          map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
         });
         (r.strokes ?? []).forEach((s, index) => {
           if (!s.strokeColor) return;
-          const key = `${s.strokeColor.toUpperCase()}|${s.strokeOpacity ?? 1}|${s.strokeColorRefId ?? ''}`;
-          if (!map.has(key)) map.set(key, { color: s.strokeColor, opacity: s.strokeOpacity ?? 1, ...(s.strokeColorRefId ? { id: s.strokeColorRefId, fileId: s.strokeColorRefFile } : {}), shapesInfo: [] });
+          const ref = known(s.strokeColorRefFile) ? s.strokeColorRefId : undefined;
+          const key = `${s.strokeColor.toUpperCase()}|${s.strokeOpacity}|${ref ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: s.strokeColor, opacity: s.strokeOpacity ?? 1, ...(ref ? { id: ref, fileId: s.strokeColorRefFile } : {}), shapesInfo: [] });
           map.get(key).shapesInfo.push({ property: 'stroke', index, shapeId: r.id });
         });
       });

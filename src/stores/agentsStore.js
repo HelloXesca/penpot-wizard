@@ -20,7 +20,6 @@ import {
   resolveAgentToolset, selectApiTools, getsCodeMode, codeModeOf, RUN_SCRIPT_ID, DESCRIBE_API_ID,
 } from '@/codeMode/agentMode';
 import { buildCodeModePrompt } from '@/codeMode/prompt';
-import { getsUi } from '@/codeMode/uiHelpers';
 import { resolveCodeModeConfig } from '@/codeMode/config';
 import { $codeModeStatus } from '@/codeMode/status';
 import { createProbeRetry } from '@/codeMode/probeRetry';
@@ -151,7 +150,7 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
   if (agent.reuseFirst) instructions += '\n' + reuseInstructions({ searchOn: projectSearchOn() });
 
   if (toolset.codeToolsEnabled) {
-    for (const def of createCodeModeTools({ codeMode: codeModeOf(agent), ui: getsUi(agent), singleTools: !getsCodeMode(agent) })) {
+    for (const def of createCodeModeTools({ codeMode: codeModeOf(agent), singleTools: !getsCodeMode(agent) })) {
       if (!toolset.toolIds.includes(def.id)) continue;
       tools[def.id] = tool({
         description: def.description,
@@ -165,7 +164,6 @@ export const buildAgentRuntime = (definition, { engineAvailable } = {}) => {
       surface: config.surface,
       engine: config.engine,
       tools: selectApiTools(config),
-      ui: getsUi(agent),
       singleTools: !getsCodeMode(agent),
       hint: getsCodeMode(agent) ? agent.scriptHint : undefined,
     });

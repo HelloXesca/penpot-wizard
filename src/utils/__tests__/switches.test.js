@@ -1,5 +1,5 @@
 // Part 6.16: one list of build switches, and each reader follows its line.
-// @covers SRS-25 AC-11, SRS-34 FR-5, FR-6.1, FR-8.1
+// @covers SRS-25 AC-11, SRS-34 FR-6.1, FR-8.1
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { SWITCHES } from '../switches'
@@ -16,7 +16,6 @@ const readers = async (switches) => {
     fixNow: (await import('../fixNowSwitch')).fixNowBuilt(),
     scriptsComponentBuilder: (await import('../../codeMode/agentMode')).CODE_MODE_AGENTS.includes('component-builder'),
     scriptsModifier: (await import('../../codeMode/agentMode')).CODE_MODE_AGENTS.includes('modifier'),
-    drawingHelpers: (await import('../../codeMode/uiHelpers')).UI_HELPER_AGENT_IDS.length > 0,
   }
 }
 

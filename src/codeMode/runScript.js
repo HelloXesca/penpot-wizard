@@ -2,8 +2,7 @@
 // plan v2 sections 4.3 and WP-1.7; Quint model specs/quint/srs3_code_mode.qnt).
 //
 // PUBLIC API
-//   runScript({ code, onError?, agentCodeMode?, ui?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
-//     ui: the script gets the `ui` drawing helpers (SRS-34 FR-5)
+//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
 //     dropEmpty: empty fields of the fills, strokes and shadows a modify call writes are left out
 //       (SRS-34 FR-6.1, facadeCore.js)
 //     NEVER throws (also when injected deps throw).
@@ -29,14 +28,13 @@
 import {
   resolveCodeModeConfig, MAX_CREATED_IDS, RESULT_PREVIEW_CHARS, MAX_LOG_LINE_CHARS,
 } from './config.js';
-import { addUi, UI_TOOL_IDS } from './uiHelpers.js';
-import { buildFunctionNames } from './naming.js';
 import { prepareScript as defaultPrepareScript, mapRuntimePosition } from './prepareScript.js';
 import { formatError } from './errorFormat.js';
 import { createEngineRegistry, defaultRegistry } from './engines/selectEngine.js';
 import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
+import { beginFileChange } from '../stores/fileChangeStore.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -203,24 +201,20 @@ function earlyResult(engineId, error, { code, apiFnNames, durationMs, fallback }
 
 // Map the engine's error position to the model's code: prefer the raw stack position
 // remapped through prepareScript's edits (exact column), then the engine's line/column.
-// `headLength`: characters put in front of the first line (SRS-34 FR-5), not part of the model's columns.
-function errorPosition(error, prepared, headLength = 0) {
+function errorPosition(error, prepared) {
   if (!error) return {};
   try {
     if (error.rawPosition && prepared) {
-      const { line, column } = error.rawPosition;
-      const shift = line === prepared.lineOffset + 1 ? headLength : 0;
-      const pos = mapRuntimePosition(prepared, { line, column: Math.max(1, column - shift) });
+      const pos = mapRuntimePosition(prepared, error.rawPosition);
       if (pos) return pos;
     }
   } catch {
     // fall through
   }
-  const shift = error.line === 1 && error.column ? headLength : 0;
-  return { line: error.line, column: shift ? Math.max(1, error.column - shift) : error.column };
+  return { line: error.line, column: error.column };
 }
 
-function shapeOutcome(outcome, { engineId, code, prepared, headLength, limits, apiFnNames, durationMs, fallback }) {
+function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs, fallback }) {
   const o = outcome && typeof outcome === 'object' ? outcome : {};
   const ids = uniqueIds(o.createdShapeIds);
   const out = {
@@ -253,12 +247,18 @@ function shapeOutcome(outcome, { engineId, code, prepared, headLength, limits, a
     if (r !== undefined) out.result = r;
   } else {
     const e = o.error && typeof o.error === 'object' ? o.error : { name: 'ScriptError', message: 'The script failed.' };
-    const { line, column } = errorPosition(e, prepared, headLength);
+    const { line, column } = errorPosition(e, prepared);
     // never forward stack, code, rawPosition (internals)
     out.error = formatError({
       name: e.name, originalName: e.originalName, message: e.message, line, column,
       rule: e.rule, call: e.call, issues: e.issues, code: e.code,
     }, { code, apiFnNames });
+    // SRS-34 FR-8.13: the reply says what is gone, or the model would look for it
+    const n = o.looseRemoved?.length;
+    if (n) {
+      const ids = `${n > 10 ? 'first ten ids' : 'ids'}: ${o.looseRemoved.slice(0, 10).join(', ')}`;
+      out.error.hint = `${out.error.hint ?? ''} Removed ${n} shape(s) this script left loose on the page (${ids}). The rest of what it made is still there, listed in createdShapeIds.`.trim();
+    }
   }
   if (fallback) out.fallback = fallback;
   return out;
@@ -325,7 +325,7 @@ const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject
   promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 }) : promise);
 
-async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, signal, toolCallId, pageId, deps = {} } = {}) {
+async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, toolCallId, pageId, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -423,20 +423,14 @@ async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, sign
       return result;
     }
 
-    // SRS-34 FR-5: `ui` is added after the checks of the model's code, with the tools it is built on.
-    const added = ui === true && surface !== 'penpot' && /\bui\b/.test(code) ? addUi(prepared.source, code) : null;
-    const scope = (list, more) => (added && list ? [...new Set([...list, ...more])] : list);
-    const toolIds = scope(config.apiToolIds, UI_TOOL_IDS);
-    const names = scope(apiFnNames, [...buildFunctionNames(UI_TOOL_IDS).values()]);
-
     // 5. run
     let outcome;
     try {
       outcome = await engine.run({
         runId: typeof toolCallId === 'string' && toolCallId ? toolCallId : randomId(),
-        code, prepared: added ? { ...prepared, source: added.source } : prepared, limits,
+        code, prepared, limits,
         onError: onError === 'rollback' ? 'rollback' : 'keep',
-        surface, apiFnNames: names, toolIds, pageId, signal,
+        surface, apiFnNames, toolIds: config.apiToolIds, pageId, signal,
         ...(dropEmpty === true ? { dropEmpty: true } : {}),
       });
     } catch (err) {
@@ -446,7 +440,7 @@ async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, sign
     if (outcome?.error?.name === 'EngineUnavailable') registry.invalidate?.(engine.id);
 
     // 6. shape
-    result = shapeOutcome(outcome, { engineId, code, prepared, headLength: added?.headLength, limits, apiFnNames, durationMs: elapsed(), fallback });
+    result = shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs: elapsed(), fallback });
     return result;
   } catch {
     const out = baseResult(engineId, 0);
@@ -477,6 +471,7 @@ async function runScriptCore({ code, onError, agentCodeMode, ui, dropEmpty, sign
 export function runScript(args) {
   // E2E build only (SRS-34 FR-1.1): times each script. In every other build this branch and the import
   // are removed. It stays outside any try block: Rollup does not tree-shake inside try blocks.
-  if (import.meta.env.MODE === 'e2e') return timeScriptRun(runScriptCore, uiMutex, args ?? {});
-  return runScriptCore(args);
+  const done = beginFileChange(); // SRS-3 FR-5.6
+  if (import.meta.env.MODE === 'e2e') return timeScriptRun(runScriptCore, uiMutex, args ?? {}).finally(done);
+  return runScriptCore(args).finally(done);
 }

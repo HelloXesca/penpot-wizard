@@ -25,12 +25,12 @@ describe('parseAcIds', () => {
   it('throws when section 12 is missing', () => {
     expect(() => parseAcIds('# nothing')).toThrow(/section 12/)
   })
-  it('parses the real SRS-3 (18 ids)', async () => {
+  it('parses the real SRS-3 (20 ids)', async () => {
     const { readFileSync } = await import('node:fs')
     const ids = parseAcIds(readFileSync('.gluecharm/docs/srs/srs-3.md', 'utf8'))
-    expect(ids).toHaveLength(18)
+    expect(ids).toHaveLength(20)
     expect(ids[0]).toBe('AC-1')
-    expect(ids[17]).toBe('AC-18')
+    expect(ids[19]).toBe('AC-20')
   })
 })
 

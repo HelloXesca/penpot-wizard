@@ -1,12 +1,19 @@
 import { MessageSourceName, ClientQueryType } from "@/types/types";
 import { isStandaloneMode, getMockResponse } from "@/utils/standaloneUtils";
 import { isFromPluginHost } from "@/utils/messageSource";
+import { beginFileChange } from "@/stores/fileChangeStore";
 
 const PLUGIN_TIMEOUT_MS = 20000;
 
 // PYA VULN-019: no answer in time does not mean nothing happened; the plugin may still apply the
 // change. Say so, so the agent reads the state before it tries again instead of repeating it.
 const UNKNOWN_OUTCOME = 'The change may still have been applied: read the current state before you try again.';
+
+// SRS-3 FR-5.6: the tools that can change the file for many seconds (scripts are counted in runScript)
+const LONG_WRITES = new Set([
+  'PLACE_COMPONENT', 'CREATE_VARIANT_SET', 'PROMOTE_TO_LIBRARY', 'REPLACE_COLOR', 'CREATE_DESIGN_SYSTEM',
+  'CREATE_LIBRARY_COLORS', 'CREATE_LIBRARY_TYPOGRAPHIES', 'CONNECT_LIBRARY',
+].map((name) => ClientQueryType[name]));
 
 const pluginUnavailableResponse = (err) => ({
   success: true,
@@ -42,6 +49,7 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
     return getMockResponse(type);
   }
 
+  let changed;
   try {
     const messageId = crypto.randomUUID();
     const queryMessage = {
@@ -79,10 +87,12 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
       window.addEventListener('message', handleMessage);
     });
 
+    if (LONG_WRITES.has(type) && !payload?.fromPanel) changed = beginFileChange();
     window.parent.postMessage(queryMessage, '*');
 
-    return responseMessagePromise;
+    return changed ? responseMessagePromise.finally(changed) : responseMessagePromise;
   } catch (err) {
+    changed?.();
     return pluginErrorResponse(err);
   }
 }

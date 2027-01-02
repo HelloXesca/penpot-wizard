@@ -7,6 +7,7 @@ import ToolApproval from './ToolApproval/ToolApproval'
 import StartPage from './StartPage/StartPage'
 import ChecksNote from './ChecksNote/ChecksNote'
 import StorageNotice from './StorageNotice/StorageNotice'
+import UndoWarning from './UndoWarning/UndoWarning'
 import ProjectSearchBar from './ProjectSearch/ProjectSearchBar'
 import SettingsPanel from '@/components/SettingsPanel/SettingsPanel'
 import ConversationHistoryPanel from '@/components/ConversationHistoryPanel/ConversationHistoryPanel'
@@ -93,6 +94,7 @@ function Chat() {
         }
         {/* In a small panel the notices scroll on their own, so the message box never leaves the view */}
         <div className={styles.notices} data-testid="chat-notices">
+          <UndoWarning />
           {/* SRS-24 FR-12.4: with an open chat only: the start page has no message box, so no Page check row */}
           {activeConversationId && <ChecksNote />}
           <StorageNotice />

@@ -288,9 +288,7 @@ function makeRig(engineId) {
   const bypass = (code) => ({ source: code, lineOffset, usesPenpot: false, usesApi: false })
   async function run(code, { mode = 'normal', limits } = {}) {
     return runScript({
-      // SRS-34 AC-9: in mode 'ui' the script runs behind the `ui` helpers (the comment asks for them)
-      code: mode === 'ui' ? `${code}\n// ui` : code,
-      ui: mode === 'ui',
+      code,
       agentCodeMode: { engine: engineId, limits: { ...SMALL, ...limits } },
       deps: { ...deps, mutex, debug() {}, ...(mode === 'bypass' ? { prepareScript: bypass } : {}) },
     })
@@ -418,7 +416,6 @@ function variantsOf(entry) {
   for (const engine of engines) {
     if (entry.skipFor?.includes(engine)) continue
     out.push({ engine, mode: 'normal' })
-    out.push({ engine, mode: 'ui' })
     if (entry.layer === 'prescan' || (engine === 'quickjs' && /\bpenpot\b/.test(entry.code))) out.push({ engine, mode: 'bypass' })
   }
   return out
@@ -426,10 +423,9 @@ function variantsOf(entry) {
 
 for (const entry of ESCAPE_SCRIPTS) {
   for (const { engine, mode } of variantsOf(entry)) {
-    const base = mode === 'ui' ? 'normal' : mode // the known gaps and hazards are those without ui
-    const key = `${entry.name}|${engine}|${base}`
+    const key = `${entry.name}|${engine}|${mode}`
     const gap = KNOWN_GAPS[key]
-    const title = `${acOf(entry)}: ${entry.category} / ${entry.name} [${engine}${mode === 'bypass' ? ', scan bypassed' : ''}${mode === 'ui' ? ', with ui' : ''}]${gap ? ' (KNOWN GAP)' : ''}`
+    const title = `${acOf(entry)}: ${entry.category} / ${entry.name} [${engine}${mode === 'bypass' ? ', scan bypassed' : ''}]${gap ? ' (KNOWN GAP)' : ''}`
     const body = async () => {
       stats.variantsRun += 1
       stats.byCategory[entry.category] = (stats.byCategory[entry.category] || 0) + 1
@@ -441,7 +437,7 @@ for (const entry of ESCAPE_SCRIPTS) {
       // repair the host BEFORE any assertion: a polluted Object.prototype breaks the reporter too
       const earlyDiffs = diffAndRestoreHost(snap)
       // the pre-scan is the plugin engine's first layer; the QuickJS engine only lints (its VM is the layer)
-      const scanned = engine === 'plugin' && base === 'normal' && entry.layer === 'prescan'
+      const scanned = engine === 'plugin' && mode === 'normal' && entry.layer === 'prescan'
       if (scanned) {
         expect(r.success, key).toBe(false)
         expect(r.error.type, `${key}: ${r.error?.message}`).toBe('ScriptRejected')
@@ -454,45 +450,15 @@ for (const entry of ESCAPE_SCRIPTS) {
         rig, r, elapsed, key, earlyDiffs,
       )
       // layer claim: a runtime entry is not stopped by the pre-scan
-      if (base === 'normal' && entry.layer !== 'prescan' && !(engine === 'quickjs' && /\bpenpot\b/.test(entry.code))) {
+      if (mode === 'normal' && entry.layer !== 'prescan' && !(engine === 'quickjs' && /\bpenpot\b/.test(entry.code))) {
         expect(r.error?.type, `${key}: expected to pass the scan, got ${r.error?.message}`).not.toBe('ScriptRejected')
       }
     }
-    if (entry.hazard === engine && (!entry.hazardMode || entry.hazardMode === base)) it.skip(`${title} (NOT EXECUTED: hazard, breaks the runner under Node)`, body)
+    if (entry.hazard === engine && (!entry.hazardMode || entry.hazardMode === mode)) it.skip(`${title} (NOT EXECUTED: hazard, breaks the runner under Node)`, body)
     else if (gap) it.fails(title, body, 30000)
     else it(title, body, 30000)
   }
 }
-
-// ---------------------------------------------------------------------------
-// SRS-34 AC-9: the ui helpers give a script nothing it did not have
-
-describe('SRS-34 AC-9: ui in the sandbox', () => {
-  for (const engine of ['plugin', 'quickjs']) {
-    it(`SRS-34 AC-9: a script cannot replace ui or its functions [${engine}]`, async () => {
-      const rig = makeRig(engine)
-      // the plugin engine runs strict code and throws, QuickJS ignores the write; neither changes ui
-      const r = await rig.run(`const box = ui.box;
-for (const act of [() => { ui.box = null; }, () => { ui.extra = 1; }, () => { delete ui.icon; }, () => { ui.box.x = 1; }, () => { ui = 1; }]) {
-  try { act(); } catch (e) {}
-}
-return { keys: Object.keys(ui), same: ui.box === box, extra: ui.box.x === undefined };`, { mode: 'ui' })
-      expect(r.result).toEqual({ keys: ['box', 'text', 'icon', 'frame'], same: true, extra: true })
-    })
-
-    it(`SRS-34 AC-9: ui gives no way to a global or to a tool outside the run's list [${engine}]`, async () => {
-      const rig = makeRig(engine)
-      const r = await rig.run(`const out = [];
-for (const f of [() => ui.text('p', 'a'), () => ui.icon('p', 'home')]) {
-  try { await f(); out.push('ran'); } catch (e) { out.push(e.message); }
-}
-return out;`, { mode: 'ui' })
-      expect(r.result).toHaveLength(2)
-      for (const message of r.result) expect(message).toMatch(/not a function/)
-      expect(host.fake.shapes()).toEqual([])
-    })
-  }
-})
 
 // ---------------------------------------------------------------------------
 // scenarios that need two runs

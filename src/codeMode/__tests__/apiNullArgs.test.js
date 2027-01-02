@@ -206,3 +206,34 @@ describe('SRS-34 FR-6.1: empty fields of api arguments', () => {
     expect(args.propertiesToModify.shadows[0].style).toBeNull() // the script's object is not changed
   })
 })
+
+describe('SRS-10 FR-1.11: a misspelt or unset value is not a success', () => {
+  const rect = (fill) => `api.createRectangle({ width: 5, height: 5, fills: [${fill}] })`
+  const CALLS = {
+    'fill with a misspelt key': [rect('{ colorId: "x" }'), /A fill needs/],
+    'fill with opacity only': [rect('{ fillOpacity: 0.5 }'), /A fill needs/],
+    'libraryColorId unset': [rect('{ libraryColorId: undefined }'), /libraryColorId is given and undefined/],
+    'libraryColorId unset beside a colour': [rect('{ fillColor: "#111111", libraryColorId: undefined }'), /libraryColorId is given and undefined/],
+    'typographyId unset': ['api.createText({ characters: "Hi", typographyId: undefined })', /typographyId is given and undefined/],
+    'override fill with a library id only': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ libraryColorId: "x" }] }] })', /needs fillColor/],
+    'override fill with a misspelt key': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ colorId: "x" }] }] })', /needs fillColor/],
+    'replace-color with shapeIds beside scope': ['api.replaceColor({ shapeIds: ["x"], from: { hex: "#111111" }, to: { hex: "#222222" } })', /shapeIds/],
+    'override fill with a library id and a colour': ['api.placeComponent({ componentId: "c", overrides: [{ layer: "bg", fills: [{ libraryColorId: "x", fillColor: "#111111" }] }] })', /libraryColorId/],
+    'promote-to-library with shapeIds beside scope': ['api.promoteToLibrary({ shapeIds: ["x"], colors: [{ name: "A", color: "#111111" }] })', /shapeIds/],
+    'typographyId unset in a change': ['api.modifyText({ shapeId: "x", propertiesToModify: { typographyId: undefined } })', /typographyId is given and undefined/],
+  }
+  for (const engine of ['plugin', 'quickjs']) {
+    it(`is refused [${engine}]`, async () => {
+      for (const [name, [call, message]] of Object.entries(CALLS)) {
+        const r = await run(engine, `return await ${call};`)
+        expect(r.error?.message, name).toMatch(message)
+        expect(r.error?.message, name).not.toMatch(/JSON-serialisable/)
+      }
+    })
+
+    it(`libraryId: undefined means the local library [${engine}]`, async () => {
+      const r = await run(engine, 'return await api.createRectangle({ width: 5, height: 5, fills: [{ fillColor: "#111111", libraryId: undefined }] });')
+      expect(r.error).toBeUndefined()
+    })
+  }
+})

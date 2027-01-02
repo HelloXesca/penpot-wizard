@@ -3,9 +3,8 @@
 // All store access goes through `deps` so the logic is unit-testable.
 //
 // args: { prompt, agentId, executionMode?, followups?: string[], arm?: 'skill'|'rag'|'both', level?, projectSearch?, phase2? }
-//   phase2: { codeMode?: agentId[], ui?: agentId[] }: SRS-34 phase 2, these agents are
-//           on CODE_MODE_AGENTS and UI_HELPER_AGENT_IDS for this run only (they are rebuilt, and put back
-//           afterwards). The record keeps what was asked.
+//   phase2: { codeMode?: agentId[] }: SRS-34 phase 2, these agents are on CODE_MODE_AGENTS for this run
+//           only (they are rebuilt, and put back afterwards). The record keeps what was asked.
 //   projectSearch: false: SRS-26 AC-14, this run has project search off (the agent is rebuilt; it is
 //                switched back on afterwards). Agents it delegates to keep the prompt they were built with.
 //   arm 'skill': the agent has no design-styles-rag tool for this run
@@ -21,7 +20,6 @@ import { SPEED_PROMPTS, GATE_PROMPTS, SPEED_PAGE_PREFIX, searchResultsScript, ch
 import { buildSpeedRecord } from './speedRecord.js';
 import { projectSearchOn, setProjectSearchOn } from '@/projectSearch/switch';
 import { CODE_MODE_AGENTS } from '@/codeMode/agentMode';
-import { UI_HELPER_AGENT_IDS } from '@/codeMode/uiHelpers';
 
 export const RAG_TOOL_ID = 'design-styles-rag';
 export const DESIGN_STYLES_SKILL_ID = 'builtin:design-styles';
@@ -29,7 +27,7 @@ const OUTPUT_TOOLS = (name) => typeof name === 'string' && (isSkillToolId(name) 
 
 /** The lists phase 2 is switched by, filled for one run. `restore` puts back what they held. */
 function fillPhase2(arm, knownIds) {
-  const lists = { codeMode: CODE_MODE_AGENTS, ui: UI_HELPER_AGENT_IDS };
+  const lists = { codeMode: CODE_MODE_AGENTS };
   const asked = {};
   const before = [];
   for (const [key, list] of Object.entries(lists)) {

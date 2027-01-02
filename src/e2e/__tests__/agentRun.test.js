@@ -4,7 +4,6 @@ import { addSkillChecks } from '../skillsChecks.js'
 import { SPEED_PROMPTS } from '../speedPrompts.js'
 import { projectSearchOn } from '@/projectSearch/switch.js'
 import { CODE_MODE_AGENTS } from '@/codeMode/agentMode.js'
-import { UI_HELPER_AGENT_IDS } from '@/codeMode/uiHelpers.js'
 
 function setup({ turnsMessages, failSend } = {}) {
   let agents = [{ id: 'designer', instance: 'orig', executionMode: 'tools', maxSteps: 5 }]
@@ -96,7 +95,7 @@ describe('agent-run', () => {
 
 describe('agent-run speed record (SRS-34)', () => {
   const RECORD_KEYS = ['v', 'prompt', 'agentId', 'level', 'models', 'ok', 'errorType', 'reviewed', 'firstOutputMs', 'firstShapeMs',
-    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'uiCalls', 'helperChars', 'toolNames', 'calls', 'screens', 'build', 'page', 'checks', 'edit']
+    'firstShapeSource', 'totalMs', 'agents', 'tokens', 'cost', 'scripts', 'scriptChars', 'helperChars', 'toolNames', 'calls', 'screens', 'build', 'page', 'checks', 'edit']
   const script = (id, extra = {}) => ({
     toolCallId: id, toolName: 'run-script', state: 'success', input: { code: 'return 1' },
     output: { success: true, createdShapeIds: ['s1'] }, ...extra,
@@ -456,7 +455,6 @@ describe('SRS-26 AC-14: agent-run with project search off', () => {
 })
 
 const shipped = [...CODE_MODE_AGENTS]
-const shippedUi = [...UI_HELPER_AGENT_IDS]
 
 describe('SRS-34 phase 2: agent-run fills the lists for one run only', () => {
   const two = () => [
@@ -505,22 +503,10 @@ describe('SRS-34 phase 2: agent-run fills the lists for one run only', () => {
     expect(t.agents[1].instance).toBe('orig-m')
   })
 
-  it('SRS-34 AC-9: the helper list is filled for the run and put back', async () => {
-    const t = setup({ turnsMessages: [[asst('a')]] })
-    const during = []
-    const send = t.deps.sendUserMessage
-    t.deps.sendUserMessage = vi.fn(async (p) => { during.push([...UI_HELPER_AGENT_IDS]); return send(p) })
-    const r = await createAgentRunner(t.deps)({ prompt: 'p', agentId: 'designer', phase2: { ui: ['designer'] } })
-    expect(during).toEqual([['designer']])
-    expect(r.speed.phase2).toEqual({ codeMode: [], ui: ['designer'] })
-    expect(UI_HELPER_AGENT_IDS).toEqual(shippedUi)
-    expect(t.agents[0].instance).toBe('orig')
-  })
-
   it('SRS-34 AC-10: the record says which arm the run was', async () => {
     const t = setup({ turnsMessages: [[asst('a')], [asst('a')]] })
     const run = createAgentRunner(t.deps)
-    expect((await run({ prompt: 'p', agentId: 'designer', phase2: {} })).speed.phase2).toEqual({ codeMode: [], ui: [] })
+    expect((await run({ prompt: 'p', agentId: 'designer', phase2: {} })).speed.phase2).toEqual({ codeMode: [] })
     expect((await run({ prompt: 'p', agentId: 'designer' })).speed).not.toHaveProperty('phase2')
   })
 })

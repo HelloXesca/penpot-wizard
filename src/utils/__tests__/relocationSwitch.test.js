@@ -12,7 +12,6 @@ const { probe } = await import('./relocationProbe')
 const { SWITCHES } = await import('../switches')
 const { BUILD_SCREENS_AGENT_IDS } = await import('../screenBuild')
 const { CODE_MODE_AGENTS } = await import('@/codeMode/agentMode')
-const { UI_HELPER_AGENT_IDS } = await import('@/codeMode/uiHelpers')
 const { loadBuiltinSkill } = await import('@/skills/builtinSkills')
 const { getToolById } = await import('@/stores/toolsStore')
 
@@ -54,9 +53,9 @@ describe('SRS-25 AC-11 the build switch of relocation', () => {
 
 describe('SRS-25 AC-11 what a user and an agent meet', () => {
   let off
-  // the file is also that of the version without build-screens, scripts for the two agents and the
-  // drawing helpers, which part 6.16 switches on
-  const others = [BUILD_SCREENS_AGENT_IDS, CODE_MODE_AGENTS, UI_HELPER_AGENT_IDS]
+  // the file is also that of the version without build-screens and scripts for the two agents, which
+  // part 6.16 switches on
+  const others = [BUILD_SCREENS_AGENT_IDS, CODE_MODE_AGENTS]
   let listed
   beforeAll(async () => {
     setRelocationBuilt(false)

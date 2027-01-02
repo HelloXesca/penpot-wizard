@@ -38,6 +38,7 @@
 //     ops, opsSucceeded, iterations,
 //     createdShapeIds,      ledger IDs (intercepted creates + facade) then untrackedShapeIds
 //     untrackedShapeIds,    made besides the ledger, as inside a clone (reported, never deleted by itself)
+//     looseRemoved?,        loose shapes removed from the page after a failed script of one screen
 //     undo: { grouped, rolledBack, rollbackFailures?, ungrouped? },
 //     saved: true | false | 'timeout' | 'unsupported',
 //     durationMs }
@@ -56,6 +57,8 @@
 //   step; it also makes the save wait short) -> undoBlockFinish EXACTLY once (if begun).
 //   Every api.* call counts as an op, so a script that only reads through api.* waits too. The
 //   QuickJS engine has no such wait (an older gap).
+//   A failed run of one screen (pageId) without rollback removes what it left loose on the page root, inside the
+//   block (SRS-34 FR-8.13; removeLoose in api10/ownShapes.js).
 //   -> rollback (only a failed run with onError 'rollback'; AFTER the undo
 //   block is closed, as in the Quint model, so each deletion may add its own undo entry)
 //   -> flags restored (every path) -> waitForSave (bounded by saveWaitMs, raced) -> respond.
@@ -72,7 +75,8 @@
 //     "Created" = ledger IDs plus ledger.inner (api10/ownShapes.js).
 
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
-import { removeOwn, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
+import { keepUndoOpen } from '../undoKeep';
+import { removeOwn, removeLoose, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { beginRun, endRun, noteRunWrite } from '../textFit';
 import { createGuard } from './guard';
@@ -115,6 +119,8 @@ export const INFLIGHT_GRACE_MS = 2000;
 export const AFTER_LAYOUT_WAIT_MS = 3000;
 
 const MAX_REPORTED_IDS = 1000;
+// the waits for calls in flight and for the layout after the script's own time
+const KEEP_EXTRA_MS = 30000;
 const MAX_CHECKED_COMPONENTS = 20;
 const MAX_STACK_CHARS = 4000;
 const PREVIEW_BYTES = 1024;
@@ -553,6 +559,7 @@ export function createScriptRunner(deps = {}) {
     let rollbackFailures;
     const ungrouped = [];
     let untracked = [];
+    let cleared = { loose: [], gone: new Set() }; // SRS-34 FR-8.13
     let componentsBefore = null;
     let wroteRaw = false; // a property set or a method that changes something, on the raw penpot
     let saved = 'unsupported';
@@ -588,11 +595,13 @@ export function createScriptRunner(deps = {}) {
       // 4. undo block
       let blockId;
       let undoBegun = false;
+      let release;
       try {
         const history = penpot.history;
         if (history && typeof history.undoBlockBegin === 'function') {
           blockId = history.undoBlockBegin();
           undoBegun = true;
+          release = keepUndoOpen(history, blockId, limits.timeoutMs + KEEP_EXTRA_MS);
           enterOuterUndo(); // SRS-10 FR-1.3: api.* calls inside the run do not open their own block
         }
       } catch (err) {
@@ -669,8 +678,15 @@ export function createScriptRunner(deps = {}) {
           if (r.status === 'timeout') logs.note('pw', 'waitForLayoutUpdate after the script did not settle within ' + ms + ' ms');
           if (r.status === 'error') logs.note('pw', 'waitForLayoutUpdate after the script failed: ' + r.message);
         }
+        // SRS-34 FR-8.13: a failed script of one screen leaves nothing loose on the page. Inside the undo block, so
+        // that it stays one step. 'rollback' deletes more, below.
+        if (failed && p.pageId && onError !== 'rollback') {
+          const made = [...ledger.ids(), ...ledger.placed];
+          cleared = removeLoose(penpot, ledger.own(), ledger.held, made, (text) => logs.note('pw', text));
+        }
         if (undoBegun) {
           leaveOuterUndo();
+          release?.();
           try {
             penpot.history.undoBlockFinish(blockId);
             grouped = true;
@@ -721,7 +737,7 @@ export function createScriptRunner(deps = {}) {
       }
 
       const ledgerIds = ledger.ids();
-      const createdAll = ledgerIds.concat(untracked);
+      const createdAll = ledgerIds.concat(untracked).filter((id) => !cleared.gone.has(id));
       noteScriptCreated(createdAll); // SRS-15 FR-21.2
       const outcome = {
         ok: !failed,
@@ -733,7 +749,7 @@ export function createScriptRunner(deps = {}) {
         opsSucceeded: ledger.opsSucceeded,
         iterations,
         createdShapeIds: createdAll.slice(0, MAX_REPORTED_IDS),
-        untrackedShapeIds: untracked.slice(0, MAX_REPORTED_IDS),
+        untrackedShapeIds: untracked.filter((id) => !cleared.gone.has(id)).slice(0, MAX_REPORTED_IDS),
         undo: { grouped, rolledBack },
         saved,
         durationMs: 0,
@@ -747,6 +763,7 @@ export function createScriptRunner(deps = {}) {
       }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
       if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
+      if (cleared.loose.length) outcome.looseRemoved = cleared.loose;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
       else {

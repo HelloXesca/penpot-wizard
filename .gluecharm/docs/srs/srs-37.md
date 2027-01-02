@@ -2,7 +2,7 @@
 
 **Document ID:** SRS-37
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
-**Version:** 0.2 (U-12 and FR-13 added; the switch file and the release check have their names)
+**Version:** 0.4 (FR-13.4 added: a layer of a page read is given short, so that a screen fits one read; the drawing helpers are removed, so their switch is gone and fault 17 is closed)
 **Status:** For review. The switch file and the release check are built (part 6.16). The product owner decided D-0, the order of D-2 and, for `develop`, D-3; D-1 and D-4 to D-8 are provisional. The three formal models pass (§8)
 **Last updated:** 2027-01-01
 **Repository:** plugin `penpot-wizard`
@@ -26,7 +26,7 @@
 
 **Out:** repairing anything of §3, which belongs to the SRS named there; the code of the switches (part 6.16); behaviour that an approved SRS asks for, such as removing the oldest conversation when the storage is full (SRS-33).
 
-**Blind comparison.** The product owner still has to compare pairs of pictures (names `phase1-*`, `phase2-*`, `phase2c-*`, `p64-*`). Where a detail could give away which picture is which, this document says "details wait" and nothing more. SRS-34 §10 holds such details: read it after the comparison.
+**Blind comparison.** The product owner compared the pictures on 1 January 2027 (SRS-34 §10). Nothing is held back in this document any more.
 
 ## 3. Faults that another SRS covers
 
@@ -54,13 +54,13 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | 14 | One of four equal texts in a row gets another size | SRS-34 FR-9.4 | 6.13, after spike 6.12 |
 | 15 | Few findings are repaired: 70 of 298 (23%) on 11 real screens. Two limits are missed: 9 warnings where 3 are allowed, 50 where 2 are allowed | SRS-34 AC-20 | 6.13, after spike 6.12 |
 | 16 | A fix that is put back leaves an empty undo step; a hand edit in the same 0.1 s joins the step | SRS-34 FR-9.5, FR-9.6, §5 | No part yet (known limit) |
-| | **Drawing helpers and scripts** | | |
-| 17 | With the drawing helpers, requests were slower and dearer | SRS-34 FR-5, NFR-4, NFR-6 | 6.8, spike 6.19 |
-| 18 | Scripts for the Modifier: not decided. Details wait | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
+| | **Scripts** | | |
+| 17 | Closed: with the drawing helpers, requests were slower and dearer. The helpers are removed by the owner's decision, 1 January 2027 | SRS-34 FR-5 (removed), NFR-4, NFR-6 | Removed, 6.8 |
+| 18 | Scripts for the Modifier: a change asked for "everywhere", such as all violet, leaves some places. The agent types the list of colours by hand (2 of 2 tries with scripts, part 6.8) | SRS-34 FR-6.3, AC-11 | Spike 6.19 |
 | | **Several screens at once** | | |
-| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
-| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, look open; not yet tried in Penpot |
-| 21 | One more open point. Details wait | SRS-34 FR-8, §10 | No part yet |
+| 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18; the look passes and about 12% more cost is accepted (1 January 2027); this version not yet tried in Penpot |
+| 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, the look passes; not yet tried in Penpot |
+| 21 | A script of a Drawer that failed could leave a loose shape on the page, outside its board, and the screen was reported done. Seen in one run | SRS-34 FR-8.13, AC-31 | Repaired in develop with a test, for the plugin engine only; not tried in Penpot |
 | 22 | Stop while the empty boards are removed can say "0 of 4 screens built" although they are there | SRS-34 FR-8.7 | No part yet |
 | 23 | A script that already runs when the user opens another page can draw on that page. The guard for scripts that start later was not tried again in Penpot | SRS-34 FR-8.9, §5, SRS-10 FR-2.6 | No part yet (known limit) |
 | 24 | After a reload during a build, empty boards stay | SRS-34 FR-8.8 | No part yet (known limit) |
@@ -82,17 +82,17 @@ Not in the table: Font weight 500 with "Source Sans Pro" is refused with the lis
 
 ## 4. The switches
 
-All switches are in one file, `src/utils/switches.js` ("the switch file"), each with the numbers of its faults in §3 (part 6.16). The table of [the test guide](../../../docs/testing.md#before-a-release-to-main) says which are on. Read that table and the comments of the file only after the blind comparison.
+All switches are in one file, `src/utils/switches.js` ("the switch file"), each with the numbers of its faults in §3 (part 6.16). The table of [the test guide](../../../docs/testing.md#before-a-release-to-main) says which are on.
 
 | Feature | Line of the switch file | Faults of §3 | Its SRS |
 |---|---|---|---|
 | Moving components | `relocation` | 1 to 13, 36, 37 | SRS-25, SRS-36 |
 | Fixes by code (the button **Fix now**) | `fixNow` | 14 to 16 | SRS-34 phase 5 |
-| Scripts and drawing helpers | `scriptsComponentBuilder`, `scriptsModifier`, `drawingHelpers` | 31, 18, 17 | SRS-34 phase 2 |
+| Scripts | `scriptsComponentBuilder`, `scriptsModifier` | 31, 18 | SRS-34 phase 2 |
 | Several screens at once | `buildScreens` | 19 to 24 | SRS-34 phase 3 |
 | Fast edits | `fastEdits` | 25 to 30 | SRS-34 phase 6 |
 
-The lines of the two for scripts and of `drawingHelpers` are read since part 6.16 PR-4.
+The two lines for scripts are read since part 6.16 PR-4.
 
 ## 5. Faults that no SRS covers
 
@@ -111,7 +111,7 @@ The lines of the two for scripts and of `drawingHelpers` are read since part 6.1
 | **U-11** | Drawn work is not saved for a while | One plugin run that draws without a pause: 10,000 layers were sent 20 s later, in one request, when the drawing had stopped. Later builds of 8 screens did not show it; the longest time without a save was 1.5 s, or 8.5 s with scripts of 8 s | A reload in that time loses the work | Wait until Penpot says that it has saved | Assumed: Penpot sends nothing while a plugin keeps it busy |
 | **U-12** | `get-current-page` gives an agent the whole page, however large it is | Ask for four screens without building them at once. Near the end the agent reads the page again. 2 of 2 such runs (part 6.4) | Cost, no harm to the design. The two reads had 374,000 and 474,000 characters (109,000 and 135,000 tokens) and cost about $0.016 and $0.022, of $0.043 and $0.037 for the whole runs: about 37% and 60%. On a larger page the model's own limit could be reached; not tried | None | Read in the code: `getCurrentPage` in `src/plugin/mainHandlers.js` cuts only the list of colours. Layers, and the layers of every component, have no limit |
 
-**Sources:** SRS-34 §10 (U-3, U-4, U-5, U-7, U-8, U-11; read it only after the blind comparison), SRS-26 "Results of part 6.1" (U-3), SRS-25 §9.4 (U-9), and the notes of the run of 30 December 2026 to 1 January 2027, which are kept outside the repository (U-1, U-2, U-5, U-6, U-10 to U-12). For U-12 the sizes and the cost of the reads are as the test run reported them; the cost of the whole runs is from its log.
+**Sources:** SRS-34 §10 (U-3, U-4, U-5, U-7, U-8, U-11), SRS-26 "Results of part 6.1" (U-3), SRS-25 §9.4 (U-9), and the notes of the run of 30 December 2026 to 1 January 2027, which are kept outside the repository (U-1, U-2, U-5, U-6, U-10 to U-12). For U-12 the sizes and the cost of the reads are as the test run reported them; the cost of the whole runs is from its log.
 
 **Why U-12 is here.** SRS-10 FR-1.4 limits what a tool reads, but it is a rule for the new tools of SRS-10, and `get-current-page` is older. It also counts items, not characters. SRS-3 C-9 names large reads only as a risk, and SRS-3 FR-1.3 limits only what a script returns.
 
@@ -119,7 +119,7 @@ The lines of the two for scripts and of `drawingHelpers` are read since part 6.1
 
 ### FR-1: Switches
 
-- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file, `src/utils/switches.js`; scripts have one per agent, and the drawing helpers their own. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
+- **FR-1.1 One file.** Each feature of §4 has its switch in the switch file, `src/utils/switches.js`; scripts have one per agent. "On" means that the user and the agents can reach the feature. A setting of the user, such as the one of fast edits (SRS-34 FR-11.9), is another thing and stays as it is.
 - **FR-1.2 Faults beside the switch.** Each switch names its known faults: the numbers of §3. Every fault that somebody meets in a feature goes on its list, also a small one.
 - **FR-1.3 One line, one feature.** Each switch goes off by changing one line. The other features work as before. When a feature is off, no text, button or tool speaks of it.
 - **FR-1.4 Protections stay.** Switching on never removes or weakens a lock, an approval by the user, undo, the sandbox of scripts or a limit. It does not raise a limit of the product. The two test bundles that are not made smaller may grow to 760 and 680 KB, as the product owner approved.
@@ -193,6 +193,7 @@ The lines of the two for scripts and of `drawingHelpers` are read since part 6.1
 - **FR-13.1** One result of `get-current-page` that goes to a model has at most 24,000 characters (D-9), with layers, components and colours together. The same holds for `get-page`. SRS-10 FR-1.4 limits that tool already, but by number: 200 layers if nothing is asked, up to 1,000 on request, and its list of components has no limit. A script may read the whole page; what it returns has its own limit (SRS-3 FR-1.3).
 - **FR-13.2** A result that was cut says so, gives the total number of layers, and says how to read the next part, or only the content of one board. On a page that does not change, every layer, component and colour stands in exactly one part, in full or short. Each layer of a component counts by itself; if the component's original is on the page, its layers are not given a second time. A page that fits comes in one result.
 - **FR-13.3** The boards at the top of the page come first, so that an agent finds the screens in the first part. An entry that is too large for one result by itself, such as a text of 30,000 characters, is given short: id, name (cut if needed), type, place and size. It says that it is short and how to read it in full (`get-shape`, or `api.getShape` in a script, which returns a long text in slices).
+- **FR-13.4** In what these two tools give a model, a layer has no value that one note in the result says: empty and default values, path data, `parentX` and `parentY`. A layer stands under its parent (`children`, back to front) in place of `parentId` where both are in the part. `box` is x, y, width and height; `fill`, `stroke` and `font` are short forms of the plain cases; numbers have two decimals. Every value that differs from its default stays, with ids, names, texts, fonts, paints, layout, library links and tokens. A screen of 130 layers comes in one read. A cut result says so at its start and at its end, names the boards with layers still to come, and gives the call for the next part. What scripts and code read does not change.
 
 ### What this changes in other documents
 
@@ -276,7 +277,7 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - FR-5.4, FR-8.2, FR-10.2: spikes. FR-5.5: how and when Penpot saves. AC-14.
 - FR-7.2: "asked to be taken to a page" is not in the model; it has only a page that the user opens. A plugin that is closed during a turn leaves the user where they are.
 - FR-7.1: the model has one call or build at a time, and each opens one page. Several calls at once and a script that opens more than one page are covered by unit tests only.
-- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`.
+- FR-13: the real sizes, a page that changes between two parts, the total, which boards come first, the reading of one board, and whether agents still work well with parts and stay within their steps. The model does not tell layers, components and colours apart, assumes that the short form always fits, and counts a short entry as given; that its rest can be read is not in it. AC-15, also for `get-page`. FR-13.4 is not in the model: it is text and size, checked by unit tests.
 - FR-8.1, FR-9, FR-10.1, FR-11, FR-12: the work of a model, texts, the order of layers and a list of places. AC-9 to AC-13.
 
 ## 9. Acceptance criteria
@@ -295,13 +296,27 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 - **AC-12** A test of the list of **Change home** with a component, a copy, a board inside a copy, a plain board and a page: only the last two are offered. Covers FR-11.
 - **AC-13** Unit tests on the real turn code: an agent in the chat ends at its limit of steps, and one ends without text; the chat says so. The same for a called agent. Covers FR-12.
 - **AC-14 (in Penpot)** One plugin run that draws 10,000 layers: the longest time between drawing and saving is measured, 3 times, and the tab is reloaded while it draws. Nothing that was drawn more than 10 s before the reload is lost, 3 of 3; or the user was told not to reload. Covers FR-5.5.
-- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Also one run of the Prototyper on a large page (its instructions ask for a map of every shape name). Covers FR-13.
+- **AC-15** Unit tests: a small page comes in one result. A page of 2,000 layers, one with a component of 2,000 layers, one with 500 colours and one with a text of 30,000 characters come in parts within the limit; every layer, component and colour stands in exactly one part, in full or short; what is short can be read in full; the boards at the top come first. A screen of 130 layers comes in one result. The same for `get-page`, for what it returns. Then in Penpot with a model, four screens without building them at once, 3 runs: no read is over the limit, no agent ends at its limit of steps, no screen is missing or drawn twice, and the steps, the time and the cost are written here beside those of part 6.4. Also one run of the Prototyper on a large page (its instructions ask for a map of every shape name). Covers FR-13.
 
 ## Results of part 6.25: a page read in parts (U-12)
 
 Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` and `get-page` as an agent calls them; scripts read the whole page as before. The limit of D-9, 24,000 characters, is provisional: one constant, `PAGE_READ_LIMIT`. The two tools take `from` and `boardId`. A short entry is read with `get-shape` or `api.getShape`; reading one very long text in parts is not built, and FR-13.3 now says so. A component or colour with a very long name has no such way. Flows that are left out are read in a script. `get-page` for an agent has no layer limit any more. Flows and ruler guides that would fill half a result are counted and left out. A page that changes between two parts can show an entry twice or miss one. The plugin still builds the whole page for every part. The plugin bundle is not changed.
 
-`src/utils/__tests__/pageParts.test.js` (15 tests, among them the pages of AC-15, 200 random ones and `get-page` on 1,505 layers with the plugin's handler) passes. **Not run yet:** `test:formal:srs37` and its mutants on this code (the model is not changed), and the part of AC-15 in Penpot with a model.
+**A screen in one read (1 January 2027, repair of 6.25).** Tried in Penpot, a read held about 24 layers of an ordinary screen, about 1,000 characters for each: agents read only the first part, or used up their steps reading parts. A layer is now given short (FR-13.4); the limit stays. Measured in Node on 7 reads of test files that were taken in Penpot:
+
+| Page read (layers) | Before: characters for a layer | Before: layers in one result | After: characters for a layer | After: layers in one result |
+|---|---|---|---|---|
+| 412 | 1,099 | 21 | 190 | 121 |
+| 439 | 943 | 25 | 170 | 134 |
+| 379 | 1,039 | 23 | 190 | 118 |
+| 407 | 1,051 | 22 | 179 | 123 |
+| 378 | 1,002 | 23 | 177 | 126 |
+| 332 | 999 | 24 | 192 | 117 |
+| 75 | 975 | 24 | 190 | all 75 |
+
+All 26 screens of these pages (36 to 132 layers) come whole with `boardId`; the largest takes 23,524 characters. The three real screens of 122, 124 and 132 layers, each read as a page of its own, take 23,524, 23,449 and 23,496 characters: one result (123,000 to 133,000 before). A page of four screens takes 4 parts in place of about 17 to 19. A screen with gradients, shadows, layouts or long texts takes more for a layer, so it can still need two parts.
+
+`src/utils/__tests__/pageParts.test.js` (23 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-01: `npm run test:formal:srs37` and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
 
 ## 10. Order of work
 
@@ -349,7 +364,7 @@ The likely reason for the wedges, not checked: Penpot matches the opacity too, a
 
 Limits: one segment, one colour pair and one size for each kind of chart; an older build was not run.
 
-**Repair (FR-8.1, SRS-10 FR-4.4).** `replace-color` from hex to hex no longer calls `penpot.replaceColor`. It writes the fills, strokes, gradient stops and shadows itself, and of a text with several fills each stretch, and changes only the colour: every other value stays, also an unset one. Gradient stops of the colour now change too, also on a shape that has the colour only there. The result names how many shapes were changed in a gradient; a library colour leaves gradient stops alone. A write that changes the colour but loses another value of a fill or stroke (an image, the width of a side) or a token has its own sentence, "The colour changed on N shape(s), but another value was lost (...). Undo, or set it again.", apart from "Penpot did not apply replacing ...". Either failure also names the shapes that were changed. Tests: `src/plugin/api10/__tests__/donutColour.test.js`, with a stand-in whose `replaceColor` does what Penpot does. Not tried in Penpot: the repair itself, gradient stops, shadows and texts with several fills.
+**Repair (FR-8.1, SRS-10 FR-4.4).** `replace-color` from hex to hex no longer calls `penpot.replaceColor`. It writes the fills, strokes, gradient stops and shadows itself, and of a text with several fills each stretch, and changes only the colour: every other value stays, also an unset one. Gradient stops of the colour now change too, also on a shape that has the colour only there. The result names how many shapes were changed in a gradient; a library colour leaves gradient stops alone. A write that changes the colour but loses another value of a fill or stroke (an image, the width of a side) or a token has its own sentence, "The colour changed on N shape(s), but another value was lost (...). Undo, or set it again.", apart from "Penpot did not apply replacing ...". Either failure also names the shapes that were changed. Tests: `src/plugin/api10/__tests__/donutColour.test.js`, with a stand-in whose `replaceColor` does what Penpot does. Tried in Penpot on 1 January 2027: the donut charts, 9 of 9 only the colour. It showed three further faults, repaired after it (SRS-10 FR-4.4, version 0.9): a shadow of another colour made the call fail; writing a stroke took its width token off, so the tool now puts tokens back and says which colour tokens are no longer followed; and a script over about 2,000 shapes was told it ran too long, so the tool now gives way to Penpot between shapes. Not tried in Penpot: these three repairs, gradient stops and texts with several fills.
 
 **To try in Penpot, with no model.**
 

@@ -171,17 +171,16 @@ describe('SRS-34 FR-8: a run that used build-screens', () => {
   })
 })
 
-describe('SRS-34 AC-9: the use of ui in the speed record', () => {
-  it('SRS-34 AC-9: ui calls and the characters of the model\'s own functions are counted, no content kept', () => {
-    const code = 'function box(a) { return a; }\nconst text = async (s) => s;\nawait ui.box("p"); await ui . text("p", "secret words"); [1].map((n) => n);'
+describe('SRS-34 FR-1.1: the model\'s own functions in the speed record', () => {
+  it('SRS-34 FR-1.1: the characters of the model\'s own functions are counted, no content kept', () => {
+    const code = 'function box(a) { return a; }\nconst text = async (s) => s;\nawait text("secret words"); [1].map((n) => n);'
     const r = buildSpeedRecord({
       ...base,
       messages: director(script('a', { input: { code } }), script('b', { input: { code: 'function (' } })),
     })
-    expect(r.uiCalls).toBe(2)
     expect(r.helperChars).toBe('function box(a) { return a; }'.length + 'text = async (s) => s'.length)
     expect(JSON.stringify(r)).not.toContain('secret words')
-    expect(buildSpeedRecord({ ...base })).toMatchObject({ uiCalls: 0, helperChars: 0 })
-    expect(summarizeRuns([{ ...r, prompt: 'A' }]).A.median).toMatchObject({ uiCalls: 2 })
+    expect(buildSpeedRecord({ ...base })).toMatchObject({ helperChars: 0 })
+    expect(summarizeRuns([{ ...r, prompt: 'A' }]).A.median).toMatchObject({ helperChars: r.helperChars })
   })
 })
