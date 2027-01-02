@@ -299,7 +299,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
   - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
-### State of parts 6.12, 6.13, 6.15, 6.25, 6.26, 6.32 and 6.34 to 6.45 (2 January 2027)
+### State of parts 6.12, 6.13, 6.15, 6.25, 6.26, 6.32 and 6.34 to 6.46 (2 January 2027)
 
 | Part | What | SRS | State |
 |---|---|---|---|
@@ -321,6 +321,7 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 | 6.43 | The two directors have the delete tools, and a no holds for the whole message | SRS-38 FR-5 | Merged (PR 129, 130), tried in Penpot |
 | 6.44 | After a cut run the plugin waits before it writes, and the panel says when work is not saved yet | SRS-37 FR-5.3, FR-5.5 | In test |
 | 6.45 | A change that moves a part off its screen is said at once | SRS-43 | SRS written, not built. D-1 to D-4 are open |
+| 6.46 | A new screen never goes over an existing one. After 6.45 | SRS-44 | SRS written, not built. D-1 to D-5 are open |
 
 ## 5. Trials
 
