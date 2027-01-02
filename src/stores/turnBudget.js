@@ -41,7 +41,7 @@ export function declinedWatch() {
     return {
       ...result,
       declinedByUser: what,
-      message: `${result.message} The user said no to this: ${what.join(' ')} It was not done. Do not pass it to another agent and do not try another way in this turn; tell the user.`,
+      message: `${result.message} The user said no to this: ${what.join(' ')} It was not done. Do not pass it to another agent and do not try another way in this turn; tell the user that it was not done because they said no, not that Penpot refused.`,
     };
   };
 }

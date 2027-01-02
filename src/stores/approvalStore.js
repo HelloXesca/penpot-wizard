@@ -17,14 +17,18 @@ const stoppedWaiting = new Set();
 export const wasStoppedWaiting = (toolCallId) => stoppedWaiting.has(toolCallId);
 let seq = 0;
 
+// SRS-38 FR-5.4: or the agent tells the user that Penpot declined it. The words of the button are the card's.
+const SAY_WHOSE_NO =
+  'It was the user who said no, with the Don’t allow button of the card, not Penpot. ' +
+  'Tell them, in their language: "I did not do it, because you chose Don’t allow."';
 const DECLINED_MESSAGE =
-  'The user declined this action, so nothing was changed. Do not try it again in another way; ' +
-  'tell the user what you wanted to do and ask how to continue.';
+  'The user declined this action, so nothing was changed. Do not try it again in another way. ' +
+  `${SAY_WHOSE_NO} Then ask how to continue.`;
 /** A refusal without a card: it names what was declined, and what of this call can still be asked for. */
 const declinedBeforeMessage = (no, others) =>
   `The user already declined ${no.map(quote).join(', ')} in this turn, so they were not asked and nothing was changed. ` +
   'Do not ask for it again, try another way or pass it to another agent. ' +
-  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone.` : 'Tell the user and ask how to continue.');
+  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone. ${SAY_WHOSE_NO}` : `${SAY_WHOSE_NO} Then ask how to continue.`);
 
 // what tells two objects of a tool apart; delete-comment has a pageId too, which is not it
 const ID_OF = {

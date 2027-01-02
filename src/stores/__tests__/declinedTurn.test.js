@@ -1,6 +1,7 @@
 // @vitest-environment node
 // SRS-38 AC-9 (FR-5): a no on a deletion card holds for the whole turn, whichever agent tries.
 import './beautyMemoryStorage'
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '@/plugin/api10/testing/fakePenpot10'
 import { resetTurnState } from '@/plugin/api10/turnState'
@@ -52,6 +53,7 @@ describe('SRS-38 FR-5.2: no second card for what was declined', () => {
       const again = await call(toolId, input)
       expect(again.payload).toEqual({ declined: true })
       expect(again.message).toContain('already declined "Button"')
+      expect(again.message).toContain('"I did not do it, because you chose Don’t allow."')
       expect($pendingApprovals.get()).toHaveLength(0)
     }
     expect(there()).toBe(true)
@@ -78,6 +80,17 @@ describe('SRS-38 FR-5.2: no second card for what was declined', () => {
     await card()
     respondToApproval($pendingApprovals.get()[0].id, false)
     await next
+  })
+})
+
+describe('SRS-38 FR-5.4: the agent is told that the no was the user\'s, in the words of the card', () => {
+  it('after Don’t allow', async () => {
+    const answer = await declineOne('delete-component', { componentId: component })
+    expect(answer.message).toContain('The user declined this action')
+    expect(answer.message).toContain('not Penpot')
+    expect(answer.message).toContain('"I did not do it, because you chose Don’t allow."')
+    // the words of the button are those of the card
+    expect(readFileSync('src/components/Chat/ToolApproval/ToolApproval.jsx', 'utf8')).toContain("'Don’t allow'")
   })
 })
 
@@ -131,8 +144,23 @@ describe('SRS-38 FR-5.2: only what was declined is held', () => {
     const message = await refused('delete-component', { componentId: made.id })
     expect(message).toContain('"Logo"')
     expect(message).not.toContain('Not declined')
-    expect(message).toContain('Tell the user and ask how to continue.')
+    expect(message).toContain('Then ask how to continue.')
     expect(await answerCard('delete-component', { componentId: component })).toContain('"Button"')
+  })
+
+  it('what holds a declined original and another one is refused, and nothing is offered alone', async () => {
+    const holder = fake.penpot.createBoard()
+    holder.name = 'Screen'
+    const logo = fake.penpot.createBoard()
+    logo.name = 'Logo'
+    const made = fake.penpot.library.local.createComponent([logo])
+    holder.appendChild(logo)
+    holder.appendChild(fake.penpot.currentPage.getShapeById(main))
+    await answerCard('delete-component', { componentId: made.id })
+    const message = await refused('delete-shape', { shapeId: holder.id })
+    expect(message).toContain('already declined "Logo"')
+    expect(message).not.toContain('Not declined')
+    expect(message).toContain('ask how to continue')
   })
 })
 
