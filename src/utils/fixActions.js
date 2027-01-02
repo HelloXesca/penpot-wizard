@@ -27,6 +27,7 @@ export const UNAVAILABLE = Object.freeze({
   tokenValue: 'Using a token here is not tested yet.',
   textStyle: 'Changing a text style here is not tested yet.',
   main: 'This part is a main component.',
+  holdsMain: 'This part holds a main component.',
   locked: 'This part is locked.',
   rotated: 'This part is rotated or flipped.',
   grid: 'This part sits in a grid layout, where a replacement would move the other layers.',
