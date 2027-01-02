@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { agentIds } from './agentsTools'
 import { $activeAgent } from '@/stores/agentsStore'
 import { addToolCall, updateToolCall, getAbortSignal, isUserStopRequested } from '@/stores/streamingMessageStore'
-import { takeTurnBudget } from '@/stores/turnBudget'
+import { declinedWatch, takeTurnBudget } from '@/stores/turnBudget'
 import { queryAgent } from '@/utils/agentUtils'
 import { checkDelegation, chainFromContext } from '@/utils/delegation'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
@@ -175,6 +175,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   }
   if (isStopped()) return STOPPED_ANSWER
   const chain = chainFromContext(experimental_context, $activeAgent.get())
+  const said = declinedWatch() // SRS-38 FR-5.1: a Drawer can ask too
 
   // FR-8.2: every board exists before the first Drawer starts; the message waits its turn like a script
   const reply = await queue(() => ask(ClientQueryType.SCREEN_BOARDS, {
@@ -277,7 +278,7 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     closeChild(children[i], { status, boardId, layout, reason, report })
   }
 
-  return summaryOf(final, { userStopped: isStopped(), emptyBoardsRemoved: removed.size - missing.size, emptyBoardsLeft })
+  return said(summaryOf(final, { userStopped: isStopped(), emptyBoardsRemoved: removed.size - missing.size, emptyBoardsLeft }))
 }
 
 export const buildScreensTool = {

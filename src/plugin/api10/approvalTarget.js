@@ -13,7 +13,7 @@ const readers = {
     const shape = pp().currentPage?.getShapeById(shapeId);
     if (!shape) return { error: `Shape with ID ${shapeId} not found.` };
     const { list, over } = originalsIn(shape);
-    return { name: shape.name, list: list.map((c) => c.name), over };
+    return { name: shape.name, list: list.map((c) => c.name), componentIds: list.map((c) => c.id), over };
   },
   'modify-tokens-set': ({ setId, tokensToRemove }) => {
     const { c, error } = editableCatalog();
@@ -40,7 +40,8 @@ const readers = {
     } catch {
       // not known what it holds: the card says so
     }
-    return { name: fullName(r.comp), list: found.list.filter((c) => c.id !== componentId).map((c) => c.name), over: found.over };
+    const others = found.list.filter((c) => c.id !== componentId);
+    return { name: fullName(r.comp), list: others.map((c) => c.name), componentIds: [componentId, ...others.map((c) => c.id)], over: found.over };
   },
   'remove-tokens-set': ({ setId }) => {
     const { c, error } = editableCatalog();

@@ -15,6 +15,7 @@ const { selectApiTools } = await import('@/codeMode/agentMode')
 const { $pendingApprovals, respondToApproval } = await import('@/stores/approvalStore')
 const { sendMessageToPlugin } = await import('@/utils/pluginUtils')
 const { relocationBuilt } = await import('@/utils/relocationSwitch')
+const { resetTurnBudget } = await import('@/stores/turnBudget')
 
 const CHAT_ONLY = {
   'delete-page': { pageId: 'p1' },
@@ -68,6 +69,7 @@ describe('SRS-10 FR-14.1, AC-14: the tools of the built-in agents', () => {
     }
     expect((await run(false)).payload).toEqual({ declined: true })
     expect(deletes()).toEqual([])
+    resetTurnBudget() // in the same message a no is not asked about again (SRS-38 FR-5.2)
     expect((await run(true)).success).toBe(true)
     expect(deletes()).toHaveLength(1)
   })

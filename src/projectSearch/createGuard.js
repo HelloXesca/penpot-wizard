@@ -4,6 +4,7 @@
  * comes from a button, outside the model's control. Card words are drafts for the owner's review.
  */
 import { requestApproval } from '@/stores/approvalStore';
+import { noteDeclined } from '@/stores/turnBudget';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
 import { CREATE_ASSET_TOOL_IDS } from './createAssetIds.js';
@@ -89,7 +90,10 @@ export function withCreateCheck(toolId, execute) {
         denyLabel: CARD_TEXTS.deny,
         alwaysLabel: CARD_TEXTS.always,
       });
-      if (!answer) return declined();
+      if (!answer) {
+        if (!options?.abortSignal?.aborted) noteDeclined(question(toolId, input));
+        return declined();
+      }
       if (answer === 'always') setCreateWithoutAsking(conversationId);
     }
     return execute(input, options);

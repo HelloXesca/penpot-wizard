@@ -4,7 +4,7 @@ import { agents } from '@/assets/agents/agents';
 import { getAgentById, setActiveAgent, $activeAgent, $agentsData, initializeAgents } from '@/stores/agentsStore';
 import { getActiveConversationId } from '@/stores/activeConversationStore';
 import { setPendingHandoff, abortCurrentStream, getTurnHolders, setTurnHolders, isUserStopRequested } from '@/stores/streamingMessageStore';
-import { takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
+import { declinedWatch, takeTurnBudget, TURN_LIMITS } from '@/stores/turnBudget';
 import { checkDelegation, checkHandoff, chainFromContext, MAX_DELEGATION_DEPTH, MAX_HANDOFFS_PER_TURN } from '@/utils/delegation';
 
 /** IDs of system agent tools - always added to every agent, not user-selectable */
@@ -112,6 +112,7 @@ export const sendQueryToAgentTool = {
     // PYA VULN-008: a turn may make at most TURN_LIMITS.delegations sub-agent calls in total.
     const overBudget = takeTurnBudget('delegations');
     if (overBudget) return { success: false, message: overBudget, payload: { error: 'turn-budget', delegationChain: chain } };
+    const said = declinedWatch(); // SRS-38 FR-5.1
     try {
       const response = await queryAgent({
         id: agentId,
@@ -126,18 +127,18 @@ export const sendQueryToAgentTool = {
         failWhenCut: true,
       });
 
-      return {
+      return said({
         success: true,
         message: `Received response from agent "${agentId}".`,
         payload: response,
-      };
+      });
     } catch (error) {
       if (isUserStopRequested()) return { success: false, message: 'The user stopped this turn.', payload: { error: 'stopped' } };
-      return {
+      return said({
         success: false,
         message: `Failed to query agent "${agentId}": ${error.message}`,
         payload: error instanceof Error ? error.message : 'Unknown error',
-      };
+      });
     }
   },
 };
