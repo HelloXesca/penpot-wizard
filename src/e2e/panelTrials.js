@@ -32,6 +32,7 @@ import { moveTrial, relocationTrial } from './moveTrial.js'
 import { moveDiag } from './moveDiag.js'
 import { moveTry } from './moveTry.js'
 import { anonPayload } from './anonTree.js'
+import { checkUndoTrial } from './checkUndoTrial.js'
 
 const KEEP = 'e2e-trial-keep'
 const now = () => performance.now()
@@ -505,6 +506,8 @@ const OPS = {
   'panel-copy': copyTrial,
   'panel-fix': fixTrial,
   'panel-adjust': adjustTrial,
+  // trial branch only (SRS-34 spike 6.12)
+  'panel-check-undo': ({ step, shapeId, dry, against }) => checkUndoTrial({ step, shapeId, dry, against }),
   'panel-fastedit': ({ forceWorse, ...args }) => fastEditTrial({ ...args, send: trialSend({ forceWorse }) }),
   'panel-fastedit-set': fastEditSet,
   'panel-fastedit-log': fastEditLogTrial,
