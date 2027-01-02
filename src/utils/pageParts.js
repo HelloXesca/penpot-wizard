@@ -9,9 +9,10 @@ export const PAGE_READ_LIMIT = 24000
 
 const ROOT_ID = '00000000-0000-0000-0000-000000000000'
 const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape, or api.getShape in a script (return a long text in slices).'
-export const OMITTED = 'box: [x, y, width, height]. fill "#hex": fills [{fillColor}]. stroke "#hex width [inner|outer] [round]": strokes [{strokeColor, strokeWidth, strokeAlignment, strokeCapStart and strokeCapEnd}]. An id after a colour is its library colour: tools write {libraryColorId: id} to keep the link. font: "fontFamily fontWeight fontSize". Tools take the long names. "children" are back to front and stand for parentId and parentIndex; elsewhere parentIndex 0 is the back. No type: text if it has characters, group if it has children. No name: svg-path (path), svg-circle (ellipse), svg-rect (rectangle), svg-g (group). svgBackground: id of an SVG group\'s hidden "base-background". 2 decimals (opacity, gradients 3). parentX, parentY: x, y minus the parent\'s. Not listed means default or none: opacity 1, normal blend, rotation 0, visible, unlocked, unflipped, constraints left top, radius 0, growType fixed, text left top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, stroke solid centred, no fill, stroke, shadow, token. Path data: get-shape. Never write a value only because it is not listed.'
+export const OMITTED = 'box: [x, y, width, height]. fill "#hex": fills [{fillColor}]. stroke "#hex width [inner|outer] [round]": strokes [{strokeColor, strokeWidth, strokeAlignment, strokeCapStart and strokeCapEnd}]. An id after a colour is its library colour: tools write {libraryColorId: id} to keep the link. font: "fontFamily fontWeight fontSize". Tools take the long names. "children" are back to front and stand for parentId and parentIndex; elsewhere parentIndex 0 is the back. No type: text if it has characters, group if it has children. No name: svg-path (path), svg-circle (ellipse), svg-rect (rectangle), svg-g (group). svgBackground: id of an SVG group\'s hidden "base-background", at the back, index 0. 2 decimals (opacity, gradients 3). parentX, parentY: x, y minus the parent\'s. Not listed means default or none: opacity 1, normal blend, rotation 0, visible, unlocked, unflipped, constraints left top, radius 0, growType fixed, text left top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, stroke solid centred, no fill, stroke, shadow, token. Path data: get-shape. Never write a value only because it is not listed.'
 const size = (x) => JSON.stringify(x).length
 const isBoard = (s) => (s?.type === 'board' || s?.type === 'frame') && s.id !== ROOT_ID
+const isLayer = (entry) => entry.list === 'shapes' || entry.list === 'layersOf'
 const name80 = (name) => (typeof name === 'string' ? name.slice(0, 80) : name)
 // what a value is when it is not listed
 const DEFAULTS = {
@@ -114,16 +115,17 @@ function nest(layers) {
   }
   for (const node of byId.values()) {
     node.children?.sort((a, b) => order.get(a.id) - order.get(b.id))
-    fold(node)
+    fold(node, order)
   }
   return out
 }
 
 // A hidden background of an imported SVG is its id only; a type that the rest of the layer says is left out.
-function fold(node) {
+function fold(node, order) {
   if (node.type === 'group' && node.children) {
-    const at = node.children.findIndex((c) => c.name === 'base-background' && c.visible === false && !c.children)
-    if (at >= 0) node.svgBackground = node.children.splice(at, 1)[0].id
+    // only at the back: the note says where it is
+    const [back] = node.children
+    if (order.get(back.id) === 0 && back.name === 'base-background' && back.visible === false && !back.children) node.svgBackground = node.children.shift().id
     if (!node.children.length) delete node.children
     else delete node.type
   }
@@ -233,10 +235,12 @@ export function cutPage(result, { from = 1, boardId, pageId } = {}, limit = PAGE
     const boards = new Map(rest.flatMap((e) => above(byId, byId.get(e.item.id)).filter(isBoard).slice(-1)).map((b) => [b.id, b]))
     const named = [...boards.values()].slice(0, 5).map((b) => `"${name80(b.name)}" (${b.id})`)
     const notWhole = named.length ? ` Boards with layers still to come: ${named.join(', ')}${boards.size > 5 ? ` and ${boards.size - 5} more` : ''}.` : ''
-    const left = entries.length - next + 1
-    const what = entries.slice(next - 1).every((e) => e.list !== 'components' && e.list !== 'colors') ? 'layers' : 'entries'
-    const missing = `${left} of ${entries.length} ${what} are NOT in this result`
-    const cut = `CUT: ${missing} (it holds ${first} to ${next - 1}).${notWhole} You have not read them. Call this now: ${call(next)}`
+    const toCome = entries.slice(next - 1)
+    const left = toCome.filter(isLayer).length
+    const others = toCome.length - left
+    const still = [left && `${left} of ${entries.filter(isLayer).length} layers`, others && `${others} components or colours`].filter(Boolean).join(' and ')
+    const missing = `${still} are still to come`
+    const cut = `CUT: ${missing} (this part holds entries ${first} to ${next - 1}).${notWhole} You have not read them. Call this now: ${call(next)}`
     return { success: true, message: cut, payload: { omitted: OMITTED, ...out, truncated: true, totalLayers, next, hint: HINT, end: `END OF THIS PART: ${missing}. Call this now: ${call(next)}` } }
   }
 

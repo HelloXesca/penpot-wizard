@@ -35,8 +35,14 @@ const imageDataSchema = z.object({
   keepAspectRatio: z.boolean().optional(),
 });
 
+// SRS-10 FR-1.11: a colour of a page read ("#hex <id>") given back as it stands would be taken and change
+// nothing, and say done. A refine adds nothing to the schema text that a model gets.
+export const plainColor = (key) => z.string().refine((c) => /^(#[0-9a-f]{3,8})?$/i.test(c), {
+  message: `${key} takes a plain hex such as #1a2b3c. For a library colour give its id alone as libraryColorId.`,
+}).optional();
+
 export const Fill = z.object({
-  fillColor: z.string().optional(),
+  fillColor: plainColor('fillColor'),
   fillOpacity: z.number().min(0).max(1).optional(),
   fillColorGradient: gradientSchema.optional(),
   fillColorRefFile: z.string().optional(),
@@ -55,7 +61,7 @@ const strokeCapValues = [
 ];
 
 export const Stroke = z.object({
-  strokeColor: z.string().optional(),
+  strokeColor: plainColor('strokeColor'),
   strokeColorRefFile: z.string().optional(),
   strokeColorRefId: z.string().optional(),
   strokeOpacity: z.number().min(0).max(1).optional(),

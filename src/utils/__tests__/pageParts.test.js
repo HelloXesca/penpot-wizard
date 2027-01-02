@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { z } from 'zod'
 import { cutPage, pageTool, PAGE_READ_LIMIT } from '../pageParts'
 import { Fill, Stroke } from '@/types/shapeTypesSupport'
+import { toolsComponents } from '@/assets/tools/toolsComponents'
 import { initializeTools, getToolById } from '@/stores/toolsStore'
 import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
@@ -251,13 +252,17 @@ describe('a layer as it goes to a model', () => {
 
   it('the parts of an imported SVG: its names and its hidden background are said shorter, every id stays', () => {
     const group = read(1, 'group', { name: 'Icon / wifi' })
-    const hidden = read(2, 'rectangle', { parentId: group.id, name: 'base-background', visible: false })
+    const hidden = read(2, 'rectangle', { parentId: group.id, parentIndex: 0, name: 'base-background', visible: false })
     const path = read(3, 'path', { parentId: group.id, name: 'svg-path' })
     const other = read(4, 'rectangle', { parentId: group.id, name: 'svg-circle', visible: false })
     const [icon] = shapesOf(group, hidden, path, other)
     expect(icon).toMatchObject({ id: group.id, svgBackground: hidden.id })
     expect(icon).not.toHaveProperty('type') // it has children
     expect(icon.children.map((s) => [s.id, s.type, s.name])).toEqual([[path.id, 'path', undefined], [other.id, 'rectangle', 'svg-circle']])
+    // not at the back: the note could not say where it is
+    const [moved] = shapesOf(group, { ...path, parentIndex: 0 }, { ...hidden, parentIndex: 1 })
+    expect(moved).not.toHaveProperty('svgBackground')
+    expect(moved.children.map((s) => s.id)).toEqual([path.id, hidden.id])
     // alone, or shown, the background is a layer like any other
     expect(shapesOf(hidden)[0]).toMatchObject({ id: hidden.id, name: 'base-background' })
     expect(shapesOf(group, { ...hidden, visible: true })[0].children[0]).toMatchObject({ id: hidden.id, name: 'base-background' })
@@ -269,11 +274,36 @@ describe('a layer as it goes to a model', () => {
   it('a cut result says how many layers are missing and gives the call', () => {
     const out = cutPage(result({ shapes: many(2000) }))
     const { next } = out.payload
-    const missing = `${2001 - next} of 2000 layers are NOT in this result`
+    const missing = `${2001 - next} of 2000 layers are still to come`
     expect(out.message).toContain(missing)
     expect(out.message).toContain(`Call this now: get-current-page {"from":${next}}`)
     expect(out.payload.end).toContain(missing)
-    expect(cutPage(result({ shapes: many(2000), colors: [{ id: 'k' }] })).message).toContain('of 2001 entries are NOT')
+    // a later part counts what comes after it, not what it does not hold
+    const second = cutPage(result({ shapes: many(2000) }), { from: next })
+    expect(second.message).toContain(`${2001 - second.payload.next} of 2000 layers are still to come`)
+  })
+
+  it('components and colours are not counted as layers', () => {
+    const input = result({ shapes: many(2000), components: [{ id: 'c', name: 'C', shapes: [layer(1, { id: 'm1' })] }], colors: [{ id: 'k' }] })
+    const out = cutPage(input)
+    expect(out.message).toContain(`${2002 - out.payload.next} of 2001 layers and 2 components or colours are still to come`)
+    const colours = result({ shapes: many(3), colors: many(2000, (i) => ({ id: `k${i}`, name: 'k', color: '#000000' })) })
+    const cut = cutPage(colours)
+    expect(cut.message).toContain(`CUT: ${2004 - cut.payload.next} components or colours are still to come`)
+  })
+
+  it('a colour text passed on to a writing tool as it stands is refused, and the message names libraryColorId', () => {
+    for (const [schema, key] of [[Fill, 'fillColor'], [Stroke, 'strokeColor']]) {
+      for (const bad of [`#64748b ${LIB}`, '#64748b 1 inner', 'red', '64748b']) {
+        const out = schema.safeParse({ [key]: bad })
+        expect(out.success).toBe(false)
+        expect(out.error.issues[0].message).toContain('libraryColorId')
+      }
+      for (const good of ['#64748b', '#FFF', '#64748bff']) expect(schema.safeParse({ [key]: good }).success).toBe(true)
+    }
+    const { inputSchema } = toolsComponents.find((t) => t.id === 'place-component')
+    const place = inputSchema.safeParse({ componentId: 'c', overrides: [{ layer: 'a', fills: [{ fillColor: `#64748b ${LIB}` }] }] })
+    expect(JSON.stringify(place.error.issues)).toContain('libraryColorId')
   })
 
   it('a cut result says so at its start and at its end, with the call for the next part', () => {
