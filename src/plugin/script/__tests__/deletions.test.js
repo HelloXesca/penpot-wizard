@@ -10,7 +10,7 @@ import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
 import { runScript, createMutex } from '@/codeMode/runScript'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
-import { addOwn, isOwn, takeRefused } from '../protected'
+import { addOwn, isOwn, takeRefused, usersIn } from '../protected'
 import { dispatchClientQuery } from '../../dispatch'
 import { resetTurnState } from '../../api10/turnState'
 import { prepareScript } from '@/codeMode/prepareScript'
@@ -59,6 +59,7 @@ const apiTools = () => [
       return { success: true, payload: {} }
     },
   },
+  ask('flatten-shapes', T.FLATTEN_SHAPES, { shapeIds: z.array(z.string()) }),
   ask('modify-tokens-set', T.MODIFY_TOKENS_SET, { setId: z.string(), tokensToRemove: z.array(z.string()).optional(), tokensToModify: z.array(z.any()).optional() }),
 ]
 
@@ -507,5 +508,66 @@ describe('SRS-38: repairs after the third review', () => {
   it('addVariant on a plain component is left to Penpot', async () => {
     const out = await run(`${lib}.createComponent([penpot.createBoard()]).addVariant(); return 1`)
     expect(out.error?.message ?? '').not.toContain('variantComponents')
+  })
+})
+
+// FR-1.2 and FR-1.4: a removal is judged by what would go with it at that moment
+describe('SRS-38: what would go along stays', () => {
+  const mine = () => `const b = penpot.createBoard(); b.name = 'Mine'; const c = ${lib}.createComponent([b]);`
+  const moved = () => shape(ids.original)
+  const WAYS = [
+    ['the script\'s component, the original moved into it', () => `${mine()} c.mainInstance().appendChild(${moved()}); c.remove()`],
+    ['the script\'s component, the original two layers down', () => `${mine()} const d = penpot.createBoard(); d.appendChild(${moved()}); c.mainInstance().appendChild(d); c.remove()`],
+    ['the script\'s component found again in the library', () => `${mine()} c.mainInstance().appendChild(${moved()}); ${lib}.components.find((x) => x.id === c.id).remove()`],
+    ['a component made by api.*', () => `const b = penpot.createBoard(); const r = await api.createComponent({ shapeIds: [b.id] });
+      const c = ${lib}.components.find((x) => x.mainInstance().id === b.id); c.mainInstance().appendChild(${moved()}); c.remove()`],
+    ['the main of the script\'s component', () => `${mine()} c.mainInstance().appendChild(${moved()}); c.mainInstance().remove()`],
+    ['a group of the script', () => `const g = penpot.group([penpot.createRectangle()]); g.appendChild(${moved()}); g.remove()`],
+    ['api.deleteShape on the script\'s main', () => `${mine()} c.mainInstance().appendChild(${moved()}); await api.deleteShape({ shapeId: b.id })`],
+  ]
+  it.each(WAYS)('%s', async (_, code) => {
+    const out = await run(code(), 'keep')
+    expect(out.refusedDeletions?.length).toBeGreaterThan(0)
+    expect(fake.penpot.currentPage.getShapeById(ids.original)).toBeTruthy()
+    expect(fake.penpot.library.local.components.length).toBeGreaterThan(0)
+  })
+
+  it('the refusal names the original and the tool that asks, with the card for both', async () => {
+    const out = await run(`${mine()} c.mainInstance().appendChild(${moved()}); try { c.remove() } catch (e) { return [e.message, b.id] }`)
+    const [message, main] = out.result
+    expect(message).toContain('holds the original of "Button"')
+    expect(message).toContain(`delete-shape itself, not in a script, with shapeId "${main}"`)
+  })
+
+  it('a main that cannot be read counts as holding one', () => {
+    expect(usersIn(null)).toEqual({ list: [], over: true })
+  })
+
+  const holdsOne = 'is or holds the original of the component "Button"'
+  it.each([
+    ['detach() on an original', () => `${shape(ids.original)}.detach()`, 'detached'],
+    ['flatten of an original', () => `penpot.flatten([${shape(ids.original)}])`, 'flattened'],
+    ['flatten of a layer that holds one', () => `penpot.flatten([penpot.createRectangle(), ${shape(ids.holder)}])`, 'flattened'],
+    ['api.flattenShapes', () => `await api.flattenShapes({ shapeIds: ['${ids.holder}'] })`, 'flattened'],
+  ])('%s is refused before it runs', async (_, code, done) => {
+    const out = await run(`try { ${code()} } catch (e) { return e.message }`)
+    expect(out.result).toContain(`was not ${done}`)
+    expect(out.result).toContain(holdsOne)
+    expect(out.refusedDeletions).toEqual([{ kind: 'component', id: expect.any(String), name: 'Button', tool: 'delete-component' }])
+    expect(fake.calls.filter((c) => /detach|flatten/.test(c))).toEqual([])
+  })
+
+  it('the chat tool flatten-shapes refuses it too, also with approved', async () => {
+    const reply = await dispatchClientQuery(T.FLATTEN_SHAPES, { shapeIds: [ids.holder], approved: true })
+    expect(reply.success).toBe(false)
+    expect(reply.message).toContain(holdsOne)
+    expect(fake.penpot.currentPage.getShapeById(ids.original)).toBeTruthy()
+  })
+
+  it('ordinary layers, copies and what is inside an original are flattened and detached as before', async () => {
+    const out = await run(`const c = ${lib}.components[0].instance(); c.detach();
+      penpot.flatten([penpot.createRectangle()]); ${shape(ids.original)}.appendChild(penpot.createRectangle());
+      penpot.flatten([${shape(ids.original)}.children[0]]); return 1`)
+    expect(out.refusedDeletions).toBeUndefined()
   })
 })

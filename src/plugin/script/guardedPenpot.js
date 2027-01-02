@@ -88,7 +88,7 @@
 //   identity-compared and `Object.isFrozen` reports false on the wrapper.
 
 import { hostError, hostErrorInfo } from './hostErrors';
-import { holds, kindOf, originalsIn, refusal, isOwn, rawCall } from './protected';
+import { holds, kindOf, refusal, isOwn, rawCall, unmaking, usersIn } from './protected';
 
 export const PERMISSION_ERROR_CODE = 'PW_PERMISSION_DENIED';
 export const LIMIT_ERROR_CODE = 'PW_LIMIT_EXCEEDED';
@@ -376,16 +376,26 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
     const kind = kindOf(o);
     if (kind === true) return;
     let why = '';
-    if (isOwn(o.id)) {
+    let [what, id, name] = [kind, o.id, o.name];
+    // judged by what would go with it now, whoever made it: also an own component takes what lies in its main
+    if (kind === 'layer' || (kind === 'component' && isOwn(o.id))) {
+      let top = o;
+      try {
+        if (kind === 'component') top = o.mainInstance();
+      } catch {
+        top = null;
+      }
+      const found = usersIn(top);
+      if (!found.over && !found.list.length) return;
+      why = holds(found);
+      // delete-shape on the main asks with the names of all it holds
+      if (kind === 'component' && top) [what, id, name] = ['layer', top.id, top.name];
+    } else if (isOwn(o.id)) {
       // an own set may hold a token that someone else added to it
       if (kind !== 'token set' || Array.from(o.tokens ?? []).every((t) => isOwn(t.id))) return;
       why = ', as it holds a token that the script did not make';
-    } else if (kind === 'layer') {
-      const found = originalsIn(o);
-      if (!found.over && found.list.every((c) => isOwn(c.id))) return;
-      why = holds(found);
     }
-    throw makeError('PermissionError', PERMISSION_ERROR_CODE, refusal(kind, o.id, o.name, why));
+    throw makeError('PermissionError', PERMISSION_ERROR_CODE, refusal(what, id, name, why));
   }
 
   function wrapMethod(fn, self, path, key, ownerOf) {
@@ -407,6 +417,9 @@ export function createGuardedPenpot(realPenpot, opts = {}) {
       try {
         const realArgs = args.map((a) => unwrapArg(a, 0));
         if (key === 'remove' && self) protect(self);
+        const unmade = (key === 'detach' && self && unmaking('detached', [self]))
+          || (key === 'flatten' && unmaking('flattened', realArgs.flat(), true));
+        if (unmade) throw makeError('PermissionError', PERMISSION_ERROR_CODE, unmade);
         if (key === 'flatten') {
           const own = ledger.own();
           hold = !realArgs.flat().every((s) => own.has(s?.id) && foreignIn(s, own) === null);

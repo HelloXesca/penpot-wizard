@@ -24,9 +24,31 @@ const localTokens = () => globalThis.penpot?.library?.local?.tokens;
 
 /** Do these layers hold an original of the user? A component made from them is not the run's own. */
 export const holdsUsers = (layers) => layers.some((s) => {
-  const found = s && originalsIn(s);
-  return !!found && (found.over || found.list.some((c) => !isOwn(c.id)));
+  const found = s && usersIn(s);
+  return !!found && (found.over || found.list.length > 0);
 });
+
+/** The originals the script did not make that would go with `shape`; `over` when not all can be checked. */
+export function usersIn(shape) {
+  try {
+    const { list, over } = originalsIn(shape);
+    return { list: list.filter((c) => !isOwn(c.id)), over };
+  } catch {
+    return { list: [], over: true };
+  }
+}
+
+/** FR-1.2: Penpot takes a detach or flatten of an original, and then takes back all the script did. */
+export function unmaking(done, shapes, below = false) {
+  const why = shapes.flatMap((s) => {
+    if (!s) return [];
+    const { list, over } = originalsIn(s, below ? LIMIT : 1);
+    for (const c of list) refusal('component', c.id, c.name);
+    if (list.length) return [`"${s.name}" was not ${done}: it is or holds the original of the component ${list.map((c) => `"${c.name}"`).join(', ')}.`];
+    return below && over ? [`"${s.name}" was not ${done}: it has too many layers to check for originals.`] : [];
+  });
+  return why.length ? `${why.join(' ')} Penpot would take such a change back. Use a copy of the component instead.` : null;
+}
 
 /**
  * A raw call that makes library items: call this before it, and what it gives back after it, with the result.
@@ -109,6 +131,10 @@ export const holds = ({ list, over }) => (over ? ', as it has too many layers to
 
 /** FR-3.1: the tool requests that wait for the card. Only the card adds `approved`. */
 export function deletionRefusal(type, p) {
+  // no card helps here, so `approved` does not either
+  if (type === 'FLATTEN_SHAPES') {
+    return unmaking('flattened', [].concat(p?.shapeIds ?? []).map((id) => globalThis.penpot?.currentPage?.getShapeById(id)), true);
+  }
   if (p?.approved === true) return null;
   if (type === 'DELETE_SHAPE') {
     const shape = globalThis.penpot?.currentPage?.getShapeById(p.shapeId);

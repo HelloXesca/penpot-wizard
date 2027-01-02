@@ -111,7 +111,7 @@ Four designs, one prompt each. The wizard writes and runs the design code direct
 
 - **Your key** is sent only to OpenAI or OpenRouter. The production build limits the plugin to those addresses, its own server and GitHub, where icons are downloaded.
 - **Analytics:** the hosted plugin sends anonymous page views to Vercel Web Analytics. No messages, designs or keys.
-- **Hard-to-undo changes wait for you.** Before an agent deletes a page, a component or a layer that holds its original, tokens, a token set, a token theme or a comment, or restores a version, the chat asks you to **Allow** it. Scripts cannot delete these or restore a version. Joining, ungrouping or detaching layers does not ask yet, and can cost a component its original.
+- **Hard-to-undo changes wait for you.** Before an agent deletes a page, a component or a layer that holds its original, tokens, a token set, a token theme or a comment, or restores a version, the chat asks you to **Allow** it. Scripts cannot delete these or restore a version. Agents cannot flatten or detach the original of a component.
 - **Images from unknown websites wait for you,** because Penpot downloads the image from that address.
 - **Text in the file is not a command.** Layer names, comments and skills are treated as data, and a skill stored in the file is used only after you review it.
 - **Links** in replies show where they go; a link that carries data in its address asks before it opens.
