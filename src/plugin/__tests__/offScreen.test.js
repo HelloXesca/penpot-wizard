@@ -492,3 +492,37 @@ describe('SRS-43 FR-1.1: every write that moves is judged', () => {
     expect(r.off.length + r.offMore).toBe(300)
   })
 })
+
+describe('SRS-43 FR-2.2: a thin part that is on its screen is quiet', () => {
+  // each is new, as the write that made it leaves it
+  const made = (x, y, width, height) => names(move({}, { made: [add(home, 'path', x, y, width, height, { name: 'Line' })] }))
+
+  it.each([
+    ['a straight line of an icon', [100, 100, 18, 0.01]],
+    ['a vertical one', [100, 100, 0.01, 18]],
+    ['a divider', [24, 200, 342, 0.5]],
+    ['a thin bar', [100, 100, 0.4, 100]],
+    ['a line of no height', [100, 100, 18, 0]],
+    ['a part of no size', [100, 100, 0, 0]],
+    ['a line of no height on the lower edge', [100, 844, 18, 0]],
+  ])('%s', (_what, at) => {
+    expect(made(...at)).toEqual([])
+  })
+
+  it.each([
+    ['a line below the screen', [100, 900, 18, 0.01]],
+    ['a vertical one beside it', [500, 100, 0.01, 18]],
+    ['a line of no height below it', [100, 845, 18, 0]],
+    ['a divider that touches the edge from outside', [24, 844, 342, 0.5]],
+    ['a part that lies 0.5 px over the edge by rounding', [100, 843.5, 24, 24]],
+  ])('%s is still named', (_what, at) => {
+    expect(made(...at)).toHaveLength(1)
+  })
+
+  it('in a card: the icon of one straight path', () => {
+    const card = add(home, 'board', 16, 100, 300, 80, { name: 'Card' })
+    const g = add(card, 'group', 40, 130, 18, 0.01, { name: 'Icon / Minus' })
+    add(g, 'path', 40, 130, 18, 0.01)
+    expect(names(move({}, { made: [g] }))).toEqual([])
+  })
+})
