@@ -329,6 +329,8 @@ All 26 screens of these pages (36 to 132 layers) come whole with `boardId`; the 
 
 A board of 145 layers with tokens does not fit: about 125 do, and it takes two reads. A board of 145 layers with library links is at the edge: at the size of the 141 board it would take about 24,100 characters. The cause why an agent stopped is assumed: the note asked to read on "before you rely on it". It now says how many layers are still to come and to call now; not tried with a model.
 
+Measured in Penpot (2 January 2027): a fill and a stroke keep a colour of 3 or 6 hex digits and refuse 4, 5, 7 and 8 ("Value not valid"), so the writing tools take 3 or 6 only, and see-through goes into the opacity field (SRS-10 FR-1.11).
+
 `src/utils/__tests__/pageParts.test.js` (29 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-02: `npm run test:formal:srs37` (20,000 traces of 30 steps) and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
 
 ## 10. Order of work

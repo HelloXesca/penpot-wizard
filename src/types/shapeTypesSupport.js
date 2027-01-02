@@ -37,8 +37,9 @@ const imageDataSchema = z.object({
 
 // SRS-10 FR-1.11: a colour of a page read ("#hex <id>") given back as it stands would be taken and change
 // nothing, and say done. A refine adds nothing to the schema text that a model gets.
-const isPlain = (c) => !c || /^#[0-9a-f]{3,8}$/i.test(c);
-const plainMessage = (key) => `${key} takes a plain hex such as #1a2b3c. For a library colour give its id alone as libraryColorId.`;
+// Penpot keeps 3 or 6 digits and refuses the other lengths ("Value not valid")
+const isPlain = (c) => !c || /^#([0-9a-f]{3}){1,2}$/i.test(c);
+const plainMessage = (key) => `${key} takes a plain hex of 3 or 6 digits such as #1a2b3c; see-through goes into ${key.replace('Color', 'Opacity')}. For a library colour give its id alone as libraryColorId.`;
 export const plainColor = (key) => z.string().refine(isPlain, { message: plainMessage(key) }).optional();
 // beside libraryColorId the plugin does not use the raw colour, so any text may stand there
 const plainUnlessLibrary = (key) => [(x) => !!x.libraryColorId || isPlain(x[key]), { message: plainMessage(key), path: [key] }];
