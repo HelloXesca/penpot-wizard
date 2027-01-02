@@ -2,7 +2,7 @@
 // SRS-38 AC-1 to AC-4 (the steps that do not wait for the trial) and SRS-39 AC-1.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createFakePenpot10 } from '../../api10/testing/fakePenpot10'
-import { createScriptRunner } from '../scriptRunner'
+import { createScriptRunner, handleScriptRun, configureScriptRunner } from '../scriptRunner'
 import { beginSession, endSession, configureUndoSession, abandonAll, noteMade } from '../undoSession'
 import { beginRun, endRun } from '../../textFit'
 import { z } from 'zod'
@@ -12,7 +12,7 @@ import { runScript, createMutex } from '@/codeMode/runScript'
 import { createEngineRegistry } from '@/codeMode/engines/selectEngine'
 import { addOwn, isOwn, takeRefused } from '../protected'
 import { dispatchClientQuery } from '../../dispatch'
-import { resetTurnState } from '../../api10/turnState'
+import { resetTurnState, beginTurn, noteRollback } from '../../api10/turnState'
 import { prepareScript } from '@/codeMode/prepareScript'
 import { ClientQueryType as T } from '@/types/types'
 
@@ -582,5 +582,46 @@ describe('SRS-38: what would go along stays', () => {
       penpot.flatten([penpot.createRectangle()]); ${shape(ids.original)}.appendChild(penpot.createRectangle());
       penpot.flatten([${shape(ids.original)}.children[0]]); return 1`)
     expect(out.refusedDeletions).toBeUndefined()
+  })
+})
+
+// SRS-38 FR-2.2, SRS-10 FR-12.3, SRS-42 FR-1.1: one answer holds all three
+describe('a script answer with a refused deletion, a waiting notice and a loose part', () => {
+  const send = async (type, payload) => (type === 'SCRIPT_RUN' ? handleScriptRun(payload)
+    : { success: true, message: 'ok', payload: { evaluator: 'function', fetchRemoved: true, undoBlock: true, waitForSave: true } })
+  const run = (code) => runScript({ code, agentCodeMode: { engine: 'plugin' }, deps: { sendMessageToPlugin: send } })
+  const CODE = `const r = penpot.createRectangle(); r.name = "chart"; r.x = 10; r.y = 10; r.resize(8, 8)
+    try { penpot.library.local.components[0].remove() } catch {}`
+
+  beforeEach(() => {
+    beginTurn({})
+    configureScriptRunner({ tools: apiTools(), getPenpot: () => globalThis.penpot })
+    const home = fake.penpot.createBoard()
+    home.name = 'Home'
+    home.resize(390, 844)
+  })
+  afterEach(() => resetTurnState())
+
+  it.each([['success', ''], ['failure', '\nthrow new Error("boom")']])('on %s', async (_, end) => {
+    noteRollback()
+    const out = await run(CODE + end)
+    expect(out.success).toBe(!end)
+    expect(out.refusedDeletions).toMatchObject([{ kind: 'component', name: 'Button' }])
+    expect(out.notice).toMatch(/Penpot undid recent changes/)
+    expect(JSON.stringify(out.loose)).toContain('chart')
+  })
+
+  it('in a run that Penpot took back: the refusal and the notice, no loose part and no id', async () => {
+    noteRollback()
+    const create = fake.penpot.createRectangle.bind(fake.penpot)
+    let made
+    fake.penpot.createRectangle = () => (made = create())
+    fake.penpot.waitForSave = () => { made.remove(); return Promise.reject(Object.assign(new Error('refused'), { code: 'rolled-back' })) }
+    const out = await run(CODE)
+    expect(out.success).toBe(false)
+    expect(out.refusedDeletions).toMatchObject([{ kind: 'component', name: 'Button' }])
+    expect(out.error.message).toMatch(/Penpot undid recent changes/)
+    expect(out.loose).toBeUndefined()
+    expect(out.createdShapeIds).toEqual([])
   })
 })
