@@ -37,6 +37,7 @@ const currentPageId = () => pp()?.currentPage?.id ?? null;
 export function beginTurn({ label, turnId, rootTurnId, review, health } = {}) {
   state = {
     ...fresh(),
+    rollbackNotice: state.rollbackNotice, // FR-12.3: Penpot may undo the last change of a turn after it ended
     active: true,
     turnId: turnId ?? null,
     label: String(label ?? ''),
@@ -51,7 +52,7 @@ export function beginTurn({ label, turnId, rootTurnId, review, health } = {}) {
 /** Ends the turn. A late TURN_END from an earlier turn leaves the current turn alone. */
 export function endTurn({ turnId } = {}) {
   if (turnId != null && state.turnId != null && turnId !== state.turnId) return { ignored: true };
-  state = fresh();
+  state = { ...fresh(), rollbackNotice: state.rollbackNotice };
   endTouched();
   return turnMisfits(); // SRS-40 FR-3.2: the chat names them
 }

@@ -602,6 +602,15 @@ describe('a script answer with a refused deletion, a waiting notice and a loose 
   })
   afterEach(() => resetTurnState())
 
+  it.each([
+    ['detach()', (id) => `penpot.currentPage.getShapeById('${id.original}').detach()`],
+    ['flatten', (id) => `penpot.flatten([penpot.currentPage.getShapeById('${id.original}')])`],
+    ['api.flattenShapes', (id) => `await api.flattenShapes({ shapeIds: ['${id.holder}'] })`],
+  ])('a refused %s sends the agent to a copy or to the user, not to api.*', async (_, code) => {
+    const out = await run(code(ids))
+    expect(out.error.hint).toBe('Do not try this another way: work on a copy of the component, or ask the user.')
+  })
+
   it.each([['success', ''], ['failure', '\nthrow new Error("boom")']])('on %s', async (_, end) => {
     noteRollback()
     const out = await run(CODE + end)

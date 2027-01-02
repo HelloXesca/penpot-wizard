@@ -39,7 +39,7 @@ export const imageTools = [
         let targetHeight = height;
 
         if (targetWidth == null || targetHeight == null) {
-          const getShapeRes = await sendMessageToPlugin(ClientQueryType.GET_SHAPE, { shapeId });
+          const getShapeRes = await sendMessageToPlugin(ClientQueryType.GET_SHAPE, { shapeId, keepNotice: true });
           if (!getShapeRes.success || !getShapeRes.payload?.shape) {
             return {
               ...ToolResponse,
@@ -59,6 +59,7 @@ export const imageTools = [
 
         const imageName = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const addImageRes = await sendMessageToPlugin(ClientQueryType.ADD_IMAGE, {
+          keepNotice: true,
           name: imageName,
           data: uint8Array,
           mimeType: mediaType,
@@ -83,6 +84,7 @@ export const imageTools = [
         };
 
         const modifyRes = await sendMessageToPlugin(ClientQueryType.MODIFY_SHAPE, {
+          keepNotice: true,
           shapeId,
           propertiesToModify: {
             fills: [{ fillImage, fillOpacity: 1 }],
@@ -168,6 +170,7 @@ export const imageTools = [
         }
         const imageName = `img-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const addImageRes = await sendMessageToPlugin(ClientQueryType.ADD_IMAGE, {
+          keepNotice: true,
           name: imageName,
           url: imageUrl,
         });
@@ -191,6 +194,7 @@ export const imageTools = [
         };
 
         const modifyRes = await sendMessageToPlugin(ClientQueryType.MODIFY_SHAPE, {
+          keepNotice: true,
           shapeId,
           propertiesToModify: {
             fills: [{ fillImage, fillOpacity: 1 }],

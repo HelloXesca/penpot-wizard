@@ -167,7 +167,8 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   const isStopped = () => !!signal?.aborted || isUserStopRequested()
   const ask = async (type, payload) => {
     try {
-      return await send(type, payload)
+      // SRS-10 FR-12.3: this tool answers in its own words, so the notice waits for a screen's script
+      return await send(type, { ...payload, keepNotice: true })
     } catch (error) {
       return { success: false, message: error?.message ?? String(error) }
     }

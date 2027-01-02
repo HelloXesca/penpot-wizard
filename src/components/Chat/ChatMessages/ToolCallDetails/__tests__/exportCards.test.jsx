@@ -39,7 +39,7 @@ describe('export tools (UI side)', () => {
       payload: { files: [{ name: 'Home.png', size: 3, type: 'png', mediaType: 'image/png', scale: 1, data: new Uint8Array([1, 2, 3]) }], totalBytes: 3 },
     })
     const r = await tool('export-shapes').function({ shapeIds: ['b1'] }, { toolCallId: 'c1' })
-    expect(sendMock).toHaveBeenCalledWith('EXPORT_SHAPES', { shapeIds: ['b1'] }, { timeoutMs: 120000 })
+    expect(sendMock).toHaveBeenCalledWith('EXPORT_SHAPES', { shapeIds: ['b1'], keepNotice: true }, { timeoutMs: 120000 })
     expect(r.success).toBe(true)
     expect(r.payload.files).toEqual([{ name: 'Home.png', size: 3, type: 'png', scale: 1 }])
     expect(JSON.stringify(r)).not.toMatch(/data|base64/)

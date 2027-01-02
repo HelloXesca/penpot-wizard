@@ -31,7 +31,8 @@ export function __resetFileSkills() {
 
 /** Sends a query; resolves to the plugin's response or rejects on timeout. */
 export function fileSkillsQuery(type, payload, timeoutMs) {
-  return send(type, payload, { timeoutMs });
+  // SRS-10 FR-12.3: also the read that follows a rollback must leave its notice to the agent
+  return send(type, { ...payload, fromPanel: true }, { timeoutMs });
 }
 
 let seq = 0;

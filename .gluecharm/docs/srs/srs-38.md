@@ -78,6 +78,7 @@ The card itself came from a security review (19 December 2026) and was never wri
 ### FR-2: What happens instead
 
 - **FR-2.1** The call is refused before anything changes. The error names the object, and the tool with which the agent can ask the user. If no tool can do it, the error says that, and that the user can do it in Penpot.
+- **FR-2.1a** The hint of a refused `detach()` or `flatten` says to work on a copy of the component or to ask the user, never to use `api.*`, which refuses them too (`deletions.test.js`).
 - **FR-2.2** The result of the script lists every refused deletion, also when the script caught the error. What else the script did follows the rules of SRS-3 for a script that fails.
 - **FR-2.3** A script never shows a card and never counts as an answer. After a no, FR-1 still holds.
 

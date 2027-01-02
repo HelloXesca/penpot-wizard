@@ -186,9 +186,14 @@ export function didYouMean(message, { apiFnNames = [], penpotMembers = PENPOT_ME
   return suggestion ? `Did you mean ${obj}.${suggestion}?` : undefined;
 }
 
+// SRS-38 FR-1.2: a refused detach or flatten. api.* refuses these too, so no hint may send the agent there.
+const UNMAKING = /was not (detached|flattened):/;
+const UNMAKING_HINT = 'Do not try this another way: work on a copy of the component, or ask the user.';
+
 /** The fixed hint for an error (rule hint first, then type hint), plus "did you mean". */
 export function hintFor({ type, rule, hint, message } = {}, ctx = {}) {
   const base =
+    (UNMAKING.test(message) && UNMAKING_HINT) ||
     (rule && RULE_HINTS[rule]) ||
     (rule && typeof hint === 'string' && hint) ||
     TYPE_HINTS[type] ||

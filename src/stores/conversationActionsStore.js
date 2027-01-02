@@ -231,7 +231,7 @@ export const getCurrentTurn = () => currentTurn;
 /** Fire and forget: a plugin that is not there must not hold up the chat. */
 function notifyPluginTurn(type, payload) {
   return Promise.resolve()
-    .then(() => sendMessageToPlugin(type, payload))
+    .then(() => sendMessageToPlugin(type, { ...payload, fromPanel: true }))
     .catch(() => {});
 }
 

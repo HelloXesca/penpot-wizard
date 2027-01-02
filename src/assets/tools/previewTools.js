@@ -44,7 +44,7 @@ export async function renderPreview({ shapeId, maxSize }, { toolCallId } = {}) {
   }
   const response = await sendMessageToPlugin(
     ClientQueryType.RENDER_PREVIEW,
-    { shapeId, maxSize: maxSize ?? 1024 },
+    { shapeId, maxSize: maxSize ?? 1024, keepNotice: true },
     { timeoutMs: EXPORT_TIMEOUT_MS },
   ).catch((err) => ({ success: false, message: err.message, payload: { error: err.message } }));
 

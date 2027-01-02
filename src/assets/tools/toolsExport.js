@@ -28,7 +28,7 @@ const describeFiles = (files) => files.map(({ name, size, type, scale, defaulted
 async function runFileExport(type, input, options, label) {
   let response;
   try {
-    response = await sendMessageToPlugin(type, input, { timeoutMs: EXPORT_TIMEOUT_MS });
+    response = await sendMessageToPlugin(type, { ...input, keepNotice: true }, { timeoutMs: EXPORT_TIMEOUT_MS });
   } catch (err) {
     return failure(`${label} failed: ${errorMessage(err)}`);
   }
@@ -66,7 +66,7 @@ export function capForModel(text, limit = MODEL_CODE_LIMIT) {
 export async function generateCode(input, options) {
   let response;
   try {
-    response = await sendMessageToPlugin(T.GENERATE_CODE, input, { timeoutMs: CODE_TIMEOUT_MS });
+    response = await sendMessageToPlugin(T.GENERATE_CODE, { ...input, keepNotice: true }, { timeoutMs: CODE_TIMEOUT_MS });
   } catch (err) {
     return failure(`generate-code failed: ${errorMessage(err)}`);
   }
