@@ -13,6 +13,9 @@ export const UNSAVED_AFTER_MS = 10000
 export const SAVE_GAP_MS = 3000
 export const SAVED_AFTER_MS = 4000
 export const $unsaved = atom(false)
+// Both lines were on: they stay one until the writes end, so that scripts that follow each other do not make the
+// text change (and a screen reader read it) every few seconds
+export const $joined = atom(false)
 
 let running = 0
 let timer = null
@@ -28,6 +31,7 @@ function writingStarts() {
   if (!streak) {
     streak = true
     due = false
+    $joined.set(false)
     $unsaved.set(false) // Penpot saved in the gap: the line of the writes before it is over
     // A write that has just ended in time says nothing: the line comes if another follows within the gap
     showTimer = setTimeout(() => {
@@ -40,6 +44,7 @@ function writingStarts() {
 function writingEnds() {
   gapTimer = setTimeout(() => {
     streak = false
+    $joined.set(false)
     clearTimeout(showTimer)
   }, SAVE_GAP_MS)
   hideTimer = setTimeout(() => $unsaved.set(false), SAVED_AFTER_MS)
@@ -63,6 +68,12 @@ export function beginFileChange() {
     writingEnds()
   }
 }
+
+const join = () => {
+  if ($undoWarning.get() && $unsaved.get()) $joined.set(true)
+}
+$undoWarning.listen(join)
+$unsaved.listen(join)
 
 // A second source beside the calls: the plugin says while an undo block of ours is open, which can be longer than
 // the call that opened it (a script that timed out) and covers fixes started from the panel.
