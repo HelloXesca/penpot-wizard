@@ -117,7 +117,7 @@ export function refusal(kind, id, name, why = '') {
     const set = Array.from(localTokens()?.sets ?? []).find((s) => Array.from(s.tokens ?? []).some((t) => t.id === id));
     args = `setId "${set?.id}" and tokensToRemove ["${name}"]`;
   }
-  return `${head} Call the tool ${tool} itself, not in a script, with ${args}. The user is asked first. If you do not have this tool, say so in your answer.`;
+  return `${head} Call the tool ${tool} itself, not in a script, with ${args}. The user is asked first. If you do not have this tool, pass the job, with the name and the id, to an agent that has it, if you can call one; only otherwise say so in your answer.`;
 }
 
 export function takeRefused() {

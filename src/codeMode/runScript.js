@@ -35,6 +35,7 @@ import { createPluginEngine, pluginEngine } from './engines/pluginEngine.js';
 import { registerQuickjsEngine } from './engines/quickjsEngine.js';
 import { timeScriptRun } from '../e2e/scriptTimings.js';
 import { beginFileChange } from '../stores/fileChangeStore.js';
+import { agents } from '../assets/agents/agents.js';
 
 // The plugin engine is always part of the default registry.
 try {
@@ -244,6 +245,9 @@ function looseNote(loose, looseMore, { surface, board }) {
   return `${text}${left ? `${left} more. ` : ''}${advice}`;
 }
 
+// SRS-38: a refusal names a tool; these have it, for the agent that does not
+const agentsWith = (tool) => agents.filter((a) => a.toolIds.includes(tool)).map((a) => a.id);
+
 function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs, fallback, surface, board }) {
   const o = outcome && typeof outcome === 'object' ? outcome : {};
   const ids = uniqueIds(o.createdShapeIds);
@@ -266,7 +270,8 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
   if (o.createdComponentIds?.length) out.createdComponentIds = o.createdComponentIds;
   if (o.openedPage) out.openedPage = o.openedPage;
   if (o.notice) out.notice = o.notice; // SRS-10 FR-12.3
-  if (o.refusedDeletions) out.refusedDeletions = o.refusedDeletions; // SRS-38 FR-2.2
+  // SRS-38 FR-2.2
+  if (o.refusedDeletions) out.refusedDeletions = o.refusedDeletions.map((r) => (r.tool ? { ...r, agents: agentsWith(r.tool) } : r));
   // SRS-40 FR-2: texts that do not fit their box after the run
   if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
   // SRS-42 FR-1.1: also of a failed and a stopped script
@@ -287,6 +292,12 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
       name: e.name, originalName: e.originalName, message: e.message, line, column,
       rule: e.rule, call: e.call, issues: e.issues, code: e.code,
     }, { code, apiFnNames });
+    // only when the error asks for that tool: a refused detach or flatten is noted too, and must not lead to a delete
+    const tools = new Set((o.refusedDeletions ?? []).map((r) => r.tool).filter((t) => t && String(e.message).includes(`Call the tool ${t} itself`)));
+    if (tools.size) {
+      const who = [...tools].map((t) => `Agents with ${t}: ${agentsWith(t).join(', ')}.`).join(' ');
+      out.error.hint = `${out.error.hint ?? ''} ${who}`.trim();
+    }
     // SRS-34 FR-8.13: the reply says what is gone, or the model would look for it
     const n = o.looseRemoved?.length;
     if (n) {

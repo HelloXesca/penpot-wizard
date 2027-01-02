@@ -200,7 +200,7 @@ describe('SRS-38 AC-3: the refusals are in the result of run-script, in both eng
       deps: { registry, mutex: createMutex(), debug() {} },
     })
     expect(r.engine).toBe(engine)
-    expect(r.refusedDeletions, JSON.stringify(r)).toEqual([{ kind: 'layer', id: ids.original, name: 'Button', tool: 'delete-shape' }])
+    expect(r.refusedDeletions, JSON.stringify(r)).toEqual([{ kind: 'layer', id: ids.original, name: 'Button', tool: 'delete-shape', agents: ['drawer', 'modifier', 'component-builder'] }])
   }, 30000)
 })
 
