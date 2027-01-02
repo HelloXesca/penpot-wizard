@@ -63,7 +63,7 @@ export async function handleCheckLayout(payload = {}) {
       severity: 'warning',
       shape: { id, name },
       screens,
-      fix: 'Put it into the screen it belongs to (appendChild, or parentId of a modify or clone tool), unless meant.',
+      fix: 'Put it into the screen it belongs to (appendChild, or parentId of a modify or clone tool; in a flex or grid board with layoutChild.absolute in the same modify call), unless meant.',
     })));
     result.counts.warnings += loose.length;
     if (loose.length > 5) {

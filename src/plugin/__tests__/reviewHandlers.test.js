@@ -186,9 +186,9 @@ describe('SRS-37 FR-9: a screen with an asked part missing', () => {
 describe('SRS-42 check-layout and loose parts', () => {
   const home = { id: 'view', name: 'View', type: 'board', x: 0, y: 0, width: 400, height: 500, fills: solid, children: [{ id: 'inner', name: 'Inner', type: 'board', x: 0, y: 0, width: 100, height: 100, children: [] }] }
   const parts = (count) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `p${i}`, type: 'rectangle', x: 10, y: 120 + i * 20, width: 10, height: 10, fills: solid }))
-  const check = async (count, payload) => {
+  const check = async (count, payload, screen = home) => {
     const kids = parts(count)
-    globalThis.penpot = fakePenpot(page([home, ...kids]))
+    globalThis.penpot = fakePenpot(page([screen, ...kids]))
     // what the panel's own gate records for what a turn made
     const root = globalThis.penpot.currentPage.root
     root.children.forEach((c) => { c.parent = root })
@@ -208,6 +208,12 @@ describe('SRS-42 check-layout and loose parts', () => {
     }
     expect(loose(await check(1, { shapeId: 'view' }))).toEqual([])
     expect(loose(await check(1, { shapeId: 'inner', loose: true }))).toEqual([])
+  })
+
+  it("SRS-42 FR-1.6: a checked screen with two large panels in it is still a screen, as for a Drawer's board", async () => {
+    const panel = (id, x) => ({ id, name: id, type: 'board', x, y: 20, width: 400, height: 600, fills: solid, children: [] })
+    const wide = { ...home, width: 1440, height: 900, children: [panel('left', 20), panel('right', 500)] }
+    for (const [shapeId, n] of [['view', 1], [undefined, 0]]) expect(loose(await check(1, { shapeId, loose: true }, wide))).toHaveLength(n)
   })
 
   it('SRS-42 NFR-1: 7 parts: 5 listed, 7 counted, after the other issues', async () => {

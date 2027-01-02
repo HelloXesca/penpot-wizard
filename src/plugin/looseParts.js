@@ -12,10 +12,11 @@ const middleIn = (s, b) => {
 
 /**
  * Those of `ids` that are loose, with the screens below each (at most 2, the upper first; `more` counts the rest).
- * `own`: a Drawer's board, a screen whatever it holds, and the only one that is given back. `only`: the one board that is checked.
- * @returns {{ id: string, name: string, screens: { id: string, name: string, lay?: 1 }[], more: number }[]}
+ * `own`: a Drawer's board, the only one that is given back. `only`: the one board that is checked. Both are screens
+ * whatever they hold. `inner`: layers made inside the parts that `ids` does not hold.
+ * @returns {{ id: string, name: string, screens: { id: string, name: string }[], more: number }[]}
  */
-export function looseParts(penpot, ids, own, only) {
+export function looseParts(penpot, ids, own, only, inner = []) {
   if (!ids.size) return [];
   try {
     const kids = withNaturalOrder(penpot, () => Array.from(penpot.currentPage.root.children)); // bottom first
@@ -24,23 +25,24 @@ export function looseParts(penpot, ids, own, only) {
     const screens = new Map();
     const isScreen = (b) => {
       if (!screens.has(b.id)) {
-        screens.set(b.id, b.id === own || (!b.isComponentInstance?.() && !holdsMain(b)
+        screens.set(b.id, b.id === own || b.id === only || (!b.isComponentInstance?.() && !holdsMain(b)
           // not a backdrop or a section
           && Array.from(b.children ?? []).filter(large).length + boards.filter((o) => o !== b && large(o) && middleIn(o, b)).length < 2));
       }
       return screens.get(b.id);
     };
     const mine = boards.filter((b) => b.id === own);
+    const made = new Set([...ids, ...inner]);
     return kids.flatMap((s) => {
       if (!ids.has(s.id) || s.type === 'board' || hidden(s)) return [];
       const below = boards.filter((b) => (!only || b.id === only) && !b.rotation
         && s.width <= b.width && s.height <= b.height && middleIn(s, b) && isScreen(b)).reverse();
       // last: these two read what is inside the part
-      if (!below.length || holdsMain(s) || foreignIn(s, ids) !== null) return [];
+      if (!below.length || holdsMain(s) || foreignIn(s, made) !== null) return [];
       return [{
         id: s.id,
         name: s.name,
-        screens: (mine.length ? mine : below).slice(0, 2).map((b) => ({ id: b.id, name: b.name, ...((b.flex || b.grid) && { lay: 1 }) })),
+        screens: (mine.length ? mine : below).slice(0, 2).map((b) => ({ id: b.id, name: b.name })),
         more: mine.length ? 0 : Math.max(0, below.length - 2),
       }];
     });

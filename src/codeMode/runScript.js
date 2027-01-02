@@ -225,12 +225,10 @@ function looseNote(loose, looseMore, { surface, board }) {
   advice += api
     ? ', unless it is meant to lie on the page: a rectangle, ellipse, text, path or boolean with parentId of its modify tool; anything else with clone-shape and parentId, then delete the loose one.'
     : ', with appendChild, unless it is meant to lie on the page.';
-  // only when a named board has a layout
-  if (loose.some((p) => p.screens.some((s) => s.lay))) {
-    advice += api
-      ? ' In a flex or grid board give parentId and layoutChild.absolute in one modify call, or leave the part in the flow on purpose; a clone, as of a group, always lands in the flow.'
-      : ' In a flex or grid board then set layoutChild.absolute = true and set its place again, or leave it in the flow on purpose.';
-  }
+  // always said: the board that is named need not be the one the part is put into
+  advice += api
+    ? ' In a flex or grid board with layoutChild.absolute in the same modify call, or leave the part in the flow on purpose; a clone, as of a group, always lands in the flow.'
+    : ' In a flex or grid board then set layoutChild.absolute = true and set its place again, or leave it in the flow on purpose.';
   let text = '';
   let left = loose.length + (looseMore || 0);
   for (const p of loose) {

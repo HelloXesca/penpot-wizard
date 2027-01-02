@@ -15,10 +15,10 @@ describe('SRS-42 FR-1: a loose part and the screens below it', () => {
     expect(run([board('Home'), icon('chart')])).toEqual([{ id: 'chart', name: 'chart', screens: [{ id: 'Home', name: 'Home' }], more: 0 }])
   })
 
-  it('SRS-42 FR-1.3, FR-1.4: the upper two first, the rest counted; a layout is marked', () => {
+  it('SRS-42 FR-1.3, FR-1.4: the upper two first, the rest counted', () => {
     // three screens that cross at one spot, none with the middle of another in it
-    const [part] = run([board('A', 0, 0, 390, 844, [], { flex: {} }), board('B', 200, 0), board('C', 0, 500, 390, 844, [], { grid: {} }), icon('p', 250, 600)])
-    expect(part.screens).toEqual([{ id: 'C', name: 'C', lay: 1 }, { id: 'B', name: 'B' }])
+    const [part] = run([board('A'), board('B', 200, 0), board('C', 0, 500), icon('p', 250, 600)])
+    expect(part.screens).toEqual([{ id: 'C', name: 'C' }, { id: 'B', name: 'B' }])
     expect(part.more).toBe(1)
     expect(run([board('A'), board('B', 200), icon('p', 250)])[0]).toMatchObject({ more: 0 })
   })
@@ -70,7 +70,9 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
     const over = (count) => [section(), ...[300, 600].slice(0, count).map((x) => board(`o${x}`, x, 200, 320, 480)), icon('a', 20, 20)]
     expect(names(over(2))).toEqual([])
     expect(names(over(1))).toEqual(['a'])
-    expect(run([section(inner('x'), inner('y')), icon('a')], ['a'], undefined, 'Section')).toEqual([])
+    // the board that is checked is a screen whatever it holds, and parts over other screens stay out
+    const checked = [section(inner('x'), inner('y')), board('Other', 2000), icon('a'), icon('b', 2100)]
+    expect(run(checked, ['a', 'b'], undefined, 'Section').map((p) => p.name)).toEqual(['a'])
   })
 
   it('SRS-42 FR-1.5: a Drawer gets its own board only, which counts whatever it holds', () => {
@@ -81,6 +83,12 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
     // over another screen only: named, and still only its own board is given
     const away = [board('Mine', 0, 0), board('Theirs', 500, 0), icon('a', 600, 100)]
     expect(run(away, ['a'], 'Mine')).toEqual([{ id: 'a', name: 'a', screens: [{ id: 'Mine', name: 'Mine' }], more: 0 }])
+  })
+
+  it('SRS-42 FR-2.1: layers that tools made inside a part count as made, and make no part of their own', () => {
+    const svg = shape('group', 'svg', 100, 100, 40, 40, {}, [icon('in')])
+    expect(names([home(), svg], ['svg'])).toEqual([])
+    expect(run([home(), svg, icon('other')], ['svg'], undefined, undefined, ['in', 'other']).map((p) => p.name)).toEqual(['svg'])
   })
 
   it('SRS-42 NFR-3: nothing is read without ids; a board no part lies over is not read inside', () => {

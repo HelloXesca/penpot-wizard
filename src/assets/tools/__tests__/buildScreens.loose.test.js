@@ -14,11 +14,15 @@ vi.mock('@/utils/pluginUtils', async (importOriginal) => ({
     if (type === 'SCRIPT_RUN') return handleScriptRun(payload)
     // the two messages that plugin.js itself answers, for the QuickJS engine
     if (type === 'SCRIPT_BEGIN' || type === 'SCRIPT_END') {
-      const { beginSession, endSession, configureUndoSession } = await import('@/plugin/script/undoSession')
+      const { beginSession, endSession, madeInside, configureUndoSession } = await import('@/plugin/script/undoSession')
       const { beginRun, endRun } = await import('@/plugin/textFit')
-      configureUndoSession({ getPenpot: () => globalThis.penpot })
-      if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
-      return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds, 'ok', payload.boardId) } }
+      if (type === 'SCRIPT_BEGIN') {
+        configureUndoSession({ getPenpot: () => globalThis.penpot }) // drops any session, so only here
+        beginRun()
+        return { success: true, payload: beginSession(payload) }
+      }
+      const inner = madeInside(payload.runId)
+      return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds, 'ok', payload.boardId, inner) } }
     }
     const { dispatchClientQuery } = await import('@/plugin/dispatch')
     const { noteMade } = await import('@/plugin/script/undoSession')
@@ -210,13 +214,12 @@ describe('SRS-42 AC-1: the QuickJS engine, api.* only', () => {
     expect(put.loose).toBeUndefined()
   }, 30000)
 
-  it('SRS-42 FR-2.1: known miss: an imported SVG with layers inside it is not named', async () => {
+  it('SRS-42 FR-1.1: an imported SVG with layers inside it is named', async () => {
     home()
     // Penpot gives a group with layers; the fake gives an empty one
     penpot.createShapeFromSvg = () => penpot.group([penpot.createRectangle(), penpot.createRectangle()])
     const reply = await leave('return await api.importSvg({ svg: \'<svg width="20" height="20"><rect width="20" height="20" fill="#000000"/></svg>\', name: "donut", x: 10, y: 10 })')
     expect(reply.success, JSON.stringify(reply.error)).toBe(true)
-    // the ledger of this engine holds the group only, so its layers may be the user's
-    expect(reply.loose).toBeUndefined()
+    expect(reply.loose, JSON.stringify(reply)).toContain('"donut"')
   }, 30000)
 })

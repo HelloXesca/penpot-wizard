@@ -20,14 +20,14 @@ describe('SRS-42 AC-2: the words', () => {
   })
 
   it('SRS-42 FR-1.3: one, two and three screens below', async () => {
-    expect(await say({ loose: [part('chart')] })).toBe('"chart" (id-chart) lies on the page over board "Home" (id-Home). Put it into the screen it belongs to, or the board in it where it belongs, with appendChild, unless it is meant to lie on the page.')
+    expect(await say({ loose: [part('chart')] })).toBe('"chart" (id-chart) lies on the page over board "Home" (id-Home). Put it into the screen it belongs to, or the board in it where it belongs, with appendChild, unless it is meant to lie on the page. In a flex or grid board then set layoutChild.absolute = true and set its place again, or leave it in the flow on purpose.')
     expect(await say({ loose: [part('a', [screen('B'), screen('A')])] })).toContain('over board "B" (id-B) and board "A" (id-A).')
     expect(await say({ loose: [part('a', [screen('C'), screen('B')], 1)] })).toContain('and board "B" (id-B) and 1 more.')
   })
 
   it('SRS-42 NFR-1: 7 parts with long names: at most 1,200 characters and the right rest; also of a failed script', async () => {
     const long = 'n'.repeat(90)
-    const loose = Array.from({ length: 5 }, (_, i) => ({ ...part(`${long}${i}`, [screen(long, { lay: 1 }), screen(`${long}b`)], 2), id: `00000000-0000-0000-0000-00000000000${i}` }))
+    const loose = Array.from({ length: 5 }, (_, i) => ({ ...part(`${long}${i}`, [screen(long), screen(`${long}b`)], 2), id: `00000000-0000-0000-0000-00000000000${i}` }))
     const text = await say({ loose, looseMore: 2 }, { ok: false })
     expect(text.length).toBeLessThanOrEqual(1200)
     const listed = (text.match(/lies on the page/g) ?? []).length
@@ -37,13 +37,12 @@ describe('SRS-42 AC-2: the words', () => {
     expect(text).not.toContain(`"${'n'.repeat(40)}`)
   })
 
-  it('SRS-42 FR-1.4: the way that works in the script, and the flex sentence only with a layout', async () => {
+  it('SRS-42 FR-1.4: the way that works in the script, and always the words for a flex or grid board', async () => {
     const api = await say({ loose: [part('a')] }, { surface: 'api' })
     expect(api).toContain('parentId of its modify tool; anything else with clone-shape')
     expect(api).not.toContain('appendChild')
-    expect(api).not.toContain('flex')
-    expect(await say({ loose: [part('a', [screen('H', { lay: 1 })])] }, { surface: 'api' })).toContain('give parentId and layoutChild.absolute in one modify call')
-    expect(await say({ loose: [part('a', [screen('H', { lay: 1 })])] })).toContain('set layoutChild.absolute = true and set its place again')
+    expect(api).toContain('flex or grid board with layoutChild.absolute in the same modify call')
+    expect(await say({ loose: [part('a')] })).toContain('set layoutChild.absolute = true and set its place again')
   })
 
   it('SRS-42 FR-1.5: a Drawer reads only its own board', async () => {

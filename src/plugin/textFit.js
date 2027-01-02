@@ -138,7 +138,7 @@ export function noteRunWrite({ owner, key, args } = {}) {
 }
 
 /** The report of the run. Wait for the layout first, and give what the wait said. */
-export function endRun(madeIds = [], waited = 'ok', board) {
+export function endRun(madeIds = [], waited = 'ok', board, inner) {
   const seen = run;
   run = null;
   let out;
@@ -149,7 +149,7 @@ export function endRun(madeIds = [], waited = 'ok', board) {
     out = null;
   }
   // SRS-42 FR-1.1: what the script left on the page over a screen
-  const loose = looseParts(pp(), new Set(madeIds), board);
+  const loose = looseParts(pp(), new Set(madeIds), board, undefined, inner);
   return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }) };
 }
 

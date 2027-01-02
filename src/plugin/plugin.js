@@ -11,7 +11,7 @@ import { hardenRealm } from './script/hardening';
 import { getCaps } from './script/caps';
 import { configureUndoKeep } from './undoKeep';
 import { configureScriptRunner, handleScriptRun, handleScriptAbort } from './script/scriptRunner';
-import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount, noteMade } from './script/undoSession';
+import { configureUndoSession, beginSession, endSession, hasSession, openSessionCount, noteMade, madeInside } from './script/undoSession';
 import { configurePlanWrite } from './planWrite';
 import { moveRunning } from './moveHandlers';
 import { scriptableTools } from '../assets/tools/scriptableTools';
@@ -202,9 +202,10 @@ penpot.ui.onMessage(async (message) => {
       responseMessage = (await checkpointBeforeScript())
         ?? { success: true, message: 'Undo session begun', payload: beginSession(payload || {}) };
     } else if (type === ClientQueryType.SCRIPT_END) {
+      const inner = madeInside(payload?.runId); // SRS-42: before the session is gone
       const ended = endSession(payload || {});
       const waited = await waitForLayout(SCRIPT_WAIT_MS, penpot);
-      responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited, payload?.boardId) } };
+      responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited, payload?.boardId, inner) } };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
       noteMade(type, payload, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
