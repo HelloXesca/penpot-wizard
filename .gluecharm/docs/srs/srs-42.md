@@ -84,7 +84,7 @@ The board that `check-layout` is asked about, and for a Drawer of `build-screens
 - **NFR-1 Length.** The addition to a reply is at most 1,200 characters with the advice. Names are cut at 40 characters. Parts are added while they fit, at most 5, and the rest is counted ("3 more"). `check-layout` lists at most 5, after its other issues, and counts all of them.
 - **NFR-2 Instructions.** No agent's instructions or tool descriptions grow. The limit is 60,000 characters (SRS-34 FR-6.2), and the Designer has under 200 left (59,815 in SRS-41 §8).
 - **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. A board is read inside only when a loose part lies over it. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
-- **NFR-4 Size.** 1,544 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
+- **NFR-4 Size.** 1,694 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
 
 ## 4. Decisions
 
@@ -168,7 +168,7 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
 
 **Measured:**
 
-- Size (NFR-4): `plugin.js` 393,353 bytes, was 391,809: 1,544 more. Test build 442,089, was 440,545 (limit 450,560). Unminified 742,625, was 740,011 (limit of its test 778,240).
+- Size (NFR-4): `plugin.js` 393,817 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 1,694 more. Test build 442,553 (limit 450,560). Unminified 743,424, was 740,528 (limit of its test 778,240).
 - Time (NFR-3, not met yet: no measurement in Penpot), unit test on plain objects, so reads of real Penpot are not in it: 500 loose parts on the page over one screen in under 1 ms; one screen of 4,000 layers in under 1 ms.
 - Requests (NFR-2): no instruction or tool description changed; the Designer is at 59,902.
 - Formal (AC-9): `npm run test:formal:srs42`, 20,000 traces of 30 steps, no violation (seed `0x876fcb9e5537e5a4`); `:mutants`, 0 problems. Quint 0.33.0.
