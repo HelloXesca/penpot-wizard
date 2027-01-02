@@ -144,7 +144,8 @@ function beat() {
 }
 
 /**
- * Call after `undoBlockBegin`; call the returned function before `undoBlockFinish` (again does nothing).
+ * Call after `undoBlockBegin`; call the returned function when the block is finished, or just before (again does
+ * nothing). With `false`, the finish failed: the beat stops as ever, and the mark stays (SRS-45 FR-3.2).
  * `history` is the Penpot history the block was begun on, `block` what the begin returned.
  */
 export function keepUndoOpen(history, block, maxMs = HOLD_MAX_MS) {
@@ -153,8 +154,8 @@ export function keepUndoOpen(history, block, maxMs = HOLD_MAX_MS) {
   mark();
   if (timer === null) timer = set(beat, BEAT_MS);
   say(true);
-  return () => {
+  return (finished) => {
     holds.delete(id);
-    if (!holds.size) stop();
+    if (!holds.size) stop(finished !== false);
   };
 }

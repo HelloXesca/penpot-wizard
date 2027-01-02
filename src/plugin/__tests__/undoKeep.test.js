@@ -185,6 +185,37 @@ describe('SRS-3 FR-5.5: where we open a block', () => {
     expect(sizes()).toEqual([30])
   })
 
+  // SRS-45 FR-3.2: a finish that fails (the plugin was closed) leaves the mark; the beat stops all the same
+  for (const [who, take] of [
+    ['a session (undoSession.js)', () => {
+      configureUndoSession({ getPenpot: () => globalThis.penpot })
+      beginSession({ runId: 'f', watchdogMs: 90000 })
+      return () => endSession({ runId: 'f' })
+    }],
+    ['a sliced tool (recolourSteps.js)', (fake) => {
+      const steps = inSlices(fake.penpot.currentPage)
+      steps.hold()
+      return () => expect(() => steps.end()).toThrow('gone')
+    }],
+  ]) {
+    it(`${who}: a finish that throws keeps the mark, and nothing is refreshed any more`, async () => {
+      const fake = usePenpot()
+      const store = new Map()
+      configureUndoKeep({ store: { setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, key: () => 'cut/x' })
+      const end = take(fake)
+      const marked = store.get('cut/x')
+      expect(marked).toBeDefined()
+      vi.spyOn(history, 'undoBlockFinish').mockImplementation(() => { throw new Error('gone') })
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const begin = vi.spyOn(history, 'undoBlockBegin')
+      end()
+      await pass(60)
+      expect(begin).not.toHaveBeenCalled()
+      expect(store.get('cut/x')).toBe(marked)
+      console.warn.mockRestore()
+    })
+  }
+
   it.each([30, 55])('a script of %i s (scriptRunner.js)', async (seconds) => {
     const fake = usePenpot()
     let made = 0

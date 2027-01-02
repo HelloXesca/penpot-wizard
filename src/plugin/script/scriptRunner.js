@@ -453,7 +453,7 @@ export function createScriptRunner(deps = {}) {
     return new Promise((resolve) => {
       let done = false;
       let timer = null;
-      const failed = (err) => finish({ status: 'error', code: err?.code, message: err && err.message ? String(err.message) : safeString(err) });
+      const failed = (err) => finish({ status: 'error', code: err?.code, message: err && err.message ? '' + err.message : safeString(err) }); // SRS-45: no global, it may answer after the close
       const finish = (r) => {
         if (done) return;
         done = true;

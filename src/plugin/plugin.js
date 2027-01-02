@@ -184,14 +184,14 @@ penpot.ui.onMessage(async (message) => {
   // It stays outside the try below: Rollup does not tree-shake inside try blocks. The probe never throws.
   if (import.meta.env.MODE === 'e2e' && isSrs34Probe(type)) {
     const reply = await handleSrs34Probe(type, payload, penpot, privateRefs.now, privateRefs);
-    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
+    globalThis.penpot?.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }
 
   // E2E build only (trials of SRS-25 and SRS-26). Removed from every other build, like the blocks above.
   if (import.meta.env.MODE === 'e2e' && type === TRIALS_PROBE) {
     const reply = await handleTrialsProbe(payload, penpot, privateRefs.now, privateRefs);
-    penpot.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
+    globalThis.penpot?.ui.sendMessage({ source: MessageSourceName.Plugin, type, messageId, payload: {}, ...reply });
     return;
   }
 

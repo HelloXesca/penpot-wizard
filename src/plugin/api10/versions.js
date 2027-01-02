@@ -90,7 +90,7 @@ export async function handleRestoreVersion(payload) {
   markPageContextChanged();
   const tellPanel = () => {
     try {
-      pp().ui?.sendMessage?.({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'restore' } });
+      pp()?.ui?.sendMessage?.({ type: PluginMessageType.FILE_CHANGE, payload: { event: 'restore' } }); // SRS-45: maybe closed
     } catch (err) {
       console.warn('[versions] could not tell the panel about the restore: ' + errorText(err));
     }

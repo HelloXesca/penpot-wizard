@@ -458,6 +458,7 @@ describe('SRS-45: closing the plugin', () => {
     }
   }
 
+  const marks = (rig) => [...rig.store.keys()].filter((k) => k.startsWith('cut/'))
   const draw = 'const r = penpot.createRectangle(); r.name = "Drawn"; return 1;'
   const run = (rig, source, extra = {}) => rig.start(ClientQueryType.SCRIPT_RUN, {
     runId: 'close', source, lineOffset: 2, limits: { layoutWaitMs: 2000, saveWaitMs: 2000 }, onError: 'keep', surface: 'both', ...extra,
@@ -488,18 +489,34 @@ describe('SRS-45: closing the plugin', () => {
     ['for the layout, in its block', (what, n) => what === 'layout' && n === 2],
     ['for the save, after its block', (what) => what === 'save'],
   ]) {
-    it(`AC-3 FR-1.2 FR-3: closed while a script waits ${when}: no error, nothing written, no block begun`, async () => {
+    for (const how of ['ok', 'fail']) it(`AC-3 FR-1.2 FR-3: closed while a script waits ${when} (${how} after the close): no error, nothing written, no block begun`, async () => {
       const rig = open({ hold })
       run(rig, draw)
       for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
       expect(rig.held).toHaveLength(1)
-      const { at, after, answers } = await closeAndRelease(rig)
+      const { at, after, answers } = await closeAndRelease(rig, how)
       expect(rig.errors).toEqual([])
       expect(after).toEqual(at)
       expect(answers).toBe(0)
-      if (rig.fake.history.open) expect([...rig.store.keys()].filter((k) => k.startsWith('cut/'))).toHaveLength(1)
+      expect(marks(rig)).toHaveLength(rig.fake.history.open)
       // the three places: nothing drawn yet and no block, a drawn shape in a marked block, a finished block
       expect([at.shapes.length, rig.fake.history.open]).toEqual(when.startsWith('before') ? [0, 0] : when.includes('in its block') ? [1, 1] : [1, 0])
+    })
+  }
+
+  // planWrite.js: a write of a plan that fails is put back, and the block waits for the layout before it ends
+  for (const how of ['ok', 'fail']) {
+    it(`AC-3 FR-3.2: closed while a plan's write is put back (${how} after the close): the open block keeps its mark`, async () => {
+      const rig = open({ hold: (what) => what === 'layout' })
+      const shape = rig.penpot.createRectangle()
+      shape.fills = [{ fillColor: '#111111', fillOpacity: 1 }]
+      rig.start('PLAN_WRITE', { runId: 'p', writes: [{ id: shape.id, fill: '#222222' }, { id: 'nope', x: 1 }], expects: [{ id: shape.id, fill: '#111111' }], fromPanel: true })
+      for (let i = 0; i < 100 && !rig.held.length; i += 1) await tick(5)
+      expect([rig.held.length, rig.fake.history.open, marks(rig).length]).toEqual([1, 1, 1])
+      const { answers } = await closeAndRelease(rig, how)
+      expect(rig.errors).toEqual([])
+      expect(answers).toBe(0)
+      expect([rig.fake.history.open, marks(rig).length]).toEqual([1, 1])
     })
   }
 

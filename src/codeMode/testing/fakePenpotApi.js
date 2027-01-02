@@ -107,6 +107,7 @@ export function createFakePenpot() {
         };
         drop(rec);
       },
+      isComponentInstance() { return false; },
       clone() {
         note('shape.clone');
         const copy = newRecord(rec.type, { name: rec.name, x: rec.x, y: rec.y, width: rec.width, height: rec.height, fills: rec.fills.map((f) => ({ ...f })), parentId: rec.parentId });
