@@ -50,7 +50,7 @@
 - a board that is or holds a **main** component, such as the home of the components, or that is itself a copy of one. A board with copies in it is a screen, as most screens are;
 - a backdrop or a section: a board with two or more boards of at least 320 x 480 px in it, or lying over it. Counted together: its direct children, and the boards on the page whose middle lies in it.
 
-The board that `check-layout` is asked about, and for a Drawer of `build-screens` its own board, is a screen whatever it holds. A check of one board still names only parts over that board.
+For a Drawer of `build-screens` its own board is a screen, whatever it holds. The board that `check-layout` is asked about is a screen also with large boards in it or over it, but not when it is or holds a main component or is a copy: putting a part into it would change every copy. A check of one board still names only parts over that board.
 
 ### FR-1: What the agent is told
 
@@ -105,7 +105,7 @@ The board that `check-layout` is asked about, and for a Drawer of `build-screens
 - Loose boards, and with them most copies of components, such as a Button or a Card (D-3).
 - Parts from earlier turns, and layers on a page that is not open.
 - A part that is larger than the screen, or has its middle outside it.
-- Parts over a board that is not a screen here: turned, with a main component in it, or with two large boards in it or over it. A dashboard with two panels of 320 x 480 px or more is one of these; only a check of that board itself, and the reply to its own Drawer, name them. A turned part is judged by the numbers that Penpot gives, which can be wrong.
+- Parts over a board that is not a screen here: turned, with a main component in it, or with two large boards in it or over it. A dashboard with two panels of 320 x 480 px or more is one of these; only the reply to its own Drawer names them, and, where the reason is the large boards, a check of that board itself. A turned part is judged by the numbers that Penpot gives, which can be wrong.
 - A loose part that a Drawer of `build-screens` made with a tool, until the result of `build-screens` names it.
 - A group made later from parts of an earlier script: `check-layout` names it, the reply of the script that grouped them does not, as its layers are not of that script.
 - With the QuickJS engine, what a tool makes that does not count as created, such as a placed component, is not named in the reply of the script. `check-layout` names it.

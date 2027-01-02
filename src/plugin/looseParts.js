@@ -12,8 +12,8 @@ const middleIn = (s, b) => {
 
 /**
  * Those of `ids` that are loose, with the screens below each (at most 2, the upper first; `more` counts the rest).
- * `own`: a Drawer's board, the only one that is given back. `only`: the one board that is checked. Both are screens
- * whatever they hold. `inner`: layers made inside the parts that `ids` does not hold.
+ * `own`: a Drawer's board, a screen whatever it holds, and the only one that is given back. `only`: the one board that
+ * is checked; it may hold large boards, but a main or a copy is still no screen. `inner`: layers made inside the parts that `ids` does not hold.
  * @returns {{ id: string, name: string, screens: { id: string, name: string }[], more: number }[]}
  */
 export function looseParts(penpot, ids, own, only, inner = []) {
@@ -25,9 +25,9 @@ export function looseParts(penpot, ids, own, only, inner = []) {
     const screens = new Map();
     const isScreen = (b) => {
       if (!screens.has(b.id)) {
-        screens.set(b.id, b.id === own || b.id === only || (!b.isComponentInstance?.() && !holdsMain(b)
+        screens.set(b.id, b.id === own || (!b.isComponentInstance?.() && !holdsMain(b)
           // not a backdrop or a section
-          && Array.from(b.children ?? []).filter(large).length + boards.filter((o) => o !== b && large(o) && middleIn(o, b)).length < 2));
+          && (b.id === only || Array.from(b.children ?? []).filter(large).length + boards.filter((o) => o !== b && large(o) && middleIn(o, b)).length < 2)));
       }
       return screens.get(b.id);
     };

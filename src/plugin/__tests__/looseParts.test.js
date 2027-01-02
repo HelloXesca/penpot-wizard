@@ -60,6 +60,13 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
     expect(found(icon('a'), home({}, [board('Copy', 0, 0, 50, 50, [], { isComponentInstance: () => true })]))).toEqual(['a'])
   })
 
+  it('SRS-42 Screen: a checked board that holds a main, or is a copy, is still no screen', () => {
+    const checked = (b) => names([b, icon('a')], ['a'], undefined, 'Home')
+    expect(checked(home())).toEqual(['a'])
+    expect(checked(home({}, [board('Main', 0, 0, 50, 50, [], { isComponentMainInstance: () => true })]))).toEqual([])
+    expect(checked(home({ isComponentInstance: () => true }))).toEqual([])
+  })
+
   it('SRS-42 Screen: a backdrop holds or lies under two large boards', () => {
     const inner = (name, w = 320) => board(name, 0, 0, w, 480)
     const section = (...kids) => board('Section', 0, 0, 1000, 900, kids)
@@ -70,7 +77,7 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
     const over = (count) => [section(), ...[300, 600].slice(0, count).map((x) => board(`o${x}`, x, 200, 320, 480)), icon('a', 20, 20)]
     expect(names(over(2))).toEqual([])
     expect(names(over(1))).toEqual(['a'])
-    // the board that is checked is a screen whatever it holds, and parts over other screens stay out
+    // the board that is checked may hold large boards, and parts over other screens stay out
     const checked = [section(inner('x'), inner('y')), board('Other', 2000), icon('a'), icon('b', 2100)]
     expect(run(checked, ['a', 'b'], undefined, 'Section').map((p) => p.name)).toEqual(['a'])
   })
