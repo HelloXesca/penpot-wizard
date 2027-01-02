@@ -84,7 +84,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 - **NFR-1 Length.** The addition to a reply is at most 1,200 characters with the advice. Names are cut at 40 characters. Parts are added while they fit, at most 5, and the rest is counted ("3 more"). `check-layout` lists at most 5, after its other issues, and counts all of them.
 - **NFR-2 Instructions.** No agent's instructions or tool descriptions grow. The limit is 60,000 characters (SRS-34 FR-6.2), and the Designer has under 200 left (59,815 in SRS-41 §8).
 - **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. No layer of a screen is read: the mains come from the local components, and the large boards right inside a board from the boards of the page. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
-- **NFR-4 Size.** 1,694 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
+- **NFR-4 Size.** 2,425 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
 
 ## 4. Decisions
 
@@ -168,7 +168,7 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
 
 **Measured:**
 
-- Size (NFR-4): `plugin.js` 393,817 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 1,694 more. Test build 442,553 (limit 450,560). Unminified 743,424, was 740,528 (limit of its test 778,240).
+- Size (NFR-4): `plugin.js` 394,548 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 2,425 more. Test build 443,284 (limit 450,560). Unminified 744,920, was 740,528 (limit of its test 778,240).
 - Time (NFR-3): **not met in the first build, and not measured since the repair.**
 
   **First measurement**, real Penpot, 2 January 2027, head 3d6299b3, load 6 to 7, by the tester:
