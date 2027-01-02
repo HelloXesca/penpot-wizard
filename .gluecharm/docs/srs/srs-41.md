@@ -46,8 +46,8 @@
 
 - **FR-1.1** `check-layout` reports a mark that is cut off as an issue of type `mark-clipped`. One issue per mark, for the outermost one, not one for each path in it.
 - **FR-1.2** All clipping boards around the mark count, as for texts today: the screen, and a header or a card inside it.
-- **FR-1.3** Cut off means: less than 90% of its painted area can be seen, but something can be seen. A mark that is wholly outside is not reported (D-3).
-- **FR-1.4** The issue names the mark, the board that cuts, the side, how many px are missing and how much can be seen. The advice: move it inside or make the board larger, and leave it if it is cut on purpose.
+- **FR-1.3** Cut off means: less than 90% of its painted area inside its own box can be seen, but something can be seen. A mark that is wholly outside is not reported (D-3).
+- **FR-1.4** The issue names the mark, the board that cuts, the side, how many px are missing and how much can be seen. The advice: move it, together with what lies behind it, inside or make the board larger, and leave it if it is cut on purpose.
 
 ### FR-2: What is not reported
 
@@ -70,7 +70,7 @@
 ### NFR: Limits
 
 - **NFR-1 Time.** The limits of today stay: at most 1 s of waiting for the layout (SRS-15 FR-1.6), at most 4,000 shapes (SRS-5 FR-3.8), and an answer within the 20 s that the panel waits for the plugin. The check has no limit of its own for the analysis. The new part walks the tree once, takes at most 20 ms for 4,000 shapes in the unit test, and reads from Penpot only one more property (strokes), only of shapes of at most 64 px without a visible fill.
-- **NFR-2 Size.** `plugin.js` stays within 409,600 bytes, a limit that is never raised. About 30 KB are free with moving components off, and about 8 KB with it on. This part was to add at most 2 KB. It adds 2,658 bytes (§8): the limit for it is **provisional, up to 2.75 KB, for the owner to confirm with this SRS**.
+- **NFR-2 Size.** `plugin.js` stays within 409,600 bytes, a limit that is never raised. About 30 KB are free with moving components off, and about 8 KB with it on. This part was to add at most 2 KB. It adds 2,682 bytes (§8): the limit for it is **provisional, up to 2.75 KB, for the owner to confirm with this SRS**.
 
 ## 4. Decisions
 
@@ -90,7 +90,7 @@
 - two circles with a fill of a few percent: FR-2.4 counts the opacity of layers only, and any fill above 1% is painted;
 - a cut icon that lies under an opaque sheet.
 
-**Known misses, accepted with D-2:** only what lies in the box of a mark counts, so a part that sticks out of a board that is a mark, such as a badge, is not seen when only that part is cut; an icon whose shapes lie loose, not in a group or board; a bar or a header with icons only and no text; a mark in a larger group that does not clip and itself goes past the board (the rule for cards takes it); when one shape is checked, a cut by a board around that shape is not seen; the fourth of four equal buttons in a header; a mark in a header that is itself cut; an icon larger than 64 px.
+**Known misses, accepted with D-2:** a plain shape behind a mark, such as the round button under the bell of §1, is not reported although it is cut too (FR-2.4); the advice therefore says to move the mark together with what lies behind it, but the check is quiet once the mark alone is inside; only what lies in the box of a mark counts, so a part that sticks out of a board that is a mark, such as a badge, is not seen when only that part is cut; an icon whose shapes lie loose, not in a group or board; a bar or a header with icons only and no text; a mark in a larger group that does not clip and itself goes past the board (the rule for cards takes it); when one shape is checked, a cut by a board around that shape is not seen; the fourth of four equal buttons in a header; a mark in a header that is itself cut; an icon larger than 64 px.
 
 ## 5. Acceptance criteria
 
@@ -144,7 +144,7 @@ One part, no spike: the cause is read in the code. First the reading of AC-6, th
 - **The header of §1 without a text in it is quiet (FR-2.5).** Whether the real header holds a text has to be confirmed in AC-6.
 - `analyzeLayout` gives the same result on all 21 pages as before this change (AC-4).
 - Time (NFR-1): `clippedMarks` on 4,000 shapes takes about 10 to 15 ms in the unit test (999 of them marks that are cut). Strokes are read only for a shape of at most 64 x 64 px without a visible fill.
-- **Size (NFR-2): 2,658 bytes more**, over the 2 KB first planned and within the provisional 2.75 KB, which the owner has to confirm. The limit of 409,600 bytes holds: 382,210 with moving components off (was 379,552), 401,949 with it on (was 399,291). Test build 430,945 (was 428,287; limit 450,560). Unminified 720,735 with moving off (was 716,222; limit 737,280). The texts were shortened first: `fix` and the added sentence of the message. No rule was dropped to get lower.
+- **Size (NFR-2): 2,682 bytes more** (2,658 as built, and 24 for the words of `fix` changed on 2 January; the totals that follow are those of the build of 1 January), over the 2 KB first planned and within the provisional 2.75 KB, which the owner has to confirm. The limit of 409,600 bytes holds: 382,210 with moving components off (was 379,552), 401,949 with it on (was 399,291). Test build 430,945 (was 428,287; limit 450,560). Unminified 720,735 with moving off (was 716,222; limit 737,280). The texts were shortened first: `fix` and the added sentence of the message. No rule was dropped to get lower.
 - Request sizes: Designer 59,815 (unchanged), Drawer 34,069, Modifier 27,278.
 - Formal (AC-8): `npm run test:formal:srs41`, 20,000 traces of 30 steps, no violation (seed `0xc9f78d7149c71fe4`); `npm run test:formal:srs41:mutants`, 0 problems, 13 of 13 mutants and 4 of 4 witnesses. Quint 0.33.0. Tests in `markClipped.test.js` have a scene for each witness.
 
