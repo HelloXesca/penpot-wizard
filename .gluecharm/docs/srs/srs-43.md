@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-43
 **Title:** What the agent is told when its change leaves a part wholly outside the screen that holds it
-**Version:** 0.1
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Version:** 0.2
+**Status:** For review. Built (part 6.45), not yet tried in Penpot (AC-6, AC-7). The formal model passes (§6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-6.2, size of a request), SRS-40 and SRS-42 (the same way of telling the agent)
@@ -42,14 +42,18 @@
 
 **Screen of a part:** the board directly on the page that holds it, at any depth. A part that lies directly on the page has none.
 
-**Off its screen:** the box of the part and the box of its screen do not meet, and the screen clips its content.
+**Board that hides a part:** the nearest board above the part, at any depth, that clips its content and whose box the part does not meet. It is often the screen, and can be a card or a section in it. The places below are counted from this board.
+
+**Off its screen:** the part has a board that hides it. Wherever this SRS says "off its screen", a board that hides it is meant. The hint of FR-1.3 still counts from the screen.
+
+A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 
 ### FR-1: What the agent is told
 
-- **FR-1.1** The answer of a tool of an agent, or of a script (both engines), names each part that this write made or changed, that is off its screen now, and that was not off its screen before the write or is new. Every kind of write counts: create, modify, move, align, place, clone, icon, image. Only the outermost part that was written is named, not what is in it.
-- **FR-1.2** For each part: id and name, its place counted from the screen, the name and size of the screen. Then one short clause: move it back unless it is meant.
-- **FR-1.3** When one tool call gave `parentX` or `parentY`, the direct parent is not the screen itself, and the same numbers read from the screen lie inside it, the answer also says from where the numbers were counted and which ones give that place. In the case of §1: "counted from the group at (135, 780); for 139, 787 on the screen use parentX 4, parentY 7". In all other cases, also for a script, there is no such hint.
-- **FR-1.4** `check-layout` of a screen, or of the page, names those parts again, as a warning of type `off-screen`, while they still are exactly where the agent left them in this turn. This is for the agent that passes over the first answer. The other findings and their order do not change.
+- **FR-1.1** The answer of a tool of an agent, or of a script (both engines), names each part that this write made or changed, that is off its screen now, and that was not off its screen before the write or is new. Every kind of write counts: create, modify, move, align, place, clone, icon, image. Only the outermost part that was written is named, not what is in it. Two cases of a new part are quiet, as they are normal work: a group or board that a script made and that holds a layer the script did not make (grouping parked shapes), and a new part whose direct parent was not written and is itself wholly outside (a part put into a parked group).
+- **FR-1.2** For each part: id and name, its place counted from the board that hides it, the name and size of that board. Parts of one board are listed together. Then one short clause: move it back unless it is meant.
+- **FR-1.3** When one tool call gave `parentX` or `parentY`, the direct parent is not the screen itself, and the same numbers read from the screen put the part wholly inside the screen, the answer also says from where the numbers were counted and which ones give that place. In the case of §1: "counted from the group at (135, 780); for 139, 787 on the screen use parentX 4, parentY 7". In all other cases, also for a script, there is no such hint. After a run that Penpot took back, nothing is said.
+- **FR-1.4** `check-layout` of a screen, or of the page, names those parts again, as a warning of type `off-screen`, while they still are exactly where the agent left them in this turn. This holds for every agent's own check, also that of the Drawer in `build-screens`. A part that has a `clipped` issue in the same result is not named twice. This is for the agent that passes over the first answer. The other findings and their order do not change.
 
 ### FR-2: What is not named
 
@@ -67,10 +71,10 @@
 
 ### NFR: Limits
 
-- **NFR-1 Length.** At most 5 parts are listed, names cut at 40 characters, then a count ("3 more"). At most 900 characters in all.
+- **NFR-1 Length.** At most 5 parts are listed, names cut at 40 characters, then a count ("3 more"). At most 900 characters in all: with long names fewer than 5 may be listed, and the rest is counted.
 - **NFR-2 Instructions.** No instruction and no tool description changes. The Designer's request is at 59,902 of 60,000 characters (SRS-42 §8), and the sentence that would be added is there already (§1).
-- **NFR-3 Time.** At most 5 ms more for a tool call and 100 ms for a script that writes 300 parts, measured in Penpot against the build before. No new wait: a script is read after the layout wait it has already. The siblings (FR-2.3) are read only for a part that is off its screen. No model is called.
-- **NFR-4 Size.** At most 2 KB more in `plugin.js`, which stays within 409,600 bytes with about 5,200 left after part 6.44 (the e2e build: about 6,200). SRS-42 took 2,836 bytes. The words of a script's answer are made in the panel.
+- **NFR-3 Time.** At most 5 ms more for a tool call and 100 ms for a script that writes 300 parts, measured in Penpot against the build before. No new wait: a script is read after the layout wait it has already. The siblings (FR-2.3) are read only for a part that is off its screen. A script of more than 300 written parts: only the first 300 are judged. No model is called.
+- **NFR-4 Size.** At most 2 KB more in `plugin.js`, which stays within 409,600 bytes with about 5,200 left after part 6.44 (the e2e build: about 6,200). SRS-42 took 2,836 bytes. The words of a script's answer and of a tool's answer are made in the panel. To keep 1 KB free in `plugin.js`, the empty descriptions of the tools are now left out of the plugin build (§8).
 
 ## 4. Decisions
 
@@ -81,7 +85,7 @@
 | D-3 | Guides and helper shapes that people park beside a screen by hand? | Never reported. If an agent moves one that was outside already, it stays quiet too (FR-2.1) | Open |
 | D-4 | At the end of the turn, a message to the agent or a line for the user? | Not now. A message to the agent costs one more paid round. `check-layout` says it again for free (FR-1.4), and in the seen run the agent did call it. Count in AC-6 how often a part is still off at the end | Open |
 
-**False alarms that remain:** a part that the agent parks outside on purpose, such as a menu that will slide in, is named once by the write and once by each check in that turn. The words "unless it is meant" are for this case.
+**False alarms that remain:** a part that the agent parks outside on purpose, such as a menu that will slide in, is named once by the write and once by each check in that turn. The words "unless it is meant" are for this case. So are a clone of a parked part, a part that gets another parent and lands outside (it counts as new there), and a copy that holds layers which lie outside an inner board.
 
 **Known misses:**
 
@@ -89,14 +93,16 @@
 - A part that leaves an inner board that clips but is still on the screen.
 - A part that is only partly outside, also when only a thin edge is left.
 - A lost part that looks like one of a row (FR-2.3): an icon of a bar that is moved straight to the side, with an equal icon still in its place. In §1 the part was moved in both directions, so it is named.
-- A turned part is judged by the numbers that Penpot gives, which can be wrong.
+- A turned part is judged by its outer box, so a corner that is cut is not seen.
+- A write that moves the board and the part together.
+- A script that writes more than 300 parts: the rest is not judged.
 - An agent that never calls `check-layout` and passes over the first answer.
 
 ## 5. Acceptance criteria
 
 - **AC-1** Unit tests of the tools: the case of §1 gives id, name, place (274, 1567), the size of the screen and the hint 4, 7. With these numbers the part is where the agent wanted it, and nothing is said. Also create, clone, place, align, an icon and an image, each with a partner that stays inside and is not named. A parent that is the screen itself, and numbers that are outside the screen too, give no hint. Covers FR-1.1 to FR-1.3.
-- **AC-2** Unit tests of a script in both engines, one that succeeds and one that fails after the move: the part is named. A group that is moved off is named once, without its parts. 7 parts with long names: 5 are listed, "2 more", at most 900 characters. Covers FR-1.1, FR-1.2, NFR-1.
-- **AC-3** Unit tests of `check-layout`: the part is named again after a tool and after a script, for the screen and for the page; not after it was moved by hand, not in the next turn, not from `api.checkLayout`. All else is the same as before. Covers FR-1.4, FR-2.1, FR-3.2.
+- **AC-2** Unit tests of a script in both engines, one that succeeds and one that fails after the move: the part is named. A group that is moved off is named once, without its parts. 7 parts: 5 are listed, "2 more". With long names: at most 900 characters. Covers FR-1.1, FR-1.2, NFR-1.
+- **AC-3** Unit tests of `check-layout`: the part is named again after a tool and after a script, for the screen and for the page; not after it was moved by hand, not in the next turn, not from `api.checkLayout`, not for a text that is `clipped`. All else is the same as before. Covers FR-1.4, FR-2.1, FR-3.2.
 - **AC-4** Unit tests, each with nothing named, and each with a partner that differs in one thing and is named: parked before, partly inside, a carousel, a long list, a flex and a grid board, a screen that does not clip, a hidden part. Covers FR-2.
 - **AC-5** In all tests of AC-1 to AC-4 the page is the same before and after the naming, and the undo steps are the same. `requestSize.test.js` passes with unchanged sizes. The added bytes are written down. Covers FR-3.1, NFR-2, NFR-4.
 - **AC-6 (in Penpot, with a model, gpt-6-luna Low)** The run of §1, 3 of 3: whenever a part was named, it is back on its screen at the end. If the model makes no such mistake, the part is first moved off by the call of §1, in the same turn, and the agent goes on from that answer. Written down: how often the answer came, and whether it was followed. Covers FR-1, D-4.
@@ -126,8 +132,22 @@
 
 **Result, 2 January 2027, Quint 0.33.0:** no violation found (seed `0x4a441d7a2f3bfe61`). Mutants: 0 problems, 10 of 10 broke their invariant and 5 of 5 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code or Penpot follows them.
 
-**Not covered by the model:** the words and the count (FR-1.2, NFR-1: AC-1, AC-2); two directions, groups in groups, and only the outermost part (FR-1.1: AC-1, AC-2); how a row is recognised, as the model is told what belongs to one (FR-2.3: AC-4); hidden parts (FR-2.4: AC-4); the two engines and the kinds of tools (AC-1, AC-2); undo steps and the calls that do not change (FR-3: AC-3, AC-5); all limits (NFR-1 to NFR-4: AC-2, AC-5, AC-7); whether the agent follows the answer (AC-6).
+**Run again for part 6.45, 2 January 2027, Quint 0.33.0:** `npm run test:formal:srs43`: no violation (seed `0x168a00c7480247c6`, 20,000 traces of 30 steps). `test:formal:srs43:mutants`: 0 problems, 10 of 10 mutants and 5 of 5 witnesses.
+
+The model did not change. Its "screen" is "the board that hides the part".
+
+**Not covered by the model:** the two quiet cases of a new part (FR-1.1: AC-4); inner boards (AC-1); the words and the count (FR-1.2, NFR-1: AC-1, AC-2); two directions, groups in groups, and only the outermost part (FR-1.1: AC-1, AC-2); how a row is recognised, as the model is told what belongs to one (FR-2.3: AC-4); hidden parts (FR-2.4: AC-4); the two engines and the kinds of tools (AC-1, AC-2); undo steps and the calls that do not change (FR-3: AC-3, AC-5); all limits (NFR-1 to NFR-4: AC-2, AC-5, AC-7); whether the agent follows the answer (AC-6).
 
 ## 7. Order of work
 
 One part (6.45), no spike: the cause is proven. First the rule as one function, which gets a part and its box before the write. A tool call reads that box in the gate (`src/plugin/api10/gate.js`), where SRS-40 notes the texts. A script notes it before each raw write, where SRS-40 does the same (`noteRunWrite`, `endRun` in `src/plugin/textFit.js`). Then `check-layout`. Then AC-7, which costs nothing, and last AC-6.
+
+## 8. Result (part 6.45)
+
+**Built:** the rule in `src/plugin/offScreen.js`, called by the gate (tools) and by `beginRun`, `noteRunWrite` and `endRun` in `src/plugin/textFit.js` (scripts); the words in `src/utils/placeNotes.js`; `off-screen` in `check-layout`. The `check-layout` record holds every part found, also those past the 5 that an answer lists.
+
+**Unit tests:** `offScreen.test.js` 31 (AC-1 to AC-5), `offScreenRun.test.js` 4 (AC-2, both engines), `placeNotes.test.js` 3 (AC-1, AC-2), `placeNoteTools.test.js` 8 (FR-1.2, one per family of tools; the image tools add no layer, so they have nothing to say). `requestSize.test.js` passes unchanged (AC-5).
+
+**Size:** `plugin.js` 404,316 bytes before, 407,293 after (2,977 more; 2,307 free). The rule itself takes about 4,500 bytes, more than the 2 KB of NFR-4. About 1,560 of them are paid by leaving the empty tool descriptions out of the plugin build (`scripts/stripToolTexts.js`; the tool factories take a missing description). NFR-4 is not met.
+
+**Not done:** AC-6 and AC-7 (in Penpot), so the times of NFR-3 are not measured.
