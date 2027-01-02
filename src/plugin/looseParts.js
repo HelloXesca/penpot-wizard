@@ -9,7 +9,17 @@ const hidden = (s) => {
   const h = s.hidden;
   return h === true || (h === undefined && s.visible === false);
 };
-const boxOf = (s) => ({ x: s.x, y: s.y, width: s.width, height: s.height });
+// each side is read when first asked for, and once
+const boxOf = (s) => {
+  let x, y, width, height;
+  return {
+    get x() { return (x ??= s.x); },
+    get y() { return (y ??= s.y); },
+    get width() { return (width ??= s.width); },
+    get height() { return (height ??= s.height); },
+  };
+};
+const overlap = (a, b) => a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
 const large = (s) => s.width >= 320 && s.height >= 480;
 const middleIn = (s, b) => {
   const x = s.x + s.width / 2;
@@ -17,33 +27,9 @@ const middleIn = (s, b) => {
   return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
 };
 
-/** The ids of the mains and of all that holds one: from the components, not from the layers of a screen. */
-function holders(penpot) {
-  const held = new Set();
-  for (const c of penpot.library?.local?.components ?? []) {
-    try {
-      for (let s = c.mainInstance(); s; s = s.parent) {
-        const id = s.id;
-        if (held.has(id)) break;
-        held.add(id);
-      }
-    } catch {
-      // a component without its main holds nothing here
-    }
-  }
-  return held;
-}
-
-/** How many large boards lie right inside each board: from the boards of the page, not from a screen's children. */
-function largeInside(page) {
-  const out = new Map();
-  for (const o of page.findShapes({ type: 'board' })) {
-    if (o.width < 320 || o.height < 480) continue;
-    const id = o.parent?.id;
-    out.set(id, (out.get(id) ?? 0) + 1);
-  }
-  return out;
-}
+// A main component is a board (a shape or a text becomes one; tried in Penpot), so only boards are asked for one
+const isMain = (s) => s.isComponentMainInstance?.() === true;
+const mainBelow = (s) => Array.from(s.children ?? []).some((c) => (c.type === 'board' && isMain(c)) || mainBelow(c));
 
 /**
  * Those of `ids` that are loose, with the screens below each (at most 2, the upper first; `more` counts the rest).
@@ -57,24 +43,56 @@ export function looseParts(penpot, ids, own, only, inner = []) {
     const kids = withNaturalOrder(penpot, () => Array.from(penpot.currentPage.root.children)); // bottom first
     const boards = [];
     const parts = [];
+    const rootId = penpot.currentPage.root.id;
+    const top = new Map(); // id of a board directly on the page, hidden too
     for (const s of kids) {
       const id = s.id;
       const type = s.type;
-      if ((type !== 'board' && !ids.has(id)) || hidden(s)) continue;
-      (type === 'board' ? boards : parts).push({ s, id, type });
+      if (type !== 'board' && !ids.has(id)) continue;
+      const entry = { s, id, type };
+      if (type === 'board') top.set(id, entry);
+      if (!hidden(s)) (type === 'board' ? boards : parts).push(entry);
     }
     if (!parts.length) return [];
     const box = (b) => (b.box ??= boxOf(b.s));
-    let mains;
-    const holds = (id) => (mains ??= holders(penpot)).has(id);
+    // the boards of the page, from one call: no layer of a screen is read for them
+    let every;
+    const deep = () => (every ??= Array.from(penpot.currentPage.findShapes({ type: 'board' }), (s) => {
+      const id = s.id;
+      return top.get(id) ?? { s, id };
+    }).filter((o) => o.id !== rootId && !top.has(o.id)));
+    // the board directly on the page that holds a board further down
+    const pageBoard = (o) => {
+      for (let p = o.s.parent; p; p = p.parent) {
+        const id = p.id;
+        if (top.has(id)) return id;
+      }
+      return null;
+    };
+    // only a board that meets the screen's box is asked: a main wholly outside the box of its screen is not seen
+    const holds = (b) => isMain(b.s) || deep().some((o) => overlap(box(o), box(b))
+      && (o.main ??= isMain(o.s)) && (o.at ??= pageBoard(o)) === b.id);
+    // how many large boards lie right inside each board
     let nested;
+    const largeInside = () => {
+      if (!nested) {
+        nested = new Map();
+        for (const o of deep()) {
+          if (!large(box(o))) continue;
+          const id = o.s.parent?.id;
+          nested.set(id, (nested.get(id) ?? 0) + 1);
+        }
+      }
+      return nested;
+    };
     const screens = new Map();
     const isScreen = (b) => {
       if (!screens.has(b.id)) {
-        screens.set(b.id, b.id === own || (!b.s.isComponentInstance?.() && !holds(b.id)
+        screens.set(b.id, b.id === own || (!b.s.isComponentInstance?.()
           // not a backdrop or a section
-          && (b.id === only || ((nested ??= largeInside(penpot.currentPage)).get(b.id) ?? 0)
-            + boards.filter((o) => o !== b && large(box(o)) && middleIn(box(o), box(b))).length < 2)));
+          && (b.id === only || (largeInside().get(b.id) ?? 0)
+            + boards.filter((o) => o !== b && large(box(o)) && middleIn(box(o), box(b))).length < 2)
+          && !holds(b)));
       }
       return screens.get(b.id);
     };
@@ -91,7 +109,7 @@ export function looseParts(penpot, ids, own, only, inner = []) {
           && !(b.turned ??= !!b.s.rotation) && isScreen(b);
       }).reverse();
       // last: only a group or the like is read inside
-      if (!below.length || holds(id) || (!LEAF.has(type) && foreignIn(s, made) !== null)) continue;
+      if (!below.length || (!LEAF.has(type) && (foreignIn(s, made) !== null || mainBelow(s)))) continue;
       out.push({
         id,
         name: out.length < NAMED ? s.name : '',

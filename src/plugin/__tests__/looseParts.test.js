@@ -6,7 +6,7 @@ const shape = (type, name, x, y, width, height, extra = {}, children) =>
   ({ id: name, name, type, x, y, width, height, ...(children && { children }), ...extra })
 const board = (name, x = 0, y = 0, width = 390, height = 844, children = [], extra = {}) => shape('board', name, x, y, width, height, extra, children)
 const icon = (name = `i${(n += 1)}`, x = 100, y = 100, extra = {}) => shape('rectangle', name, x, y, 40, 40, extra)
-// the plugin finds the mains through the components, and the boards through findShapes
+// the plugin finds the boards through findShapes
 const penpotWith = (...kids) => {
   const all = []
   const walk = (s, parent) => {
@@ -16,8 +16,7 @@ const penpotWith = (...kids) => {
   }
   const root = { id: 'root', children: kids }
   kids.forEach((k) => walk(k, root))
-  const components = all.filter((s) => s.isComponentMainInstance?.()).map((s) => ({ mainInstance: () => s }))
-  return { flags: {}, currentPage: { root, findShapes: ({ type }) => all.filter((s) => s.type === type) }, library: { local: { components } } }
+  return { flags: {}, currentPage: { root, findShapes: ({ type }) => all.filter((s) => s.type === type) } }
 }
 const run = (kids, ids = kids.filter((k) => k.type !== 'board').map((k) => k.id), ...rest) => looseParts(penpotWith(...kids), new Set(ids), ...rest)
 const names = (...args) => run(...args).map((p) => p.name)
@@ -57,7 +56,7 @@ describe('SRS-42 FR-2: what is not named, and the partner that is', () => {
 
   it('SRS-42 FR-2.3, FR-2.4: a board, a main, a hidden layer, a layer inside a loose part', () => {
     expect(found(board('dialog', 100, 100, 100, 100), home(), ['dialog'])).toEqual([])
-    const main = shape('group', 'm', 100, 100, 40, 40, {}, [icon('in', 100, 100, { isComponentMainInstance: () => true })])
+    const main = shape('group', 'm', 100, 100, 40, 40, {}, [board('in', 100, 100, 40, 40, [], { isComponentMainInstance: () => true })])
     expect(found(main, home(), ['m', 'in'])).toEqual([])
     expect(found(icon('h', 100, 100, { hidden: true }))).toEqual([])
     const group = shape('group', 'outer', 100, 100, 40, 40, {}, [icon('child')])
