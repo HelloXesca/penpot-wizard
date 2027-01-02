@@ -29,6 +29,11 @@ export const noteDeclined = (what, keys = []) => { declined.push({ what, keys })
 /** What was declined that holds one of `keys`. */
 export const declinedBefore = (keys) => declined.filter((d) => d.keys.some((k) => keys.includes(k)));
 
+/** SRS-38 FR-5.4: or the agent tells the user that Penpot declined it. `button` is the one on the card. */
+export const sayWhoseNo = (button = 'Don’t allow') =>
+  `It was the user who said no, with the ${button} button of the card, not Penpot. ` +
+  `Tell them, in their language: "I did not do it, because you chose ${button}."`;
+
 /**
  * Wraps the result of a call to other agents: `mark()` before the call, `say(result)` after it. The
  * words of the sub-agent do not count, so a no also holds through several levels of delegation.
@@ -41,7 +46,7 @@ export function declinedWatch() {
     return {
       ...result,
       declinedByUser: what,
-      message: `${result.message} The user said no to this: ${what.join(' ')} It was not done. Do not pass it to another agent and do not try another way in this turn; tell the user.`,
+      message: `${result.message} The user said no to this: ${what.join(' ')} It was not done. Do not pass it to another agent and do not try another way in this turn; tell the user that it was not done because they said no, not that Penpot refused.`,
     };
   };
 }

@@ -4,7 +4,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { generateImageFromPrompt } from '@/utils/imageUtils';
 import { imageUrlDecision, hostOf, lastUserText } from '@/utils/imageUrlPolicy';
 import { requestApproval } from '@/stores/approvalStore';
-import { noteDeclined } from '@/stores/turnBudget';
+import { noteDeclined, sayWhoseNo } from '@/stores/turnBudget';
 import { getActiveMessages } from '@/stores/activeConversationStore';
 import { $imagesEnabled } from '@/stores/settingsStore';
 
@@ -165,7 +165,7 @@ export const imageTools = [
             return {
               ...ToolResponse,
               success: false,
-              message: 'The user did not allow this image address. Use an image the user gives you, or a known stock image host.',
+              message: `The user did not allow this image address. Use an image the user gives you, or a known stock image host. ${sayWhoseNo()}`,
               payload: { declined: true },
             };
           }

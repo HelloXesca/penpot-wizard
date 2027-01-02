@@ -6,7 +6,7 @@ import { atom } from 'nanostores';
 import { ASKS_SOMETIMES, needsApproval } from '@/assets/tools/approvalTools';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
-import { declinedBefore, noteDeclined } from './turnBudget';
+import { declinedBefore, noteDeclined, sayWhoseNo } from './turnBudget';
 
 /** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel?, alwaysLabel? }. */
 export const $pendingApprovals = atom([]);
@@ -17,14 +17,16 @@ const stoppedWaiting = new Set();
 export const wasStoppedWaiting = (toolCallId) => stoppedWaiting.has(toolCallId);
 let seq = 0;
 
+const SAY_WHOSE_NO = sayWhoseNo();
 const DECLINED_MESSAGE =
-  'The user declined this action, so nothing was changed. Do not try it again in another way; ' +
-  'tell the user what you wanted to do and ask how to continue.';
+  'The user declined this action, so nothing was changed. Do not try it again in another way. ' +
+  `${SAY_WHOSE_NO} Then ask how to continue.`;
 /** A refusal without a card: it names what was declined, and what of this call can still be asked for. */
 const declinedBeforeMessage = (no, others) =>
   `The user already declined ${no.map(quote).join(', ')} in this turn, so they were not asked and nothing was changed. ` +
   'Do not ask for it again, try another way or pass it to another agent. ' +
-  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone.` : 'Tell the user and ask how to continue.');
+  `${SAY_WHOSE_NO} ` +
+  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone.` : 'Then ask how to continue.');
 
 // what tells two objects of a tool apart; delete-comment has a pageId too, which is not it
 const ID_OF = {

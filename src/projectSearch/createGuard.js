@@ -4,7 +4,7 @@
  * comes from a button, outside the model's control. Card words are drafts for the owner's review.
  */
 import { requestApproval } from '@/stores/approvalStore';
-import { noteDeclined } from '@/stores/turnBudget';
+import { noteDeclined, sayWhoseNo } from '@/stores/turnBudget';
 import { getCreateWithoutAsking, setCreateWithoutAsking } from '@/stores/conversationsMetadataStore';
 import { stripInvisible } from '@/skills/text';
 import { CREATE_ASSET_TOOL_IDS } from './createAssetIds.js';
@@ -68,7 +68,8 @@ function reason(last) {
 export const createSummary = (toolId, input, last) => `${question(toolId, input)} ${reason(last)}, so a similar one may exist.`;
 
 export const DECLINED_CREATE_MESSAGE =
-  'The user chose not to create this, so nothing was created. Do not create it another way. Tell the user what you left out.';
+  'The user chose not to create this, so nothing was created. Do not create it another way. Tell the user what you left out. ' +
+  sayWhoseNo(CARD_TEXTS.deny);
 
 const declined = () => ({ success: false, message: DECLINED_CREATE_MESSAGE, payload: { declined: true } });
 
