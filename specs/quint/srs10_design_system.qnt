@@ -549,3 +549,48 @@ module srs10_modify {
 
   val inv_keepsUngiven = not(lost)
 }
+
+// SRS-10 FR-12.3: a script whose save Penpot rolled back says so itself. A module of its own: one rollback, and the
+// contentrollback event, the script's answer and later tool calls in any order.
+module srs10_rollback {
+  val G_TOLD = true         // false: the event adds the notice although the script's answer said it
+
+  var pending: bool         // the notice is due on the next tool result
+  var told: bool            // the answer said it, and the event has not come
+  var evented: bool
+  var answered: bool
+  var repeated: bool        // ghost: a notice after the script's answer
+  var failed: bool          // ghost: the answer was not a success
+
+  action init = all { pending' = false, told' = false, evented' = false, answered' = false, repeated' = false, failed' = false }
+
+  action event = all {
+    not(evented),
+    evented' = true,
+    pending' = (not(told and G_TOLD) or pending),
+    told' = false,
+    answered' = answered, repeated' = repeated, failed' = failed,
+  }
+
+  action answer = all {
+    not(answered),
+    answered' = true,
+    failed' = true,
+    pending' = false,
+    told' = (not(pending) and not(evented)),
+    evented' = evented, repeated' = repeated,
+  }
+
+  action call = all {
+    pending' = false,
+    repeated' = (repeated or (answered and pending)),
+    told' = told, evented' = evented, answered' = answered, failed' = failed,
+  }
+
+  action step = any { event, answer, call }
+
+  val inv_saidOnce = not(repeated)
+  val inv_failsWhenUndone = answered implies failed
+  val inv_nothingLeftUntold = (evented and not(answered) and not(pending)) implies not(told)
+  val all_rollback = and { inv_saidOnce, inv_failsWhenUndone, inv_nothingLeftUntold }
+}

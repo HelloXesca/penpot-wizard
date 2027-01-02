@@ -79,6 +79,7 @@ import { keepUndoOpen } from '../undoKeep';
 import { removeOwn, removeLoose, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { beginRun, endRun, noteRunWrite } from '../textFit';
+import { noteRollbackTold } from '../api10/turnState';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
 import { createApiFacade } from './apiFacade';
@@ -124,6 +125,7 @@ const KEEP_EXTRA_MS = 30000;
 const MAX_CHECKED_COMPONENTS = 20;
 const MAX_STACK_CHARS = 4000;
 const PREVIEW_BYTES = 1024;
+const UNDONE = 'Penpot undid recent changes in this file, so what this script did may not be there. Read the page again before you continue.';
 const STACK_POSITION_RE = /<anonymous>:(\d+):(\d+)/;
 const STACK_SCRIPT_RE = new RegExp(SCRIPT_SOURCE_URL + ':(\\d+):(\\d+)');
 
@@ -730,17 +732,20 @@ export function createScriptRunner(deps = {}) {
 
     try {
       // 7. save (bounded, never hangs)
+      let undone = false; // SRS-10 FR-12.3: the server refused the change, and Penpot took the script's work back
       if (typeof penpot.waitForSave === 'function') {
         const r = await boundedWait(() => penpot.waitForSave(limits.saveWaitMs), limits.saveWaitMs, null);
         saved = r.status === 'ok' ? true : r.status === 'timeout' ? 'timeout' : false;
         if (r.status === 'error') logs.note('pw', 'waitForSave failed: ' + r.message);
+        undone = r.status === 'error' && /rolled back/i.test(r.message);
+        if (undone) noteRollbackTold();
       }
 
       const ledgerIds = ledger.ids();
-      const createdAll = ledgerIds.concat(untracked).filter((id) => !cleared.gone.has(id));
+      const createdAll = undone ? [] : ledgerIds.concat(untracked).filter((id) => !cleared.gone.has(id));
       noteScriptCreated(createdAll); // SRS-15 FR-21.2
       const outcome = {
-        ok: !failed,
+        ok: !failed && !undone,
         engine: 'plugin',
         runId,
         surface,
@@ -749,26 +754,30 @@ export function createScriptRunner(deps = {}) {
         opsSucceeded: ledger.opsSucceeded,
         iterations,
         createdShapeIds: createdAll.slice(0, MAX_REPORTED_IDS),
-        untrackedShapeIds: untracked.filter((id) => !cleared.gone.has(id)).slice(0, MAX_REPORTED_IDS),
-        undo: { grouped, rolledBack },
+        untrackedShapeIds: (undone ? [] : untracked.filter((id) => !cleared.gone.has(id))).slice(0, MAX_REPORTED_IDS),
+        undo: { grouped: grouped && !undone, rolledBack },
         saved,
         durationMs: 0,
       };
       Object.assign(outcome, endRun(createdAll, laidOut));
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
-      if (componentsBefore && !rolledBack) {
+      if (componentsBefore && !rolledBack && !undone) {
         const had = new Set(componentsBefore);
         const made = (componentIds(penpot) ?? []).filter((id) => !had.has(id));
         if (made.length) outcome.createdComponentIds = made.slice(0, MAX_CHECKED_COMPONENTS);
       }
       if (rolledBack) outcome.undo.rollbackFailures = rollbackFailures;
       if (ledger.openedPage) outcome.openedPage = ledger.openedPage;
-      if (cleared.loose.length) outcome.looseRemoved = cleared.loose;
+      if (cleared.loose.length && !undone) outcome.looseRemoved = cleared.loose;
       if (ungrouped.length) outcome.undo.ungrouped = ungrouped;
       if (failed) outcome.error = describeError(error, lineOffset);
-      else {
+      else if (!undone) {
         const r = cloneResult(result, limits.maxResultBytes, logs.note);
         if (r !== undefined) outcome.result = r;
+      }
+      if (undone) {
+        const before = failed ? ' It had also failed: ' + outcome.error.message : '';
+        outcome.error = { name: 'ScriptError', rule: 'penpot-undid', message: UNDONE + before };
       }
       outcome.logs = logs.lines();
       outcome.durationMs = now() - t0;

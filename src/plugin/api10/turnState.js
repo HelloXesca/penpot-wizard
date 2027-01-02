@@ -17,6 +17,7 @@ const fresh = () => ({
   observedPageId: null, // the page the agent last read, or the page at turn start
   checkpoint: null, // { label, createdAt } once saved in this turn
   rollbackNotice: false, // FR-12.3: Penpot undid changes since the last tool result
+  rollbackTold: false, // a script's answer said it before the event came
 });
 
 let state = fresh();
@@ -56,6 +57,7 @@ export function endTurn({ turnId } = {}) {
 /** A page read (get-current-page, get-pages, get-page of the current page, open-page...). */
 export function notePageRead(pageId = currentPageId()) {
   state.observedPageId = pageId;
+  state.rollbackTold = false; // a rollback after this read is another one
 }
 
 /** After restore-version or a rollback the agent must read the page again (FR-9.3, FR-12.3). */
@@ -64,7 +66,14 @@ export function markPageContextChanged() {
 }
 
 export function noteRollback() {
-  state.rollbackNotice = true;
+  state.rollbackNotice = !state.rollbackTold;
+  state.rollbackTold = false;
+  markPageContextChanged();
+}
+
+/** FR-12.3: a script's own answer says that Penpot undid its changes, so the notice does not say it again. */
+export function noteRollbackTold() {
+  if (!takeRollbackNotice()) state.rollbackTold = true;
   markPageContextChanged();
 }
 

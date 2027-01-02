@@ -8,8 +8,12 @@ import { z } from 'zod'
 import { prepareScript, mapRuntimePosition } from '@/codeMode/prepareScript'
 import { createFakePenpot } from '@/codeMode/testing/fakePenpotApi'
 import { ADVERSARIAL_SCRIPTS } from '@/codeMode/__tests__/adversarialScripts'
-import { createScriptRunner, handleScriptRun, handleScriptAbort, normalizeLimits, RUNNER_DEFAULT_LIMITS, INFLIGHT_GRACE_MS, AFTER_LAYOUT_WAIT_MS } from '../scriptRunner'
+import { createScriptRunner, handleScriptRun, handleScriptAbort, configureScriptRunner, normalizeLimits, RUNNER_DEFAULT_LIMITS, INFLIGHT_GRACE_MS, AFTER_LAYOUT_WAIT_MS } from '../scriptRunner'
 import { SCRIPT_RUN_GRACE_MS } from '@/codeMode/config'
+import { runScript } from '@/codeMode/runScript'
+import { normalizeScriptOutput } from '@/components/Chat/ChatMessages/ToolCallDetails/scriptCallHelpers'
+import { runGated } from '../../api10/gate'
+import { beginTurn, noteRollback, resetTurnState } from '../../api10/turnState'
 
 let fake
 let savedPenpot
@@ -745,4 +749,60 @@ describe('SRS-3 FR-4.12: the layout wait after a script', () => {
       vi.useRealTimers()
     }
   })
+})
+
+describe('SRS-10 FR-12.3, SRS-3 FR-4.12: a script whose changes Penpot rolled back', () => {
+  const SCRIPT = 'const a = await api.createRectangle({ width: 10 }); penpot.createBoard(); return a'
+  const NOTICE = /Penpot undid recent changes/
+  const gated = () => runGated('X', {}, async () => ({ success: true, message: 'ok', payload: {} }), {})
+  const rolledBack = (arrives) => {
+    fake.penpot.waitForSave = () => {
+      if (arrives) noteRollback()
+      return Promise.reject(new Error('Changes were rolled back'))
+    }
+  }
+  // the panel's side: runScript with the plugin engine, which asks for the capabilities first
+  const send = async (type, payload) => (type === 'SCRIPT_RUN' ? handleScriptRun(payload)
+    : { success: true, message: 'ok', payload: { evaluator: 'function', fetchRemoved: true, undoBlock: true, waitForSave: true } })
+  const run = (code = SCRIPT) => runScript({ code, agentCodeMode: { engine: 'plugin' }, deps: { sendMessageToPlugin: send } })
+
+  beforeEach(() => {
+    resetTurnState()
+    beginTurn({})
+    configureScriptRunner({ tools: stubTools(), getPenpot: () => globalThis.penpot })
+  })
+  afterEach(() => resetTurnState())
+
+  it.each([['before', true], ['after', false]])('is not a success and is told once, with the event %s the answer', async (_, before) => {
+    rolledBack(before)
+    const out = await run()
+    expect(out.success).toBe(false)
+    expect(out.saved).toBe(false)
+    expect(out.error.message).toMatch(NOTICE)
+    expect(out.error.message).toContain('Read the page again')
+    expect(out.error.hint).toContain('do not use ids from this run')
+    expect(out.createdShapeIds).toEqual([])
+    expect(out.stats.createdCount).toBe(0)
+    expect(out.result).toBeUndefined()
+    expect(out.undo.grouped).toBe(false)
+    expect(normalizeScriptOutput(out).success).toBe(false) // the panel's row shows it as failed
+    if (!before) noteRollback()
+    expect((await gated()).payload.notice).toBeUndefined()
+    noteRollback() // a later rollback is told again
+    expect((await gated()).payload.notice).toMatch(NOTICE)
+  })
+
+  it('keeps the script\'s own failure beside it', async () => {
+    rolledBack(false)
+    const out = await run('penpot.createBoard(); throw new Error("boom")')
+    expect(out.error.message).toMatch(NOTICE)
+    expect(out.error.message).toContain('It had also failed: boom')
+  })
+
+  it.each([['another save error', () => Promise.reject(new Error('offline')), false], ['a save that takes too long', () => new Promise(() => {}), 'timeout']])(
+    '%s stays a success', async (_, wait, saved) => {
+      fake.penpot.waitForSave = wait
+      const res = await createScriptRunner({ tools: stubTools() }).handleScriptRun(payloadFor('return 1', { limits: { saveWaitMs: 50 } }))
+      expect(res.payload).toMatchObject({ ok: true, result: 1, saved })
+    })
 })
