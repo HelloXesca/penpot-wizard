@@ -119,6 +119,9 @@ function deleteShapes(ids, { inner = [], wrappers = [] } = {}) {
   return { deleted, deleteFailures, ...(ungrouped.length ? { ungrouped } : {}) };
 }
 
+/** The ids that tools made in this run beside the ledger, also the layers inside an import or a clone. */
+export const madeInside = (runId) => [...(sessions.get(runId)?.inner ?? [])];
+
 export function endSession({ runId, deleteShapeIds } = {}) {
   const session = sessions.get(runId);
   const undoGrouped = session ? closeSession(runId) : false;

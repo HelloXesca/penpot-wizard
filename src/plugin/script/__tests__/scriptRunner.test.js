@@ -880,3 +880,46 @@ describe('SRS-10 FR-12.3: a rollback while the script runs, and what is still th
     expect(out.textFit).toBeUndefined()
   })
 })
+
+// SRS-42 AC-1, AC-5: what a script leaves on the page over a screen
+describe('SRS-42: the reply of the runner names loose parts', () => {
+  const home = () => {
+    const board = fake.penpot.createBoard()
+    board.name = 'Home'
+    board.resize(390, 844)
+    return board
+  }
+  const leave = async (code, extra) => (await runner().handleScriptRun(payloadFor(code, extra))).payload
+  const make = 'const r = penpot.createRectangle(); r.name = "chart"; r.x = 10; r.y = 10; r.resize(8, 8)'
+
+  it('SRS-42 FR-1.1: after success, failure and a stop; not when put in', async () => {
+    const board = home()
+    expect((await leave(make)).loose).toEqual([expect.objectContaining({ name: 'chart', screens: [{ id: board.id, name: 'Home' }] })])
+    expect((await leave(`${make}; throw new Error('x')`)).loose).toHaveLength(1)
+    expect((await leave(`${make}; await utils.sleep(5000)`, { limits: { timeoutMs: 100 } })).loose).toHaveLength(1)
+    expect((await leave(`${make}; penpot.currentPage.getShapeById("${board.id}").appendChild(r)`)).loose).toBeUndefined()
+  })
+
+  it('SRS-42 FR-1.1: an imported SVG with layers inside it, the case of run 1', async () => {
+    home()
+    // Penpot gives a group with layers that no call of the script made one by one
+    fake.penpot.createShapeFromSvg = () => fake.penpot.group([fake.penpot.createRectangle(), fake.penpot.createRectangle()])
+    const out = await leave('const g = penpot.createShapeFromSvg("<svg/>"); g.name = "donut"; g.x = 10; g.y = 10')
+    expect(out.loose?.map((p) => p.name)).toEqual(['donut'])
+  })
+
+  it('SRS-42 FR-3.3: after a rollback only what could not be removed', async () => {
+    home()
+    expect((await leave(`${make}; throw new Error('x')`, { onError: 'rollback' })).loose).toBeUndefined()
+    // a layer of the user inside a group of the script keeps the group
+    const theirs = fake.penpot.createRectangle()
+    theirs.x = 10
+    theirs.y = 10
+    theirs.resize(8, 8)
+    fake.penpot.ungroup = undefined
+    const kept = await leave(`${make}; penpot.group([r, penpot.currentPage.getShapeById("${theirs.id}")]); throw new Error('x')`, { onError: 'rollback' })
+    expect(kept.undo.rollbackFailures.length).toBeGreaterThan(0)
+    // it holds the user's layer, so it is not named (FR-2.1)
+    expect(kept.loose).toBeUndefined()
+  })
+})

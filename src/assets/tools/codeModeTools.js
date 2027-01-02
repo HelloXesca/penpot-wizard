@@ -75,6 +75,7 @@ export function createCodeModeTools(agentCtx = {}) {
       const { noteScriptComponents, scriptPages } = await import('@/stores/dsToolHooks');
       let result = await scriptPages(options, () => runScript({
         pageId: screen?.id,
+        board: screen?.board,
         code: input?.code,
         onError: input?.onError,
         agentCodeMode: config,

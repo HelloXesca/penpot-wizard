@@ -5,6 +5,7 @@ import { outerUndoOpen } from './api10/undoDepth';
 import { beginOwn, endOwn, takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
+import { looseParts } from './looseParts';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
 const MAX_TEXTS = 50;
@@ -139,19 +140,25 @@ export function noteRunWrite({ owner, key, args } = {}) {
   }
 }
 
-/** The report of the run, with its refused deletions (SRS-38 FR-2.2). Wait for the layout first, and give what it said. */
-export function endRun(madeIds = [], waited = 'ok') {
+/**
+ * The report of the run, with its refused deletions (SRS-38 FR-2.2) and what it left over a screen (SRS-42).
+ * Wait for the layout first, and give what the wait said.
+ */
+export function endRun(madeIds = [], waited = 'ok', board, inner) {
   const seen = run;
   run = null;
   const refused = takeRefused();
   endOwn();
-  const deletions = refused.length ? { refusedDeletions: refused } : {};
+  let out = refused.length ? { refusedDeletions: refused } : {};
   try {
     for (const id of madeIds) if (seen && !seen.has(id)) note(seen, shapeOf(id));
-    return { ...(seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true })), ...deletions };
+    if (seen?.size) out = { ...measure(seen, { waited, made: new Set(madeIds), script: true }), ...out };
   } catch {
-    return deletions;
+    // the refusals stay
   }
+  // SRS-42 FR-1.1: what the script left on the page over a screen
+  const loose = looseParts(pp(), new Set(madeIds), board, undefined, inner);
+  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }) };
 }
 
 // ---------------------------------------------------------------- the turn (FR-3.2)

@@ -771,7 +771,9 @@ export function createScriptRunner(deps = {}) {
       // FR-12.3: a notice that was waiting, such as of a rollback between two scripts, is told in this answer
       const notice = !undone && takeRollbackNotice();
       if (notice) outcome.notice = notice;
-      const fit = endRun(createdAll, laidOut); // also clears its record
+      const { refusedDeletions, ...fit } = endRun(createdAll, laidOut, p.boardId); // also clears its record
+      // the refusals are said also when Penpot took the run back (SRS-38 FR-2.2)
+      if (refusedDeletions) outcome.refusedDeletions = refusedDeletions;
       if (!undone) Object.assign(outcome, fit);
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
       if (componentsBefore && !rolledBack && !undone) {
