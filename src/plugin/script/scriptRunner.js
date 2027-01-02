@@ -79,7 +79,7 @@ import { keepUndoOpen } from '../undoKeep';
 import { removeOwn, removeLoose, insideOf, foreignIn, stillThere, LEFT } from '../api10/ownShapes';
 import { noteScriptWrite, noteScriptCreated } from '../api10/touched';
 import { beginRun, endRun, noteRunWrite } from '../textFit';
-import { noteRollbackTold, rollbackCount } from '../api10/turnState';
+import { noteRollbackTold, rollbackCount, takeRollbackNotice } from '../api10/turnState';
 import { pageById } from '../api10/common';
 import { createGuard } from './guard';
 import { createGuardedPenpot, createLedger, revokeGuardedPenpot, unwrapGuarded } from './guardedPenpot';
@@ -768,6 +768,9 @@ export function createScriptRunner(deps = {}) {
         saved,
         durationMs: 0,
       };
+      // FR-12.3: a notice that was waiting, such as of a rollback between two scripts, is told in this answer
+      const notice = !undone && takeRollbackNotice();
+      if (notice) outcome.notice = notice;
       const fit = endRun(createdAll, laidOut); // also clears its record
       if (!undone) Object.assign(outcome, fit);
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;

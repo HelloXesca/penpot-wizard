@@ -851,11 +851,17 @@ describe('SRS-10 FR-12.3: a rollback while the script runs, and what is still th
     expect(out.openedPage).toBeUndefined()
   })
 
-  it('a notice from before the run is not taken by an api call in the script', async () => {
+  it('a notice that waits when a script starts is in that script\'s answer, once', async () => {
     noteRollback()
-    const out = await run('await api.getThing({}); return 1')
-    expect(out.ok).toBe(true)
-    expect((await runGated('X', {}, ok, {})).payload.notice).toMatch(NOTICE)
+    const out = await runScript({ code: 'await api.getThing({}); return 1', agentCodeMode: { engine: 'plugin' }, deps: {
+      sendMessageToPlugin: async (type, payload) => (type === 'SCRIPT_RUN'
+        ? createScriptRunner({ tools: tools() }).handleScriptRun(payload)
+        : { success: true, message: 'ok', payload: { evaluator: 'function', fetchRemoved: true, undoBlock: true, waitForSave: true } }),
+    } })
+    expect(out.success).toBe(true)
+    expect(out.notice).toMatch(NOTICE)
+    expect((await runGated('X', {}, ok, {})).payload.notice).toBeUndefined()
+    expect((await run('return 2')).notice).toBeUndefined()
   })
 
   it('tells a script that only reads to read and run again', async () => {

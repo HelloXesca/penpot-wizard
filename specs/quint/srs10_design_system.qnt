@@ -558,6 +558,7 @@ module srs10_rollback {
   val G_SEEN = true         // false: the answer drops the next notice also when the event is here already
   val G_COUNT = true        // false: only a refused save counts, not the event seen while the script ran
   val G_HOLD = true         // false: a call inside a script takes the notice, which the agent may never see
+  val G_CARRY = true        // false: a script that is not undone answers without the notice that is waiting
 
   var phase: int            // 0 before the run, 1 running, 2 answered
   var pending: bool         // the notice is due on the next tool result
@@ -568,17 +569,18 @@ module srs10_rollback {
   var agentTold: bool       // ghost: something the agent sees said it
   var repeated: bool        // ghost: a notice after the script's answer had said it
   var failed: bool          // ghost: the answer was not a success
+  var missed: bool          // ghost: a script answered and left the notice waiting
 
   action init = all {
     phase' = 0, pending' = false, told' = false, evented' = false, inRun' = false, refused' = false,
-    agentTold' = false, repeated' = false, failed' = false,
+    agentTold' = false, repeated' = false, failed' = false, missed' = false,
   }
 
   action start = all {
     phase == 0,
     phase' = 1,
     pending' = pending, told' = told, evented' = evented, inRun' = inRun, refused' = refused,
-    agentTold' = agentTold, repeated' = repeated, failed' = failed,
+    agentTold' = agentTold, repeated' = repeated, failed' = failed, missed' = missed,
   }
 
   action event = all {
@@ -588,6 +590,7 @@ module srs10_rollback {
     pending' = (pending or not(told and G_TOLD)),
     told' = false,
     phase' = phase, refused' = refused, agentTold' = agentTold, repeated' = repeated, failed' = failed,
+    missed' = missed,
   }
 
   action answer = all {
@@ -595,12 +598,15 @@ module srs10_rollback {
     nondet any_ = Set(true, false).oneOf()
     val rej = any_ and (inRun or not(evented))   // a rollback from before the run refuses no save of this one
     val undone = rej or (inRun and G_COUNT)
+    val carries = not(undone) and pending and G_CARRY
+    val left = pending and not(undone) and not(carries)
     all {
       phase' = 2,
       refused' = rej,
       failed' = undone,
-      agentTold' = (agentTold or undone),
-      pending' = (pending and not(undone)),
+      agentTold' = (agentTold or undone or carries),
+      pending' = left,
+      missed' = left,
       told' = (if (undone) not(inRun and G_SEEN) else told),
     },
     evented' = evented, inRun' = inRun, repeated' = repeated,
@@ -615,6 +621,7 @@ module srs10_rollback {
       repeated' = (repeated or (seen and refused)),
     },
     phase' = phase, told' = told, evented' = evented, inRun' = inRun, refused' = refused, failed' = failed,
+    missed' = missed,
   }
 
   action step = any { start, event, answer, call }
@@ -624,5 +631,6 @@ module srs10_rollback {
   // every rollback is told at least once: said already, or still due
   val inv_told = (evented and phase != 1) implies (agentTold or pending)
   val inv_nothingDropped = told implies not(evented)
-  val all_rollback = and { inv_saidOnce, inv_failsWhenUndone, inv_told, inv_nothingDropped }
+  val inv_answerCarries = not(missed)
+  val all_rollback = and { inv_saidOnce, inv_failsWhenUndone, inv_told, inv_nothingDropped, inv_answerCarries }
 }
