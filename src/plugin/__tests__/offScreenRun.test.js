@@ -6,7 +6,7 @@ import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { dispatchClientQuery } from '../dispatch'
 import { createScriptRunner } from '../script/scriptRunner'
 import { beginSession, endSession, configureUndoSession, madeInside } from '../script/undoSession'
-import { beginRun, endRun } from '../textFit'
+import { beginFitTurn, beginRun, endRun } from '../textFit'
 import { resetTurnState } from '../api10/turnState'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
@@ -17,10 +17,12 @@ import { ClientQueryType as T } from '@/types/types'
 let fake
 let home
 let icon
+let turn = 0
 beforeEach(() => {
   fake = createFakePenpot10()
   globalThis.penpot = fake.penpot
   resetTurnState()
+  beginFitTurn(`run${++turn}`) // a screen is named once in a turn
   home = fake.shapeOn(fake.activePageId(), 'board', { name: 'Home', x: 0, y: 0, width: 390, height: 844 })
   icon = fake.childOf(home, 'rect', { name: 'Icon', x: 139, y: 787, width: 24, height: 24 })
 })
@@ -40,7 +42,7 @@ function onPlugin(code) {
   return run('plugin', code, registry)
 }
 
-function onQuickjs(code) {
+function onQuickjs(code, tools) {
   configureUndoSession({ getPenpot: () => fake.penpot })
   const send = async (type, payload) => {
     if (type === 'SCRIPT_BEGIN') { beginRun(); return { success: true, payload: beginSession(payload) } }
@@ -56,7 +58,7 @@ function onQuickjs(code) {
     function: ({ shapeId, parentY }) => send(T.MODIFY_SHAPE, { shapeId, propertiesToModify: { parentY } }),
   }
   const registry = createEngineRegistry({ onProbe() {}, onFallback() {} })
-  registry.register(createQuickjsEngine({ send, getTools: () => [modify] }))
+  registry.register(createQuickjsEngine({ send, getTools: () => tools ?? [modify] }))
   return run('quickjs', code, registry)
 }
 
@@ -94,5 +96,30 @@ describe('SRS-43 AC-2: the QuickJS engine', () => {
     const failed = await onQuickjs(call(icon) + 'throw new Error("no")')
     expect(failed.success).toBe(false)
     expect(failed.place).toBe(NOTE(icon))
+  }, 30000)
+})
+
+describe('SRS-44 AC-2: a script of both engines names the screen it covered', () => {
+  const old = () => [60, 100, 140].map((y) => fake.childOf(home, 'rect', { x: 10, y, width: 100, height: 20 }))
+
+  it('the plugin engine', async () => {
+    old()
+    const r = await onPlugin(`const r = penpot.createRectangle(); r.name = "Background"; r.resize(390, 844); r.fills = [{ fillColor: "#ffffff", fillOpacity: 1 }];
+      penpot.currentPage.getShapeById(${JSON.stringify(home)}).appendChild(r); return 1`)
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.place).toMatch(/^Your new layer "Background" \([^)]+\) covers 4 older layers of the screen "Home"/)
+  })
+
+  it('the QuickJS engine', async () => {
+    old()
+    const draw = {
+      id: 'create-board',
+      createsShapes: ['shape'],
+      inputSchema: z.object({ name: z.string() }),
+      function: ({ name }) => dispatchClientQuery(T.DRAW_SHAPE, { shapeType: 'board', params: { name, width: 390, height: 844 } }),
+    }
+    const r = await onQuickjs('await api.createBoard({ name: "Day" }); return 1', [draw])
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.place).toMatch(/^Your new board "Day" \([^)]+\) lies over the screen "Home"/)
   }, 30000)
 })

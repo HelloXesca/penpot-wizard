@@ -5,6 +5,7 @@ import { foreignIn } from './api10/ownShapes';
 const NAMED = 5; // as many as any answer lists; the names of the rest are not read
 const LEAF = new Set(['rectangle', 'ellipse', 'text', 'path', 'image']);
 // NFR-3: every property of a Penpot shape is a slow read (SRS-15 S-3), so each is read once, and no layer of a screen
+export const short = (name) => (name.length > 40 ? `${name.slice(0, 37)}...` : name);
 export const hidden = (s) => {
   const h = s.hidden;
   return h === true || (h === undefined && s.visible === false);
@@ -20,8 +21,8 @@ const boxOf = (s) => {
   };
 };
 const overlap = (a, b) => a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
-const large = (s) => s.width >= 320 && s.height >= 480;
-const middleIn = (s, b) => {
+export const large = (s) => s.width >= 320 && s.height >= 480;
+export const middleIn = (s, b) => {
   const x = s.x + s.width / 2;
   const y = s.y + s.height / 2;
   return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;

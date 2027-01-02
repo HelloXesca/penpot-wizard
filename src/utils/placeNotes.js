@@ -1,4 +1,4 @@
-// SRS-43 FR-1.2, FR-1.3: what the agent is told about parts that it left where nobody sees them. Panel only.
+// SRS-43 FR-1.2, FR-1.3, SRS-44 FR-2.4: what the agent is told about where its layers ended. Panel only.
 import { safeName } from './selectionContext.js';
 
 const LIMIT = 900; // NFR-1
@@ -25,12 +25,27 @@ function hintText(from, { parentX, parentY } = {}) {
     + `for ${round(askX)}, ${round(askY)} on the screen use parentX ${round(askX - x)}, parentY ${round(askY - y)}. `;
 }
 
+const layer = ({ name, id }) => `"${safeName(name)}" (${id})`;
+
+// SRS-44 FR-2.4: what lies over a screen, and where there is room
+function coverText({ covered, over, free }) {
+  const at = free && `${free.x}, ${free.y}`;
+  return [
+    covered && `Your new layer ${layer(covered)} covers ${covered.count} older layers of the screen ${layer(covered.screen)}. `
+      + `If the user asked for a new screen, make a board at ${at}, move your layers into it and, if you renamed this board, `
+      + 'give it its old name again. If you are to change this screen, go on.',
+    over && `Your new board ${layer(over)} lies over the screen ${layer(over.screen)}. Move it to ${at} unless it is meant.`,
+  ].filter(Boolean).join(' ');
+}
+
 /**
- * The plugin's { off, offMore, from? }, each off { id, name, x, y, board: { name, width, height } }.
+ * The plugin's { off, offMore, from?, covered?, over?, free? }, each off { id, name, x, y, board: { name, width, height } }.
  * `given`: the parentX and parentY of the call.
  */
 export function placeNote(place = {}, given) {
+  const cover = coverText(place);
   const { off = [], offMore = 0, from } = place;
+  if (!off.length) return cover;
   const tail = `${hintText(from, given)}${END}`;
   const boards = new Map();
   for (const part of off) {
@@ -53,5 +68,5 @@ export function placeNote(place = {}, given) {
     if (listed.length) text += `${head}${listed.join('; ')}. `;
     left -= listed.length;
   }
-  return `${text}${left ? `${left} more. ` : ''}${tail}`;
+  return `${cover && `${cover} `}${text}${left ? `${left} more. ` : ''}${tail}`;
 }

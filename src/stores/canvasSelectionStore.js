@@ -22,7 +22,12 @@ function normalize(payload) {
   const shapes = Array.isArray(payload?.shapes)
     ? payload.shapes
       .filter((s) => s && typeof s.id === 'string')
-      .map((s) => ({ id: s.id, name: String(s.name ?? ''), type: String(s.type ?? 'shape') }))
+      .map((s) => ({
+        id: s.id,
+        name: String(s.name ?? ''),
+        type: String(s.type ?? 'shape'),
+        ...(Number.isInteger(s.layers) && s.layers > 0 && { layers: s.layers }), // SRS-44 FR-1.1
+      }))
     : [];
   const total = Number.isInteger(payload?.total) && payload.total >= shapes.length ? payload.total : shapes.length;
   return {

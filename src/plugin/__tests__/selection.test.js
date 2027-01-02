@@ -104,3 +104,26 @@ describe('SRS-12 AC-1: selection publisher', () => {
     expect(shapeKind({})).toBe('shape')
   })
 })
+
+// SRS-44 AC-1: how full a selected board on the page is
+describe('SRS-44 FR-1.1, FR-1.2: the layers of a selected board', () => {
+  const root = { id: 'root' }
+  const board = (extra) => shape('b', { type: 'board', parent: root, children: Array.from({ length: 46 }), ...extra })
+  const read = (s) => {
+    pp = { selection: [s], currentPage: { id: 'p1', name: 'Home', root } }
+    return make().snapshot().shapes[0]
+  }
+
+  it('a full board on the page has its number', () => {
+    expect(read(board()).layers).toBe(46)
+  })
+
+  it.each([
+    ['an empty board', board({ children: [] })],
+    ['a board in a board', board({ parent: { id: 'other' } })],
+    ['another shape', board({ type: 'group' })],
+    ['layers that cannot be read', Object.defineProperty(board(), 'children', { get: () => { throw new Error('gone') } })],
+  ])('none for %s', (_what, s) => {
+    expect(read(s).layers).toBeUndefined()
+  })
+})

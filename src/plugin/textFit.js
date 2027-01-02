@@ -5,7 +5,8 @@ import { outerUndoOpen } from './api10/undoDepth';
 import { beginOwn, endOwn, takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
-import { looseParts } from './looseParts';
+import { looseParts, short } from './looseParts';
+import { covered } from './coverCheck';
 import { beginMoves, beginPlaceTurn, endMoves, noteMove } from './offScreen';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
@@ -25,7 +26,6 @@ const shapeOf = (id) => pp()?.currentPage?.getShapeById(id);
 const STAMPED = ['characters', 'fontSize', 'fontId', 'fontFamily', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'textTransform', 'width', 'height', 'growType'];
 const stamp = (s) => STAMPED.map((k) => s[k]).join('\n');
 const NAMES = 5;
-export const short = (name) => (name.length > 40 ? `${name.slice(0, 37)}...` : name);
 
 function hidden(shape) {
   for (let s = shape; s; s = s.parent) if (s.hidden) return true;
@@ -161,8 +161,9 @@ export function endRun(madeIds = [], waited = 'ok', board, inner) {
   }
   // SRS-42 FR-1.1: what the script left on the page over a screen
   const loose = looseParts(pp(), new Set(madeIds), board, undefined, inner);
-  const place = endMoves(madeIds, inner); // SRS-43 FR-1.1
-  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }), ...(place.off && { place }) };
+  // SRS-43 FR-1.1, SRS-44 FR-2
+  const place = { ...endMoves(madeIds, inner), ...covered(madeIds, inner) };
+  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }), ...((place.off || place.free) && { place }) };
 }
 
 // ---------------------------------------------------------------- the turn (FR-3.2)

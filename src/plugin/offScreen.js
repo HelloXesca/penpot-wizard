@@ -4,8 +4,8 @@ import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
 import { collectIds } from './api10/touched';
 import { foreignIn } from './api10/ownShapes';
-import { hidden } from './looseParts';
-import { short } from './textFit';
+import { hidden, short } from './looseParts';
+import { beginCoverTurn, covered } from './coverCheck';
 
 const NAMED = 5; // NFR-1
 const JUDGED = 300; // NFR-3
@@ -144,16 +144,15 @@ export function beforeWrite(type, p) {
 
 export function afterWrite(written, type, p, result) {
   try {
-    if (MADE.test(type)) {
-      for (const id of [...collectIds(result.payload), result.payload?.instanceId]) {
-        if (id && id !== p.shapeId) written.set(id, null);
-      }
-    }
+    const made = MADE.test(type)
+      ? [...collectIds(result.payload), result.payload?.instanceId].filter((id) => id && id !== p.shapeId) : [];
+    for (const id of made) written.set(id, null);
     // no rule for made groups here: no tool of MADE puts old layers into one
     const { off, offMore, first } = judge(written, new Set());
-    if (!off.length) return result;
+    const cover = covered(made); // SRS-44 FR-2.1, FR-2.2
+    if (!off.length && !cover.free) return result;
     const counted = off.length === 1 && from(first);
-    return { ...result, payload: { ...result.payload, place: { off, offMore, ...(counted && { from: counted }) } } };
+    return { ...result, payload: { ...result.payload, place: { ...cover, off, offMore, ...(counted && { from: counted }) } } };
   } catch {
     return result;
   }
@@ -196,6 +195,7 @@ export function beginPlaceTurn(key) {
   if (key != null && key === turnKey) return;
   turnKey = key ?? null;
   turn = new Map();
+  beginCoverTurn();
 }
 
 /** The parts the agent left hidden that are still exactly there, under `target` (null: anywhere). */

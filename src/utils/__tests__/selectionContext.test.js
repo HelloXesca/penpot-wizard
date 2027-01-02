@@ -4,6 +4,7 @@ import {
   selectionLabel, selectionTooltip, selectionBlock, withSelectionBlock, safeName, displayName,
 } from '../selectionContext'
 import { convertMessagesForAgent } from '../messagesForAgentUtils'
+import { applySelectionMessage, selectionForMessage, resetCanvasSelection } from '@/stores/canvasSelectionStore'
 
 const sel = (n, total = n) => ({
   pageId: 'p1', pageName: 'Home', total,
@@ -102,5 +103,42 @@ describe('SRS-12 AC-7: names are data (FR-5.2, NFR-5)', () => {
     const b = selectionBlock({ pageName: 'P"><x', total: 1, shapes: [{ id: 'a"b<c', name: 'n', type: 't>y' }] })
     expect(b.split('\n')[0]).toBe('<penpot-selection page="P\u201d›‹x">')
     expect(b).toMatch(/\(t›y, id abc\)/)
+  })
+})
+
+// SRS-44 AC-1: a full board is called so, and never empty
+describe('SRS-44 FR-1: the layers of a selected board', () => {
+  const board = (layers) => ({ pageName: 'P', total: 1, shapes: [{ id: 'b', name: 'Recipe', type: 'board', layers }] })
+  const SENTENCE = 'A new screen gets its own board, not a selected one that has layers.'
+
+  it('FR-1.1, FR-1.3: the number and the sentence, once', () => {
+    const two = board(46)
+    two.total = 2
+    two.shapes.push({ id: 'c', name: 'Two', type: 'board', layers: 1 })
+    expect(selectionBlock(two).split('\n').slice(2, -1)).toEqual([
+      '- "Recipe" (board, id b, 46 layers in it)', '- "Two" (board, id c, 1 layer in it)', SENTENCE,
+    ])
+    expect(withSelectionBlock('Draw it', board(46))).toContain(SENTENCE)
+  })
+
+  it('FR-1.1: the number comes through the store to the message of the user, also to a called agent', () => {
+    resetCanvasSelection()
+    applySelectionMessage({ seq: 1, pageName: 'P', total: 1, shapes: [{ id: 'b', name: 'Recipe', type: 'board', layers: 46 }] })
+    const selection = selectionForMessage()
+    // agentUtils puts the same block before the query of a called agent
+    for (const out of [convertMessagesForAgent([{ role: 'user', content: 'Draw it', selection }])[0].content, withSelectionBlock('query', selection)]) {
+      expect(out).toContain('46 layers in it')
+      expect(out).toContain(SENTENCE)
+    }
+    resetCanvasSelection()
+  })
+
+  it('FR-1.2: nothing for no layers, a text or a negative number, and "empty" is never said', () => {
+    for (const layers of [undefined, 0, -3, '46', 1.5, NaN]) {
+      const block = selectionBlock(board(layers))
+      expect(block).toContain('- "Recipe" (board, id b)')
+      expect(block).not.toContain(SENTENCE)
+      expect(block).not.toMatch(/empty|layer/i)
+    }
   })
 })
