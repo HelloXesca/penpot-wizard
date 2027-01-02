@@ -26,7 +26,7 @@ describe('SRS-41 FR-1: a cut-off mark is reported', () => {
     expect(issue).toEqual({
       type: 'mark-clipped', severity: 'warning', shape: { id: 'bell', name: 'bell' }, by: { id: 'Row', name: 'Row' },
       side: 'top', missing: 17, visible: 0.67,
-      fix: 'Move "bell" inside "Row" or enlarge that board, unless meant.',
+      fix: 'Move "bell" and what lies behind it inside "Row" or enlarge that board, unless meant.',
     })
   })
 
@@ -61,6 +61,10 @@ describe('SRS-41 FR-1: a cut-off mark is reported', () => {
     expect(found(header(false, title(30, 40)))).toEqual(['icon-bell|Header|right|3|0.84'])
     // FR-2.5: with no text in the header the rule takes it for a drawing
     expect(found(header(true))).toEqual([])
+    // the button behind the bell is cut too, and is one plain shape: only the bell is named, so the words take both along
+    const issues = clippedMarks(header(true, title(30, 40)))
+    expect(issues.map((i) => i.shape.name)).toEqual(['icon-bell'])
+    expect(issues[0].fix).toContain('"icon-bell" and what lies behind it inside "Header"')
   })
 })
 

@@ -81,7 +81,7 @@ module srs41_base {
     })
   }
 
-  // the agent follows the advice: it moves the mark inside
+  // the agent follows the advice: it moves the mark inside (with what lies behind it, which the scene does not hold)
   action repair = all {
     result.found, len(scene.mark.at) <= len(area(scene)),
     look({ ...scene, inCard: false, mark: { ...scene.mark, at: { a: area(scene).a, b: area(scene).a + len(scene.mark.at) } } }),

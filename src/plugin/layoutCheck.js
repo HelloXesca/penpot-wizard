@@ -279,7 +279,7 @@ export function clippedMarks(root, labelIds = new Set()) {
       side: ['left', 'top', 'right', 'bottom'][k],
       missing: Math.round(out[k]),
       visible: round2(seen / whole),
-      fix: `Move "${e.node.name}" inside "${by.node.name}" or enlarge that board, unless meant.`,
+      fix: `Move "${e.node.name}" and what lies behind it inside "${by.node.name}" or enlarge that board, unless meant.`,
     }];
   });
 }
