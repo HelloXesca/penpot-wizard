@@ -317,10 +317,12 @@ export function createFakePenpot10(options = {}) {
       addRulerGuide(orientation, value) { return guideView(rulerGuide(rec.rulerGuides, orientation, value, view(rec.id))); },
       removeRulerGuide(g) { rec.rulerGuides = rec.rulerGuides.filter((x) => x !== g?.__raw); },
       // texts
+      // as real Penpot, a range has its own applyTypography, which the guard must not use
       // `record.charFills` holds the fills of each character of a text with more than one fill (`record.fills` 'mixed')
       getRange(start, end) {
         return {
           shape: view(rec.id), start, end, __textId: rec.id,
+          applyTypography() { throw new Error('wrong link'); },
           get fills() {
             if (!rec.charFills) return hand(rec.fills);
             const part = rec.charFills.slice(start, end);

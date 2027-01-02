@@ -1,3 +1,5 @@
+import { asMade } from '../api10/ownShapes';
+import { holdsUsers } from '../script/protected';
 import { curateShapeOutput, placeInParent, putAt } from '../utils';
 import { PenpotShapeType } from '../../types/types';
 
@@ -119,6 +121,7 @@ export function handleConvertShapesToComponent(payload) {
       };
     }
 
+    const theirs = holdsUsers(shapes);
     const component = penpot.library.local.createComponent(shapes);
 
     component.name = name;
@@ -128,6 +131,7 @@ export function handleConvertShapesToComponent(payload) {
       message: 'Shapes converted to component successfully',
       payload: {
         component: curateShapeOutput(component),
+        ...asMade(theirs ? [] : [component.id]),
       },
     };
   } catch (error) {

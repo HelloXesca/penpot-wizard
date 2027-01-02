@@ -205,9 +205,11 @@ penpot.ui.onMessage(async (message) => {
       const ended = endSession(payload || {});
       const waited = await waitForLayout(SCRIPT_WAIT_MS, penpot);
       responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited) } };
+    } else if (type === ClientQueryType.SCRIPT_MADE) {
+      noteMade(payload); // SRS-3 FR-5.4, SRS-38 FR-1.4
+      responseMessage = { success: true, message: 'Noted' };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
-      noteMade(type, payload, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
     }
   };
 

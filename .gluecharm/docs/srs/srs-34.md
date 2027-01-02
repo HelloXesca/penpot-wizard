@@ -266,7 +266,7 @@ With no board the list is the line `No boards.`, and with no active token set th
 
 **On in develop** (1 January 2027, by the product owner's order, part 6.16): the switches are `scriptsModifier` and `scriptsComponentBuilder`, and FR-6.2 is met. ComponentBuilder met the number marks of its gate in the second measurement; the product owner compared the pictures of both on 1 January 2027 (FR-6.3, §10). Modifier did not meet its gate: with scripts it left a violet shape in 2 of 2 tries. With a script, an empty field inside `fills`, `strokes` or `shadows` of `propertiesToModify` counts as left out, as the model sends it in a tool call. The tools that ask on a card before they create stay normal tools, and so does ComponentBuilder's `create-page`.
 
-- **FR-6.1** Modifier and ComponentBuilder work in code mode, as the Drawer does. Tools that scripts cannot use stay as normal tools.
+- **FR-6.1** Modifier and ComponentBuilder work in code mode, as the Drawer does. Tools that scripts cannot use stay as normal tools. Since SRS-38 (part 6.26) they also keep `delete-shape` and `modify-tokens-set` as normal tools when they have them: only a tool call can ask the user before something protected is deleted.
 - **FR-6.2** The instructions and tool schemas of every built-in agent are at most 60,000 characters, counted as in §2.2. A test fails when an agent goes over.
 - **FR-6.3** An agent changes to code mode only if it passes the quality gate (NFR-3) on 5 fixed edits (Modifier) or 5 fixed components (ComponentBuilder). If it does not, it keeps its present mode, and this SRS says so.
 

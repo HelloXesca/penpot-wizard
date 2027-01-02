@@ -1,5 +1,6 @@
 import { pathCommandsToSvgString, curateShapeOutput, removeCreated, checkLayoutCell } from '../utils';
 import { PenpotShapeType } from '../../types/types';
+import { asInside } from '../api10/ownShapes';
 import { setParamsToShape, setParamsToBoard, applyModifyParamsToShape, writeReport, sameFont } from './helpers';
 import { findFont } from '../api10/library';
 
@@ -285,6 +286,7 @@ export function handleCloneShape(payload) {
       success: true,
       message: report.message,
       payload: {
+        ...asInside(clonedShape),
         shape: curateShapeOutput(clonedShape),
         ...report.extra,
       },

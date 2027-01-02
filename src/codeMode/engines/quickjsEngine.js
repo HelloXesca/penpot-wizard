@@ -462,7 +462,24 @@ export function createQuickjsEngine(deps = {}) {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args, { dropEmpty });
-          const payload = await invokeTool(tool, name, data, notePage(ledger));
+          // what this call made, for the plugin's record of this run: no other request counts as the script's
+          const tell = async (made) => {
+            if (!begun || !made || !['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => made[k])) return;
+            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), input: data, payload: made });
+          };
+          const note = notePage(ledger);
+          let answered;
+          let payload;
+          try {
+            payload = await invokeTool(tool, name, data, (p) => {
+              answered = p;
+              note?.(p);
+            });
+          } catch (err) {
+            if (answered?.madeIds) await tell({ madeIds: answered.madeIds }); // SRS-38: what it left behind
+            throw err;
+          }
+          await tell(answered);
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);
@@ -782,6 +799,7 @@ export function createQuickjsEngine(deps = {}) {
         const p = e.res.payload;
         if (p.undoGrouped === false) grouped = false;
         if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
+        if (p.refusedDeletions) fit.refusedDeletions = p.refusedDeletions;
         if (rollback) {
           rolledBack = true;
           for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);

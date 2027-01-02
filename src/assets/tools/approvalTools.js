@@ -11,4 +11,7 @@ export const APPROVAL_TOOL_IDS = new Set([
   'delete-comment',
 ]);
 
+// SRS-38 FR-3.1: these ask only when something protected would go; scripts keep them and are refused then
+export const ASKS_SOMETIMES = new Set(['delete-shape', 'modify-tokens-set']);
+
 export const needsApproval = (toolId) => APPROVAL_TOOL_IDS.has(toolId);

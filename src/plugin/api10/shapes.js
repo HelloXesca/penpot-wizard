@@ -4,6 +4,7 @@ import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, errorText, fail, notApplied, ok, pp } from './common';
 import { placeInParent, removeCreated } from '../utils';
 import { findSvgProblems } from './svgFilter';
+import { asInside } from './ownShapes';
 
 const SVG_MAX_CHARS = 256 * 1024;
 
@@ -102,6 +103,7 @@ export function handleImportSvg(payload) {
   if (after.name !== name) return notApplied(`the name "${name}"`, { shapeId: after.id });
   if (parent && after.parent?.id !== parent.id) return notApplied(`placing the SVG in "${parent.name}"`, { shapeId: after.id });
   return ok(`SVG imported as "${after.name}".`, {
+    ...asInside(after),
     shape: { id: after.id, name: after.name, type: after.type, x: after.x, y: after.y, width: after.width, height: after.height, parentId: after.parent?.id ?? null },
   });
 }

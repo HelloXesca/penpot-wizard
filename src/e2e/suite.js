@@ -99,7 +99,8 @@ export function createContext(flags = {}) {
           `const P = ${P};\nconst ids = [];\nfor (const s of penpot.currentPage.findShapes()) { if (typeof s.name === 'string' && s.name.startsWith(P)) ids.push(s.id); }\nreturn ids;`,
         );
         for (const shapeId of (list.success && Array.isArray(list.result) ? list.result : []).reverse()) {
-          const r = await sendMessageToPlugin(ClientQueryType.DELETE_SHAPE, { shapeId });
+          // approved: the harness removes only what carries its prefix (SRS-38 FR-3.1)
+          const r = await sendMessageToPlugin(ClientQueryType.DELETE_SHAPE, { shapeId, approved: true });
           if (r?.success) viaMessages += 1;
         }
         left = await ctx.countPrefix(prefix);
