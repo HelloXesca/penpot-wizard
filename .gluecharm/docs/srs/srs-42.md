@@ -83,8 +83,8 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 
 - **NFR-1 Length.** The addition to a reply is at most 1,200 characters with the advice. Names are cut at 40 characters. Parts are added while they fit, at most 5, and the rest is counted ("3 more"). `check-layout` lists at most 5, after its other issues, and counts all of them.
 - **NFR-2 Instructions.** No agent's instructions or tool descriptions grow. The limit is 60,000 characters (SRS-34 FR-6.2), and the Designer has under 200 left (59,815 in SRS-41 §8).
-- **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. No layer of a screen is read: the mains come from the local components, and the large boards right inside a board from the boards of the page. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
-- **NFR-4 Size.** 2,425 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
+- **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. No layer of a screen is read for this: mains and large boards are found on the boards of the page. A board is asked whether it is a main only when it meets the box of a screen under a part, and the search stops at the first. At most 50 ms, with 500 layers on the page and with one large screen. It counts as met only after one measurement in Penpot of both cases. No model is called.
+- **NFR-4 Size.** 2,836 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
 
 ## 4. Decisions
 
@@ -94,6 +94,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 | D-2 | Remove it after a failed script, for all agents, as FR-8.13 does? | No. Other agents draw several screens or change old ones, and what they left may be the only copy of a part whose old version is gone | Open |
 | D-3 | Name a loose **board** that lies inside a screen? | Not now. A dialog drawn over a screen for a prototype is such a board, and it is right. **The price is real:** cards and buttons are often boards, and so are most copies of components. A Button or Card that an agent places over a screen and forgets to put in is **never named**. The three runs of §1 had no such case. Look again if the tries show one | Open |
 | D-4 | Error or warning in `check-layout`? | Warning, as in SRS-41 D-1: code cannot see whether it is meant, and agents must repair every error | Open |
+| D-6 | NFR-3 is missed with very many loose parts in one go (300: 71 to 82 ms measured). Accept about 80 ms, or judge only the first 100? | Accept it: it is rare, and it stands beside about 7 s of drawing. Judging only 100 would change the count of the rest | Open |
 | D-5 | If the agent passes over the advice, a line in the chat for the user? | Not now. First count in AC-6 how often that happens. If it does, add the line in the way of SRS-40 FR-3.2 | Open |
 
 **Also weighed:** a stricter sentence in the guide for scripts. The guide says it already, and there is no room (NFR-2).
@@ -107,6 +108,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 - A part that is larger than the screen, or has its middle outside it.
 - Parts over a board that is not a screen here: turned, with a main component in it, or with two large boards in it or over it. A dashboard with two panels of 320 x 480 px or more is one of these; only the reply to its own Drawer names them, and, where the reason is the large boards, a check of that board itself. A turned part is judged by the numbers that Penpot gives, which can be wrong.
 - A loose part that a Drawer of `build-screens` made with a tool, until the result of `build-screens` names it.
+- A screen whose only main components lie wholly outside its box (such as a clipped leftover) counts as a screen: only boards that meet the box are asked. And a main that is not a board: in 4 of 4 tries Penpot made a board of a rectangle, a group, two rectangles and a text; a path, an image and old files were not tried.
 - A group made later from parts of an earlier script: `check-layout` names it, the reply of the script that grouped them does not, as its layers are not of that script.
 - With the QuickJS engine, what a tool makes that does not count as created, such as a placed component, is not named in the reply of the script. `check-layout` names it.
 - `check-layout` called inside a script.
@@ -168,8 +170,8 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
 
 **Measured:**
 
-- Size (NFR-4): `plugin.js` 394,548 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 2,425 more. Test build 443,284 (limit 450,560). Unminified 744,920, was 740,528 (limit of its test 778,240).
-- Time (NFR-3): **not met in the first build, and not measured since the repair.**
+- Size (NFR-4): `plugin.js` 394,959 bytes, was 392,123 (`feat/joint-4`, ea96adf5): 2,836 more. Test build 443,695 (limit 450,560). Unminified 745,800, was 740,528 (limit of its test 778,240).
+- Time (NFR-3): **not met.** Two repairs; the second one is not measured in Penpot yet.
 
   **First measurement**, real Penpot, 2 January 2027, head 3d6299b3, load 6 to 7, by the tester:
 
@@ -187,7 +189,23 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
   | One part over a screen of 1,000 layers | 3,042 | 23 |
   | 500 parts over one screen | 14,543 | 3,520 |
 
-  The cause was that every layer of the screen was read, for a main component and for large boards. Now the reads grow only with the loose parts (7 each), the boards and the local components. **Limits of this:** 500 loose parts need 3,500 reads at least, as each is judged and counted; whether that is under 50 ms is not known, and it is likely not. Reading the main of a component is slow (SRS-23 T-4: about 0.15 ms each), so a file with some hundred local components can pass 50 ms by this alone. By default one script makes at most 300 shapes (a setting of an agent can raise it to 3,000), so the reply of one script judges at most that many, and 500 loose parts are a case of several scripts, which `check-layout` judges together.
+  The cause was that every layer of the screen was read, for a main component and for large boards. The first repair (421f71d7) took the mains from the local components.
+
+  **Second measurement**, real Penpot, 2 January 2027, head 421f71d7, load 9 to 13, by the tester:
+
+  | Case | Loose-part check | Against the 50 ms |
+  |---|---|---|
+  | One loose part over a screen of 1,000 layers | 2 to 3 ms (was 340 to 365) | met |
+  | One loose part, 304 local components on another page | about 125 ms extra | missed |
+  | The same, components on the same page | about 170 ms extra | missed |
+  | 300 loose parts | 71 to 82 ms | missed |
+  | 500 loose parts | 124 to 143 ms | missed |
+
+  In a probe of the same day, reading the 304 main ids through the library took 64 ms (121 ms with the walk up their parents); `findShapes` of the boards with `isComponentMainInstance()` on each took 59 ms with 305 boards and 1 ms with 2, and found the same 304 mains.
+
+  **Second repair.** The library is not read. Mains are found on the boards of the open page (`findShapes`, which the count of large boards needed already), and only a board that meets the box of a screen under a part is asked. Counted reads: one part, screen of 10 or 1,000 layers: 22; 300 parts: 2,119; 500 parts: 3,519; one part with a board of 300 mains beside the screen: 930, and no board is asked. Compared with the first build, which walked every layer, on 60,000 random pages with mains: 0 differences when every layer meets the box of its screen. With layers placed wholly outside, about 200 pages differ (see the known misses).
+
+  **What is likely still to miss the 50 ms:** 300 and 500 loose parts (7 reads each; 6 or 7 are needed to judge and count them all, D-6). **Not known until measured:** how long `findShapes` itself takes with some hundred boards, and a screen with some hundred boards in it, such as cards and buttons: each board that meets it is asked, about 0.2 ms each by the probe. By default one script makes at most 300 shapes (a setting of an agent can raise it to 3,000), so the reply of one script judges at most that many, and 500 loose parts are a case of several scripts, which `check-layout` judges together.
 - Requests (NFR-2): no instruction or tool description changed; the Designer is at 59,902.
 - Formal (AC-9): `npm run test:formal:srs42`, 20,000 traces of 30 steps, no violation (seed `0x876fcb9e5537e5a4`); `:mutants`, 0 problems. Quint 0.33.0.
 - AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 are open.
