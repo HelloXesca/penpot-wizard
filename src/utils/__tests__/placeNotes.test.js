@@ -7,11 +7,13 @@ const part = (id, name, x, y, board = HOME) => ({ id, name, x, y, board })
 
 describe('SRS-43 placeNote', () => {
   it('AC-1: the words of the case of §1', () => {
+    const box = (x, y, width, height) => ({ x, y, width, height })
+    // the screen stands at 1000, 0 on the page: all numbers of the words are counted from it
     const note = placeNote({
       off: [part('i1', 'Icon / Search', 274, 1567)],
       offMore: 0,
-      hint: { type: 'group', name: 'Tab bar', x: 135, y: 780, askX: 139, askY: 787, useX: 4, useY: 7 },
-    })
+      from: { type: 'group', name: 'Tab bar', parent: box(1135, 780, 120, 60), part: box(1274, 1567, 24, 24), screen: box(1000, 0, 390, 844) },
+    }, { parentX: 139, parentY: 787 })
     expect(note).toBe('Now wholly outside the board "Home" (390 x 844), which hides what is outside it: "Icon / Search" (i1) at 274, 1567. '
       + 'parentX and parentY count from the direct parent, here the group "Tab bar" at 135, 780: for 139, 787 on the screen use parentX 4, parentY 7. '
       + 'Move each back unless it is meant.')

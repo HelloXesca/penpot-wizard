@@ -28,6 +28,22 @@ describe('SRS-43 the note of a tool', () => {
     expect((await sendMessageToPlugin('MODIFY_SHAPE', {})).payload.place).toBeUndefined()
   })
 
+  it('the hint takes the numbers of the call, wherever the tool has them', async () => {
+    const box = (x, y, width, height) => ({ x, y, width, height })
+    const from = { type: 'group', name: 'Bar', parent: box(135, 780, 120, 60), part: box(274, 1567, 24, 24), screen: box(0, 0, 390, 844) }
+    reply({ place: { ...place, from } })
+    for (const sent of [{ propertiesToModify: { parentX: 139, parentY: 787 } }, { params: { parentX: 139, parentY: 787 } }, { parentX: 139, parentY: 787 }]) {
+      expect((await sendMessageToPlugin('MODIFY_SHAPE', sent)).message).toContain('use parentX 4, parentY 7.')
+    }
+    expect((await sendMessageToPlugin('MODIFY_SHAPE', {})).message).not.toContain('use parentX')
+  })
+
+  it('check-layout gets the advice of an off-screen issue', async () => {
+    reply({ issues: [{ type: 'off-screen' }, { type: 'clipped', fix: 'x' }] })
+    expect((await sendMessageToPlugin('CHECK_LAYOUT', {})).payload.issues)
+      .toEqual([{ type: 'off-screen', fix: 'Move it back into the board unless meant.' }, { type: 'clipped', fix: 'x' }])
+  })
+
   it('leaves a reply without it as it is', async () => {
     reply({ a: 1 })
     expect(await sendMessageToPlugin('MODIFY_SHAPE', {})).toMatchObject({ message: 'done', payload: { a: 1 } })

@@ -52,10 +52,13 @@ export const drawShape = async (shapeType, params) => {
 }
 
 // SRS-43 FR-1.2, FR-1.3 (NFR-4: the words are made here, not in the plugin): in the message and in the payload
-const withPlaceNote = (response) => {
+const withPlaceNote = (response, sent) => {
+  for (const issue of response.payload?.issues ?? []) {
+    if (issue.type === 'off-screen') issue.fix = 'Move it back into the board unless meant.';
+  }
   const { place, ...payload } = response.payload ?? {};
   if (!place) return response;
-  const note = placeNote(place);
+  const note = placeNote(place, sent?.propertiesToModify ?? sent?.params ?? sent);
   return { ...response, message: `${response.message ?? ''} ${note}`.trim(), payload: { ...payload, placeNote: note } };
 };
 
@@ -87,7 +90,7 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
         ) {
           clearTimeout(timeout);
           window.removeEventListener('message', handleMessage);
-          resolve(withPlaceNote(response));
+          resolve(withPlaceNote(response, payload));
         }
       };
       const timeout = setTimeout(() => {

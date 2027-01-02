@@ -146,8 +146,8 @@ One part (6.45), no spike: the cause is proven. First the rule as one function, 
 
 **Built:** the rule in `src/plugin/offScreen.js`, called by the gate (tools) and by `beginRun`, `noteRunWrite` and `endRun` in `src/plugin/textFit.js` (scripts); the words in `src/utils/placeNotes.js`; `off-screen` in `check-layout`. The `check-layout` record holds every part found, also those past the 5 that an answer lists.
 
-**Unit tests:** `offScreen.test.js` 31 (AC-1 to AC-5), `offScreenRun.test.js` 4 (AC-2, both engines), `placeNotes.test.js` 3 (AC-1, AC-2), `placeNoteTools.test.js` 8 (FR-1.2, one per family of tools; the image tools add no layer, so they have nothing to say). `requestSize.test.js` passes unchanged (AC-5).
+**Unit tests:** `offScreen.test.js` 31 (AC-1 to AC-5), `offScreenRun.test.js` 4 (AC-2, both engines), `placeNotes.test.js` 3 (AC-1, AC-2), `placeNoteTools.test.js` 10 (FR-1.2, one per family of tools; the image tools add no layer, so they have nothing to say). `requestSize.test.js` passes unchanged (AC-5).
 
-**Size:** `plugin.js` 404,316 bytes before, 407,293 after (2,977 more; 2,307 free). The rule itself takes about 4,500 bytes, more than the 2 KB of NFR-4. About 1,560 of them are paid by leaving the empty tool descriptions out of the plugin build (`scripts/stripToolTexts.js`; the tool factories take a missing description). NFR-4 is not met.
+**Size:** `plugin.js` 404,316 bytes before, 406,840 after (2,524 more; 2,760 free). The code of this part takes more than the 2 KB of NFR-4. About 1,600 bytes more are paid by leaving the empty tool descriptions out of the plugin build (`scripts/stripToolTexts.js`; the tool factories take a missing description). So NFR-4 is not met. The hint of FR-1.3 and the advice of `off-screen` are made in the panel to save space.
 
 **Not done:** AC-6 and AC-7 (in Penpot), so the times of NFR-3 are not measured.

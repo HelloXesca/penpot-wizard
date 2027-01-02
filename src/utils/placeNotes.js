@@ -4,14 +4,34 @@ import { safeName } from './selectionContext.js';
 const LIMIT = 900; // NFR-1
 const END = 'Move each back unless it is meant.';
 
-function hintText({ type, name, x, y, askX, askY, useX, useY }) {
-  return `parentX and parentY count from the direct parent, here the ${safeName(type)} "${safeName(name)}" at ${x}, ${y}: `
-    + `for ${askX}, ${askY} on the screen use parentX ${useX}, parentY ${useY}. `;
+const round = (v) => Math.round(v * 10) / 10;
+const within = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
+
+/**
+ * FR-1.3: the call gave numbers counted from the screen, and the tool takes them from the direct parent.
+ * `from`: the boxes of the direct parent, the part and the screen. `given`: what the call gave.
+ */
+function hintText(from, { parentX, parentY } = {}) {
+  const isX = typeof parentX === 'number';
+  const isY = typeof parentY === 'number';
+  if (!from || (!isX && !isY)) return '';
+  const { type, name, parent, part, screen } = from;
+  const askX = isX ? parentX : part.x - screen.x;
+  const askY = isY ? parentY : part.y - screen.y;
+  if (!within({ x: screen.x + askX, y: screen.y + askY, width: part.width, height: part.height }, screen)) return '';
+  const x = parent.x - screen.x;
+  const y = parent.y - screen.y;
+  return `parentX and parentY count from the direct parent, here the ${safeName(type)} "${safeName(name)}" at ${round(x)}, ${round(y)}: `
+    + `for ${round(askX)}, ${round(askY)} on the screen use parentX ${round(askX - x)}, parentY ${round(askY - y)}. `;
 }
 
-/** { off: [{ id, name, x, y, board: { name, width, height } }], offMore, hint? } as the plugin gives it. */
-export function placeNote({ off = [], offMore = 0, hint } = {}) {
-  const tail = `${hint ? hintText(hint) : ''}${END}`;
+/**
+ * The plugin's { off, offMore, from? }, each off { id, name, x, y, board: { name, width, height } }.
+ * `given`: the parentX and parentY of the call.
+ */
+export function placeNote(place = {}, given) {
+  const { off = [], offMore = 0, from } = place;
+  const tail = `${hintText(from, given)}${END}`;
   const boards = new Map();
   for (const part of off) {
     const { name, width, height } = part.board;

@@ -7,6 +7,7 @@ import { resetTurnState } from '../api10/turnState'
 import { enterOuterUndo, resetOuterUndo } from '../api10/undoDepth'
 import { afterWrite, beforeWrite, beginMoves, beginPlaceTurn, endMoves, noteMove, turnOff } from '../offScreen'
 import { beginFitTurn } from '../textFit'
+import { placeNote } from '@/utils/placeNotes'
 import { ClientQueryType as T } from '@/types/types'
 
 let fake
@@ -56,8 +57,13 @@ describe('SRS-43 AC-1: the case of §1', () => {
     expect(r.payload.place).toEqual({
       off: [{ id: i, name: 'Icon / Search', x: 274, y: 1567, board: HOME }],
       offMore: 0,
-      hint: { type: 'group', name: 'Tab bar', x: 135, y: 780, askX: 139, askY: 787, useX: 4, useY: 7 },
+      from: {
+        type: 'group', name: 'Tab bar',
+        parent: { x: 135, y: 780, width: 120, height: 60 }, part: { x: 274, y: 1567, width: 24, height: 24 }, screen: { x: 0, y: 0, width: 390, height: 844 },
+      },
     })
+    expect(placeNote(r.payload.place, { parentX: 139, parentY: 787 }))
+      .toContain('here the group "Tab bar" at 135, 780: for 139, 787 on the screen use parentX 4, parentY 7.')
     const again = await modify(i, { parentX: 4, parentY: 7 })
     expect(again.payload.place).toBeUndefined()
     expect([get(i).x, get(i).y]).toEqual([139, 787])
@@ -66,16 +72,16 @@ describe('SRS-43 AC-1: the case of §1', () => {
   it('one number given: the other is the present one', async () => {
     const i = icon(group())
     const r = await modify(i, { parentY: 787 })
-    expect(r.payload.place.hint).toMatchObject({ askX: 139, useX: 4, useY: 7 })
+    expect(placeNote(r.payload.place, { parentY: 787 })).toContain('for 139, 787 on the screen use parentX 4, parentY 7.')
   })
 
   it('no hint when the parent is the screen, or the numbers are outside the screen too', async () => {
     const direct = await modify(icon(home), { parentY: 1567 })
     expect(direct.payload.place.off).toHaveLength(1)
-    expect(direct.payload.place.hint).toBeUndefined()
+    expect(direct.payload.place.from).toBeUndefined()
     const far = await modify(icon(group()), { parentX: 139, parentY: 2000 })
     expect(far.payload.place.off).toHaveLength(1)
-    expect(far.payload.place.hint).toBeUndefined()
+    expect(placeNote(far.payload.place, { parentX: 139, parentY: 2000 })).not.toContain('use parentX')
   })
 
   it('43-1: a card board clips inside the screen; it is named, and the hint counts from the screen', async () => {
@@ -83,7 +89,7 @@ describe('SRS-43 AC-1: the case of §1', () => {
     const t = add(card, 'rect', 20, 110, 40, 20, { name: 'Title' })
     const r = await modify(t, { parentX: 20, parentY: 110 })
     expect(r.payload.place.off).toEqual([{ id: t, name: 'Title', x: 20, y: 110, board: { name: 'Card', width: 300, height: 80 } }])
-    expect(r.payload.place.hint).toMatchObject({ type: 'board', name: 'Card', useX: 4, useY: 10 })
+    expect(placeNote(r.payload.place, { parentX: 20, parentY: 110 })).toContain('here the board "Card" at 16, 100: for 20, 110 on the screen use parentX 4, parentY 10.')
   })
 })
 
@@ -341,7 +347,6 @@ describe('SRS-43 AC-3: check-layout names again what the turn left', () => {
         shape: { id, name: 'Icon / Search' },
         board: HOME,
         at: { x: n ? 10 : 139, y: n ? 2000 : 1567 },
-        fix: 'Move it back into the board unless meant.',
       })))
       expect(r.payload.counts.warnings).toBeGreaterThanOrEqual(2)
       expect(r.message).toContain(' Repair each off-screen unless meant.')

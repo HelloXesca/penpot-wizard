@@ -9,9 +9,9 @@ import { short } from './textFit';
 
 const NAMED = 5; // NFR-1
 const JUDGED = 300; // NFR-3
-const MOVED = /^(MODIFY_SHAPE|MODIFY_BOARD|ROTATE_SHAPE|ALIGN_SHAPES|DISTRIBUTE_SHAPES)$/;
-const MADE = /^(DRAW_SHAPE|ADD_IMAGE|CREATE_SHAPE_FROM_SVG|IMPORT_SVG|CLONE_SHAPE|PLACE_COMPONENT)$/;
-const MOVES = /^(x|y|parentX|parentY|boardX|boardY|rotation|rotate|resize)$/;
+const MOVED = /^(MODIFY_(SHAPE|BOARD)|(ROTATE|ALIGN|DISTRIBUTE)_SHAPES?)$/;
+const MADE = /^(DRAW_SHAPE|CREATE_SHAPE_FROM_SVG|IMPORT_SVG|CLONE_SHAPE|PLACE_COMPONENT)$/;
+const MOVES = /^(x|y|(parent|board)[XY]|rotat(e|ion)|resize)$/;
 
 let run = null; // the written map of the script that is running
 let turn = new Map(); // id -> where the agent left it: "x,y,boardId,screenId"
@@ -22,7 +22,6 @@ const round = (v) => Math.round(v * 10) / 10;
 const shared = (a, al, b, bl) => Math.min(a + al, b + bl) - Math.max(a, b) > 0.5;
 const meets = (a, b) => shared(a.x, a.width, b.x, b.width) && shared(a.y, a.height, b.y, b.height);
 const near = (a, b) => Math.abs(a - b) <= 1;
-const within = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
 
 const noteBox = (written, shape) => {
   if (shape?.id && !written.has(shape.id)) written.set(shape.id, shape.bounds);
@@ -110,19 +109,13 @@ function judge(written, made) {
   return { off, offMore, first };
 }
 
-/** FR-1.3: the numbers were counted from the screen, and the tool takes them from the direct parent. */
-function hintFor({ chain: { screen, path: [{ id, s }] }, at }, { parentX, parentY }) {
-  const isX = typeof parentX === 'number';
-  const isY = typeof parentY === 'number';
-  if ((!isX && !isY) || !screen || id === screen.id) return null;
-  const to = screen.box;
-  const from = s.bounds;
-  const x = from.x - to.x;
-  const y = from.y - to.y;
-  const askX = isX ? parentX : at.x - to.x;
-  const askY = isY ? parentY : at.y - to.y;
-  if (!within({ x: to.x + askX, y: to.y + askY, width: at.width, height: at.height }, to)) return null;
-  return { type: s.type, name: short(s.name), x: round(x), y: round(y), askX: round(askX), askY: round(askY), useX: round(askX - x), useY: round(askY - y) };
+// not the box of Penpot itself, which may not survive the way to the panel
+const plain = ({ x, y, width, height }) => ({ x, y, width, height });
+
+/** FR-1.3: where the numbers were counted from, for the panel's hint; none when that is the screen. */
+function from({ chain: { screen, path: [{ id, s }] }, at }) {
+  if (!screen || id === screen.id) return null;
+  return { type: s.type, name: short(s.name), parent: plain(s.bounds), part: plain(at), screen: plain(screen.box) };
 }
 
 // ---------------------------------------------------------------- tools (called by the gate)
@@ -131,11 +124,11 @@ function hintFor({ chain: { screen, path: [{ id, s }] }, at }, { parentX, parent
 export function beforeWrite(type, p) {
   try {
     const moved = MOVED.test(type);
-    if (!p || p.fromPanel || !(moved || MADE.test(type))) return null;
+    if (p.fromPanel || !(moved || MADE.test(type))) return null; // no payload: the catch
     const inRun = !!run && outerUndoOpen();
     const written = inRun ? run : new Map();
     if (moved) {
-      const anew = p.parentId ?? p.propertiesToModify?.parentId ?? p.params?.parentId;
+      const anew = (p.propertiesToModify ?? p).parentId;
       for (const id of p.shapeIds ?? [p.shapeId]) {
         const s = id && shapeOf(id);
         if (!s) continue;
@@ -159,8 +152,8 @@ export function afterWrite(written, type, p, result) {
     // no rule for made groups here: no tool of MADE puts old layers into one
     const { off, offMore, first } = judge(written, new Set());
     if (!off.length) return result;
-    const hint = off.length === 1 && hintFor(first, p.propertiesToModify ?? p.params ?? p);
-    return { ...result, payload: { ...result.payload, place: { off, offMore, ...(hint && { hint }) } } };
+    const counted = off.length === 1 && from(first);
+    return { ...result, payload: { ...result.payload, place: { off, offMore, ...(counted && { from: counted }) } } };
   } catch {
     return result;
   }
@@ -173,7 +166,7 @@ export function beginMoves() {
 }
 
 /** guardedPenpot's onWrite info: a raw write, called before it happens. Never throws. */
-export function noteMove({ owner, key, args } = {}) {
+export function noteMove({ owner, key, args }) {
   if (!run) return;
   try {
     if (MOVES.test(key)) noteBox(run, owner?.type ? owner : owner?.shape);
@@ -191,13 +184,9 @@ export function endMoves(madeIds = [], inner = []) {
   const written = run;
   run = null;
   if (!written) return {};
-  try {
-    for (const id of madeIds) written.set(id, null);
-    const { off, offMore } = judge(written, new Set([...madeIds, ...inner]));
-    return off.length ? { off, offMore } : {};
-  } catch {
-    return {};
-  }
+  for (const id of madeIds) written.set(id, null);
+  const { off, offMore } = judge(written, new Set([...madeIds, ...inner])); // judge catches per layer
+  return off.length ? { off, offMore } : {};
 }
 
 // ---------------------------------------------------------------- the turn (FR-1.4)

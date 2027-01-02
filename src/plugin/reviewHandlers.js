@@ -75,7 +75,7 @@ export async function handleCheckLayout(payload = {}) {
     const off = payload.off === true ? turnOff(whole ? null : target)
       .filter((o) => !result.issues.some((i) => i.type === 'clipped' && i.shape.id === o.id)) : [];
     for (const { id, name, x, y, board } of off.slice(0, 5)) {
-      result.issues.push({ type: 'off-screen', severity: 'warning', shape: { id, name }, board, at: { x, y }, fix: 'Move it back into the board unless meant.' });
+      result.issues.push({ type: 'off-screen', severity: 'warning', shape: { id, name }, board, at: { x, y } });
     }
     result.counts.warnings += off.length;
     result.truncated ||= off.length > 5;
