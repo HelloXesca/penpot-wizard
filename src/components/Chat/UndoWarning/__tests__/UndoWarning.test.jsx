@@ -104,12 +104,43 @@ describe('SRS-37 FR-5.3, FR-5.5: one line, four texts', () => {
     expect(line().textContent).toBe(UNDO_AND_UNSAVED)
     expect(container.querySelectorAll('[role="status"]').length).toBe(1)
     end()
-    await pass(0)
+    await pass(2999)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+    await pass(1)
     expect(line().textContent).toBe(UNSAVED)
-    await pass(3999)
+    await pass(999)
     expect(line().textContent).toBe(UNSAVED)
     await pass(1)
     expect(line().textContent).toBe('')
+  })
+
+  it('scripts that follow each other: the text changes three times in the whole streak, and no run is without the undo line', async () => {
+    const seen = []
+    const note = () => { if (line().textContent !== seen.at(-1)) seen.push(line().textContent) }
+    const first = beginFileChange()
+    await pass(12000)
+    first()
+    note()
+    for (let i = 0; i < 10; i += 1) {
+      await pass(1000)
+      const end = beginFileChange()
+      for (let s = 0; s < 7; s += 1) {
+        await pass(500)
+        note()
+        expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+      }
+      end()
+    }
+    for (let i = 0; i < 10; i += 1) {
+      await pass(500)
+      note()
+    }
+    expect(seen).toEqual([UNDO_AND_UNSAVED, UNSAVED, ''])
+    // the next streak starts afresh
+    const next = beginFileChange()
+    await pass(3000)
+    expect(line().textContent).toBe(UNDO_WARNING)
+    next()
   })
 
   it('after a cut run it names the seconds once and goes when the wait is over', async () => {
@@ -182,8 +213,10 @@ describe('SRS-3 FR-5.6: the line follows the undo blocks of the plugin too', () 
     await pass(HOLD_MAX_MS - 5000)
     expect(line().textContent).toBe(UNDO_AND_UNSAVED)
     await pass(5000)
+    expect(line().textContent).toBe(UNDO_AND_UNSAVED)
+    await pass(3000)
     expect(line().textContent).toBe(UNSAVED)
-    await pass(4000)
+    await pass(1000)
     expect(line().textContent).toBe('')
   })
 
