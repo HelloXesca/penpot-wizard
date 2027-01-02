@@ -386,3 +386,109 @@ describe('SRS-43 AC-3: check-layout names again what the turn left', () => {
     expect(r.payload.truncated).toBe(true)
   })
 })
+
+// ---------------------------------------------------------------- SRS-43 FR-1.1: what counts as new, and the repairs
+
+describe('SRS-43 FR-1.1: a part is new only when its parent really changes', () => {
+  it('the same parentId sent again on a parked part is quiet, another parent is not', async () => {
+    const parked = icon(home, 139, 1000)
+    expect((await modify(parked, { parentId: home, parentY: 1100 })).payload.place).toBeUndefined()
+    const other = onPage('rect', 900, 900, 24, 24)
+    expect((await modify(other, { parentId: home })).payload.place.off.map((o) => o.id)).toEqual([other])
+  })
+
+  it('a script that puts a parked part in order again is quiet', () => {
+    const parked = icon(home, 139, 1000)
+    beginMoves()
+    noteMove({ owner: get(home), key: 'insertChild', args: [0, get(parked)] })
+    expect(endMoves()).toEqual({})
+    const other = onPage('rect', 900, 900, 24, 24)
+    beginMoves()
+    noteMove({ owner: get(home), key: 'insertChild', args: [0, get(other)] })
+    get(home).appendChild(get(other))
+    expect(names(endMoves())).toEqual([other])
+  })
+
+  it('a group of one whose box goes with the child, with parentId sent, is named', async () => {
+    const g = add(home, 'group', 139, 100, 24, 24)
+    const i = icon(g, 139, 100)
+    // Penpot draws a group around its children
+    for (const key of ['x', 'y']) Object.defineProperty(fake.record(g), key, { get: () => fake.record(i)[key], set() {} })
+    const r = await modify(i, { parentId: g, parentX: 0, parentY: 1500 })
+    expect(r.payload.place?.off.map((o) => o.id)).toEqual([i])
+  })
+})
+
+describe('SRS-43 AC-1: a group that carries its shapes off the screen', () => {
+  const make = (shapeIds, parentY) => dispatchClientQuery(T.CREATE_GROUP, { shapeIds, parentX: 139, parentY })
+
+  it('CREATE_GROUP names the shapes, and says nothing when they stay', async () => {
+    const a = icon(home)
+    const b = icon(home, 100, 10)
+    const stay = await make([a, b], 20)
+    expect(stay.success, stay.message).toBe(true)
+    expect(stay.payload.place).toBeUndefined()
+    const c = icon(home)
+    const d = icon(home, 100, 10)
+    const r = await make([c, d], 1567)
+    expect(r.payload.place?.off.map((o) => o.id)).toEqual([c, d])
+    expect(r.payload.place.from).toBeUndefined()
+  })
+
+  it('a script that groups and then moves the group', () => {
+    const a = icon(home)
+    beginMoves()
+    noteMove({ owner: fake.penpot, key: 'group', args: [[get(a)]] })
+    const g = fake.penpot.group([get(a)])
+    noteMove({ owner: g, key: 'y' })
+    g.parentY = 1567
+    const out = endMoves([g.id])
+    expect(names(out)).toEqual([a])
+  })
+})
+
+describe('SRS-43 FR-1.1: every write that moves is judged', () => {
+  const sink = (ids) => ids.forEach((id) => { fake.record(id).y = 2000 })
+
+  it.each(['rotate', 'resize'])('a script: %s', (key) => {
+    const i = icon(home)
+    beginMoves()
+    noteMove({ owner: get(i), key })
+    sink([i])
+    expect(names(endMoves())).toEqual([i])
+  })
+
+  it.each([
+    ['ROTATE_SHAPE', (i) => ({ shapeId: i, angle: 90 })],
+    ['DISTRIBUTE_SHAPES', (i, j) => ({ shapeIds: [i, j], axis: 'vertical' })],
+    ['MODIFY_BOARD', (i) => ({ shapeId: i, propertiesToModify: { parentY: 2000 } })],
+  ])('a tool: %s', (type, payload) => {
+    const i = add(home, 'board', 139, 700, 24, 24, { name: 'Card' })
+    const j = add(home, 'board', 10, 10, 30, 30, { name: 'Other' })
+    const written = beforeWrite(T[type], payload(i, j))
+    sink([i])
+    const r = afterWrite(written, T[type], payload(i, j), { success: true, payload: {} })
+    expect(r.payload.place?.off.map((o) => o.id)).toEqual([i])
+  })
+
+  it('a write that moved and then failed says nothing', async () => {
+    const a = icon(home)
+    const b = icon(home, 100, 10)
+    fake.penpot.alignVertical = (shapes) => { shapes.forEach((s) => { s.y = 1567 }); throw new Error('no') }
+    const r = await dispatchClientQuery(T.ALIGN_SHAPES, { shapeIds: [a, b], axis: 'vertical', direction: 'top' })
+    expect(r.success).toBe(false)
+    expect(r.payload.place).toBeUndefined()
+  })
+
+  it('a child written inside a written group that stays on the screen is named itself', () => {
+    const g = group()
+    const a = icon(g)
+    expect(names(move({ [g]: { x: 100 }, [a]: { y: 1567 } }))).toEqual([a])
+  })
+
+  it('NFR-3: at most 300 parts are judged', () => {
+    const ids = Array.from({ length: 320 }, (_, i) => icon(home, 10, 10, { name: `p${i}` }))
+    const r = move(Object.fromEntries(ids.map((id) => [id, { y: 2000 }])))
+    expect(r.off.length + r.offMore).toBe(300)
+  })
+})

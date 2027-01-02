@@ -85,6 +85,14 @@ describe('SRS-43 AC-2: the plugin engine', () => {
   })
 })
 
+describe('SRS-43 AC-2: a script that groups a part and moves the group', () => {
+  it('names the part', async () => {
+    const r = await onPlugin(`const g = penpot.group([penpot.currentPage.getShapeById(${JSON.stringify(icon)})]); g.parentY = 780; return 1`) // the fake's new group starts at 0, 0
+    expect(r.success, JSON.stringify(r.error)).toBe(true)
+    expect(r.place).toBe(NOTE(icon))
+  })
+})
+
 describe('SRS-43 AC-2: the QuickJS engine', () => {
   const call = (id) => `await api.modifyRectangle({ shapeId: ${JSON.stringify(id)}, parentY: 1567 });\n`
 
@@ -107,7 +115,7 @@ describe('SRS-44 AC-2: a script of both engines names the screen it covered', ()
     const r = await onPlugin(`const r = penpot.createRectangle(); r.name = "Background"; r.resize(390, 844); r.fills = [{ fillColor: "#ffffff", fillOpacity: 1 }];
       penpot.currentPage.getShapeById(${JSON.stringify(home)}).appendChild(r); return 1`)
     expect(r.success, JSON.stringify(r.error)).toBe(true)
-    expect(r.place).toMatch(/^Your new layer "Background" \([^)]+\) covers 4 older layers of the screen "Home"/)
+    expect(r.place).toMatch(/^Your new layer "Background" \([^)]+\) covers 4 older layers of screen "Home"/)
   })
 
   it('the QuickJS engine', async () => {
@@ -120,6 +128,6 @@ describe('SRS-44 AC-2: a script of both engines names the screen it covered', ()
     }
     const r = await onQuickjs('await api.createBoard({ name: "Day" }); return 1', [draw])
     expect(r.success, JSON.stringify(r.error)).toBe(true)
-    expect(r.place).toMatch(/^Your new board "Day" \([^)]+\) lies over the screen "Home"/)
+    expect(r.place).toMatch(/^Your new board "Day" \([^)]+\) lies over screen "Home"/)
   }, 30000)
 })

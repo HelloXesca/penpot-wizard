@@ -9,6 +9,7 @@ import { beginSession, endSession, configureUndoSession, madeInside } from '../s
 import { beginFitTurn, beginRun, endRun } from '../textFit'
 import { resetTurnState } from '../api10/turnState'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
+import { functionTools } from '@/assets/tools/functionTools'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
 import { runScript, createMutex } from '@/codeMode/runScript'
@@ -81,4 +82,19 @@ describe('SRS-43 AC-2: the note reaches the result of run-script through sendMes
     expect(r.engine).toBe('quickjs')
     expect(r.place).toBe(NOTE())
   }, 30000)
+})
+
+describe('SRS-43 FR-1.4, FR-1.2: the tools, through sendMessageToPlugin', () => {
+  it('check-layout of an agent names again what the turn left', async () => {
+    await sendMessageToPlugin(T.MODIFY_SHAPE, { shapeId: icon, propertiesToModify: { parentY: 1567 } })
+    const check = functionTools.find((t) => t.id === 'check-layout')
+    const r = await check.function({ shapeId: home }, {})
+    expect(r.payload.issues.filter((i) => i.type === 'off-screen').map((i) => i.shape.id)).toEqual([icon])
+  })
+
+  it('a new group gives no parentX hint: its numbers are the group\'s', async () => {
+    const r = await sendMessageToPlugin(T.CREATE_GROUP, { shapeIds: [icon], parentX: 139, parentY: 1567 })
+    expect(r.payload.placeNote).toContain('Now wholly outside the board "Home"')
+    expect(r.payload.placeNote).not.toContain('parentX')
+  })
 })

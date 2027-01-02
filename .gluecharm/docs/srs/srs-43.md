@@ -50,7 +50,7 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 
 ### FR-1: What the agent is told
 
-- **FR-1.1** The answer of a tool of an agent, or of a script (both engines), names each part that this write made or changed, that is off its screen now, and that was not off its screen before the write or is new. Every kind of write counts: create, modify, move, align, place, clone, icon, image. Only the outermost part that was written is named, not what is in it. Two cases of a new part are quiet, as they are normal work: a group or board that a script made and that holds a layer the script did not make (grouping parked shapes), and a new part whose direct parent was not written and is itself wholly outside (a part put into a parked group).
+- **FR-1.1** The answer of a tool of an agent, or of a script (both engines), names each part that this write made or changed, that is off its screen now, and that was not off its screen before the write or is new. New means made by this write, or given another parent: a part that is put into the same parent again is not new. Shapes that a new group carries off (the group tool, or `group()` in a script and then a move) are judged by their own box before. Every kind of write counts: create, modify, move, align, place, clone, icon, image. Only the outermost part that was written is named, not what is in it. Two cases of a new part are quiet, as they are normal work: a group or board that a script made and that holds a layer the script did not make (grouping parked shapes), and a new part whose direct parent was not written and is itself wholly outside (a part put into a parked group).
 - **FR-1.2** For each part: id and name, its place counted from the board that hides it, the name and size of that board. Parts of one board are listed together. Then one short clause: move it back unless it is meant.
 - **FR-1.3** When one tool call gave `parentX` or `parentY`, the direct parent is not the screen itself, and the same numbers read from the screen put the part wholly inside the screen, the answer also says from where the numbers were counted and which ones give that place. In the case of §1: "counted from the group at (135, 780); for 139, 787 on the screen use parentX 4, parentY 7". In all other cases, also for a script, there is no such hint. After a run that Penpot took back, nothing is said.
 - **FR-1.4** `check-layout` of a screen, or of the page, names those parts again, as a warning of type `off-screen`, while they still are exactly where the agent left them in this turn. This holds for every agent's own check, also that of the Drawer in `build-screens`. A part that has a `clipped` issue in the same result is not named twice. This is for the agent that passes over the first answer. The other findings and their order do not change.
@@ -74,7 +74,7 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 - **NFR-1 Length.** At most 5 parts are listed, names cut at 40 characters, then a count ("3 more"). At most 900 characters in all: with long names fewer than 5 may be listed, and the rest is counted.
 - **NFR-2 Instructions.** No instruction and no tool description changes. The Designer's request is at 59,902 of 60,000 characters (SRS-42 §8), and the sentence that would be added is there already (§1).
 - **NFR-3 Time.** At most 5 ms more for a tool call and 100 ms for a script that writes 300 parts, measured in Penpot against the build before. No new wait: a script is read after the layout wait it has already. The siblings (FR-2.3) are read only for a part that is off its screen. A script of more than 300 written parts: only the first 300 are judged. No model is called.
-- **NFR-4 Size.** At most 2 KB more in `plugin.js`, which stays within 409,600 bytes with about 5,200 left after part 6.44 (the e2e build: about 6,200). SRS-42 took 2,836 bytes. The words of a script's answer and of a tool's answer are made in the panel. To keep 1 KB free in `plugin.js`, the empty descriptions of the tools are now left out of the plugin build (§8).
+- **NFR-4 Size (changed by the run).** `plugin.js` is 408,491 bytes, with 1,109 free; parts 6.45 and 6.46 and their repairs added 4,175 bytes. At least 1 KB stays free. The first target, at most 2 KB for this part, was not met (2,524 bytes, §8). The words of a script's answer and of a tool's answer are made in the panel. The empty descriptions of the tools are left out of the plugin build, and a debug log of the component tool is gone (§8).
 
 ## 4. Decisions
 
@@ -108,6 +108,8 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 - **AC-6 (in Penpot, with a model, gpt-6-luna Low)** The run of §1, 3 of 3: whenever a part was named, it is back on its screen at the end. If the model makes no such mistake, the part is first moved off by the call of §1, in the same turn, and the agent goes on from that answer. Written down: how often the answer came, and whether it was followed. Covers FR-1, D-4.
 - **AC-7 (in Penpot, no model)** The call of §1; the same in a script; a new rectangle at y 1567; a shape that was parked before and is moved further; a card added to a carousel. The first three are named, the last two are not. Then the times of NFR-3. Covers FR-1, FR-2, NFR-3.
 - **AC-8 (formal)** The commands of §6 pass. Covers the requirements in its table.
+
+**Assumed, to try in AC-7:** real Penpot draws a group around its children, so the box of a group of one goes with its child; and the group tool with a place carries its shapes with it.
 
 ## 6. Formal verification
 
@@ -146,9 +148,13 @@ One part (6.45), no spike: the cause is proven. First the rule as one function, 
 
 **Built:** the rule in `src/plugin/offScreen.js`, called by the gate (tools) and by `beginRun`, `noteRunWrite` and `endRun` in `src/plugin/textFit.js` (scripts); the words in `src/utils/placeNotes.js`; `off-screen` in `check-layout`. The `check-layout` record holds every part found, also those past the 5 that an answer lists.
 
-**Unit tests:** `offScreen.test.js` 31 (AC-1 to AC-5), `offScreenRun.test.js` 4 (AC-2, both engines), `placeNotes.test.js` 3 (AC-1, AC-2), `placeNoteTools.test.js` 10 (FR-1.2, one per family of tools; the image tools add no layer, so they have nothing to say). `requestSize.test.js` passes unchanged (AC-5).
+**Unit tests:** `offScreen.test.js` 44 (AC-1 to AC-5), `offScreenRun.test.js` 5 (AC-2, both engines), `offScreenSend.test.js` 4 (AC-2, FR-1.2 and FR-1.4 through the real way to the plugin), `placeNotes.test.js` 4 (AC-1, AC-2), `placeNoteTools.test.js` 10 (FR-1.2, one per family of tools; the image tools add no layer, so they have nothing to say). `requestSize.test.js` passes unchanged (AC-5).
 
 **Size:** `plugin.js` 404,316 bytes before, 406,840 after (2,524 more; 2,760 free). The code of this part takes more than the 2 KB of NFR-4. About 1,600 bytes more are paid by leaving the empty tool descriptions out of the plugin build (`scripts/stripToolTexts.js`; the tool factories take a missing description). So NFR-4 is not met. The hint of FR-1.3 and the advice of `off-screen` are made in the panel to save space.
+
+**After the review** (repairs of both parts): `plugin.js` 408,491 bytes, 1,109 free; e2e plugin 448,531 of 450,560. `test:formal:srs43` no violation (seed `0x4fdd791be3f022d0`, 20,000 traces of 30 steps), mutants 0 problems. The model did not change.
+
+**Known miss:** the group tool that is given another board as parent together with a place outside it says nothing.
 
 **With part 6.46** (same files): the SRS-43 model was run again, no violation (seed `0x622ef53653cc9187`), mutants 0 problems.
 

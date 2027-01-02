@@ -9,7 +9,7 @@ import { beginCoverTurn, covered } from './coverCheck';
 
 const NAMED = 5; // NFR-1
 const JUDGED = 300; // NFR-3
-const MOVED = /^(MODIFY_(SHAPE|BOARD)|(ROTATE|ALIGN|DISTRIBUTE)_SHAPES?)$/;
+const MOVED = /^(MODIFY_(SHAPE|BOARD)|CREATE_GROUP|(ROTATE|ALIGN|DISTRIBUTE)_SHAPES?)$/;
 const MADE = /^(DRAW_SHAPE|CREATE_SHAPE_FROM_SVG|IMPORT_SVG|CLONE_SHAPE|PLACE_COMPONENT)$/;
 const MOVES = /^(x|y|(parent|board)[XY]|rotat(e|ion)|resize)$/;
 
@@ -74,8 +74,7 @@ function inRow({ s, chain, at, board }) {
     && (near(b.x, at.x) || near(b.y, at.y)) && meets(b, board.box));
 }
 
-/** `made`: the new layers, of which a group or board that holds an old one is quiet. */
-function judge(written, made) {
+function judge(written) {
   const off = [];
   const cache = new Map();
   let offMore = 0;
@@ -92,8 +91,7 @@ function judge(written, made) {
       const out = (node) => !meets(node.s.bounds, box);
       if (before) {
         if (!meets(before, box)) continue; // parked
-      } else if ((made.has(id) && /group|board/.test(s.type) && foreignIn(s, made) !== null)
-        || (path[0].id !== boardId && !written.has(path[0].id) && out(path[0]))) continue;
+      } else if (path[0].id !== boardId && !written.has(path[0].id) && out(path[0])) continue;
       // only the outermost part that was written
       if (path.slice(0, path.findIndex((a) => a.id === boardId)).some((a) => written.has(a.id) && out(a)) || inRow(found)) continue;
       const entry = entryOf(found);
@@ -128,11 +126,12 @@ export function beforeWrite(type, p) {
     const inRun = !!run && outerUndoOpen();
     const written = inRun ? run : new Map();
     if (moved) {
-      const anew = (p.propertiesToModify ?? p).parentId;
+      // new only when it gets another parent; CREATE_GROUP has no shapeId, so its shapes keep their box before
+      const parentId = p.shapeId && (p.propertiesToModify ?? p).parentId;
       for (const id of p.shapeIds ?? [p.shapeId]) {
         const s = id && shapeOf(id);
         if (!s) continue;
-        if (anew) written.set(id, null);
+        if (parentId && s.parent?.id !== parentId) written.set(id, null);
         else noteBox(written, s);
       }
     }
@@ -147,8 +146,7 @@ export function afterWrite(written, type, p, result) {
     const made = MADE.test(type)
       ? [...collectIds(result.payload), result.payload?.instanceId].filter((id) => id && id !== p.shapeId) : [];
     for (const id of made) written.set(id, null);
-    // no rule for made groups here: no tool of MADE puts old layers into one
-    const { off, offMore, first } = judge(written, new Set());
+    const { off, offMore, first } = judge(written);
     const cover = covered(made); // SRS-44 FR-2.1, FR-2.2
     if (!off.length && !cover.free) return result;
     const counted = off.length === 1 && from(first);
@@ -169,9 +167,13 @@ export function noteMove({ owner, key, args }) {
   if (!run) return;
   try {
     if (MOVES.test(key)) noteBox(run, owner?.type ? owner : owner?.shape);
-    else if (/^(align|distribute)/.test(key)) for (const s of (args ?? []).flat()) noteBox(run, s);
+    else if (/^(align|distribute|group)/.test(key)) for (const s of (args ?? []).flat()) noteBox(run, s);
     else if (key === 'appendChild' || key === 'insertChild') {
-      for (const s of args ?? []) if (s?.id && s.type) run.set(s.id, null);
+      for (const s of args ?? []) {
+        if (!s?.id || !s.type) continue;
+        if (s.parent?.id === owner.id) noteBox(run, s);
+        else run.set(s.id, null);
+      }
     }
   } catch {
     // must never break a script
@@ -183,8 +185,14 @@ export function endMoves(madeIds = [], inner = []) {
   const written = run;
   run = null;
   if (!written) return {};
-  for (const id of madeIds) written.set(id, null);
-  const { off, offMore } = judge(written, new Set([...madeIds, ...inner])); // judge catches per layer
+  const made = new Set([...madeIds, ...inner]);
+  for (const id of madeIds) {
+    const s = shapeOf(id);
+    // a new group or board that holds an old layer is not a new part: the old layers are judged by their own box
+    if (/group|board/.test(s?.type) && foreignIn(s, made) !== null) written.delete(id);
+    else written.set(id, null);
+  }
+  const { off, offMore } = judge(written); // judge catches per layer
   return off.length ? { off, offMore } : {};
 }
 

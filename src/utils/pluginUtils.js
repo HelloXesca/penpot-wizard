@@ -91,7 +91,8 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
           clearTimeout(timeout);
           window.removeEventListener('message', handleMessage);
           // a script's engine reads `place` itself, and runScript makes the words
-          resolve(/^SCRIPT_/.test(type) ? response : withPlaceNote(response, payload));
+          // CREATE_GROUP gives no hint: its parentX and parentY are the group's
+      resolve(/^SCRIPT_/.test(type) ? response : withPlaceNote(response, type === 'CREATE_GROUP' ? undefined : payload));
         }
       };
       const timeout = setTimeout(() => {
