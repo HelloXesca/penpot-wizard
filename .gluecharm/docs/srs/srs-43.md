@@ -72,7 +72,7 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 ### NFR: Limits
 
 - **NFR-1 Length.** At most 5 parts are listed, names cut at 40 characters, then a count ("3 more"). At most 900 characters in all: with long names fewer than 5 may be listed, and the rest is counted.
-- **NFR-2 Instructions.** No instruction and no tool description changes. The Designer's request is at 59,902 of 60,000 characters (SRS-42 §8), and the sentence that would be added is there already (§1).
+- **NFR-2 Instructions.** No instruction and no tool description changes. The Designer's request is at 59,906 of 60,000 characters (measured by the run; SRS-42 §8 says 59,902), and the sentence that would be added is there already (§1).
 - **NFR-3 Time.** At most 5 ms more for a tool call and 100 ms for a script that writes 300 parts, measured in Penpot against the build before. No new wait: a script is read after the layout wait it has already. The siblings (FR-2.3) are read only for a part that is off its screen. A script of more than 300 written parts: only the first 300 are judged. No model is called.
 - **NFR-4 Size (changed by the run).** `plugin.js` is 408,491 bytes, with 1,109 free; parts 6.45 and 6.46 and their repairs added 4,175 bytes. At least 1 KB stays free. The first target, at most 2 KB for this part, was not met (2,524 bytes, §8). The words of a script's answer and of a tool's answer are made in the panel. The empty descriptions of the tools are left out of the plugin build, and a debug log of the component tool is gone (§8).
 

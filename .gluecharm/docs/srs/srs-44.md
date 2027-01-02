@@ -70,7 +70,7 @@
 
 ### NFR: Limits
 
-- **NFR-1 Size of a request.** No instruction and no tool description grows (FR-1.3), so the Designer stays at 59,902 of 60,000 (SRS-42 §8). The sentence of FR-1.3 is at most 70 characters of a message.
+- **NFR-1 Size of a request.** No instruction and no tool description grows (FR-1.3), so the Designer stays at 59,906 of 60,000 (measured by the run; SRS-42 §8 says 59,902). The sentence of FR-1.3 is at most 70 characters of a message.
 - **NFR-2 Time.** At most 10 ms more to read a selection of 50 boards, and 50 ms more for an answer, on a screen with 400 layers and on a page with 100 boards. Older layers are read only when the write made a solid layer that fills at least half of the screen. Of a write that makes more than 50 layers, the first 50 are looked at. No new wait, and no model is called.
 - **NFR-3 Size of the plugin (changed by the run).** `plugin.js` is 408,491 bytes, with 1,109 free; part 6.46 added 1,687 bytes (the first target was 1.5 KB). At least 1 KB stays free. The words of a script's answer are made in the panel.
 - **NFR-4 Length.** At most 600 characters in an answer, with names cut at 40 characters.
