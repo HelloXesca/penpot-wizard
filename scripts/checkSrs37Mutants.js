@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Non-vacuity checks of the three models of SRS-37 (§8), or of the models named on the command line (SRS-38, SRS-39): all_inv holds in the product; each `module mut_* { // <invariant>`
+// Non-vacuity checks of the four models of SRS-37 (§8), or of the models named on the command line (SRS-38, SRS-39): all_inv holds in the product; each `module mut_* { // <invariant>`
 // has one guard off and must break that invariant; each witness w_* must be reached.
 // Usage: node scripts/checkSrs37Mutants.js [model ...]     (quint must be on PATH). Exit 1 when one of them is not so.
 // A model whose traces need more than 30 steps says so in a line `// max-steps: N`.
@@ -23,7 +23,7 @@ function violated(spec, main, invariant, steps) {
 }
 
 const named = process.argv.slice(2)
-for (const product of named.length ? named : ['srs37_known_faults', 'srs37_turn_end', 'srs37_page_read']) {
+for (const product of named.length ? named : ['srs37_known_faults', 'srs37_turn_end', 'srs37_page_read', 'srs37_cut_run']) {
   const spec = resolve(DIR, `${product}.qnt`)
   const source = readFileSync(spec, 'utf8')
   const guards = [...source.matchAll(/^ {2}const (G_\w+): bool/gm)].map((m) => m[1])

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { penpotUndo } from '../api10/testing/penpotUndo'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
-import { BEAT_MS, HOLD_MAX_MS, configureUndoKeep, keepUndoOpen } from '../undoKeep'
+import { BEAT_MS, CUT_WAIT_MS, HOLD_MAX_MS, configureUndoKeep, cutRunWait, keepUndoOpen, undoBegun } from '../undoKeep'
 import { createScriptRunner } from '../script/scriptRunner'
 import { beginSession, configureUndoSession, endSession } from '../script/undoSession'
 import { runGated } from '../api10/gate'
@@ -232,5 +232,121 @@ describe('SRS-3 FR-5.6: the panel is told when a block is held and when none is'
     await pass(BEAT_MS / 1000)
     expect(said).toEqual([true, false, true, false, true, false])
     vi.restoreAllMocks()
+  })
+})
+
+describe('SRS-37 FR-5.3: the mark of a block that is open', () => {
+  let data
+  const store = {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => { data.set(k, String(v)) },
+    removeItem: (k) => { data.delete(k) },
+    getKeys: () => [...data.keys()],
+  }
+  const OWN = 'cut/f/me'
+  const mark = () => data.get(OWN)
+  const at = (agoMs) => String(Date.now() - agoMs)
+
+  beforeEach(() => {
+    data = new Map()
+    configureUndoKeep({ store, key: () => OWN })
+  })
+
+  it('is written when the block is, and then by every beat', async () => {
+    const start = Date.now()
+    keep(history, history.undoBlockBegin())
+    expect(mark()).toBe(String(start))
+    await pass(5)
+    expect(mark()).toBe(String(start + 5000))
+    await pass(5)
+    expect(mark()).toBe(String(start + 10000))
+  })
+
+  it('stays while any block is held and goes with the last', () => {
+    const a = keep(history, history.undoBlockBegin())
+    const b = keep(history, history.undoBlockBegin())
+    a()
+    a()
+    expect(mark()).toBeDefined()
+    b()
+    expect(data.size).toBe(0)
+  })
+
+  it('goes when the block reaches its longest time', async () => {
+    keep(history, history.undoBlockBegin(), 10000)
+    await pass(10)
+    expect(data.size).toBe(0)
+  })
+
+  it('stays when the beat throws, also after the owner lets go: Penpot may still hold the block', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const release = keep(history, history.undoBlockBegin())
+    vi.spyOn(history, 'undoBlockBegin').mockImplementation(() => { throw new Error('closed') })
+    await pass(BEAT_MS / 1000)
+    release()
+    expect(mark()).toBeDefined()
+    vi.restoreAllMocks()
+  })
+
+  it('gives the time left, and keeps a young mark for a second reload', () => {
+    expect(cutRunWait()).toBe(0)
+    data.set(OWN, at(10000))
+    expect(cutRunWait()).toBe(15000)
+    expect(cutRunWait()).toBe(15000)
+    data.set(OWN, at(CUT_WAIT_MS))
+    expect(cutRunWait()).toBe(0)
+    expect(data.has(OWN)).toBe(false)
+  })
+
+  it.each([['a clock set back', () => at(-3600000)], ['a broken value', () => 'abc']])('%s waits once, from now', (_, value) => {
+    data.set(OWN, value())
+    expect(cutRunWait()).toBe(CUT_WAIT_MS)
+    expect(mark()).toBe(String(Date.now()))
+  })
+
+  it('never waits for another tab or file, and removes only dead marks', () => {
+    data.set('cut/f/other', at(3000))
+    data.set('cut/g/old', at(660000))
+    data.set('something else', 'x')
+    expect(cutRunWait()).toBe(0)
+    expect([...data.keys()]).toEqual(['cut/f/other', 'something else'])
+  })
+
+  it.each([
+    ['throws', { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => { throw new Error('no') }, getKeys: () => { throw new Error('no') } }],
+    ['is not there', null],
+  ])('a storage that %s changes nothing', async (_, broken) => {
+    configureUndoKeep({ store: broken, key: () => OWN })
+    const block = history.undoBlockBegin()
+    const release = keep(history, block)
+    await writeFor(30)
+    release()
+    history.undoBlockFinish(block)
+    expect(sizes()).toEqual([30])
+    expect(cutRunWait()).toBe(0)
+  })
+
+  it('a block begun elsewhere refreshes it only while one of ours is held', () => {
+    undoBegun()
+    expect(data.size).toBe(0)
+    keep(history, history.undoBlockBegin())
+    vi.setSystemTime(Date.now() + 3000)
+    undoBegun()
+    expect(mark()).toBe(String(Date.now()))
+  })
+
+  it('a plugin stopped in a tool call: the next one is told to wait', async () => {
+    const fake = createFakePenpot10({ uuids: true, readable: true })
+    fake.penpot.history = history
+    globalThis.penpot = fake.penpot
+    let finish
+    const done = runGated('X', {}, () => new Promise((resolve) => { finish = resolve }), { undo: true })
+    await pass(0)
+    expect(mark()).toBeDefined()
+    vi.setSystemTime(Date.now() + 12000) // the plugin is gone: no beat
+    configureUndoKeep({ store, key: () => OWN })
+    expect(cutRunWait()).toBe(13000)
+    finish({ success: true })
+    await done
   })
 })

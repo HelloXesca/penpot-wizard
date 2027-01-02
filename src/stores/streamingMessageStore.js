@@ -1,4 +1,5 @@
 import { atom, computed } from 'nanostores';
+import { allowTurnWrites, stopHeldWrites } from './fileChangeStore';
 
 /**
  * Store for the streaming message (V2)
@@ -345,6 +346,7 @@ let userStopRequested = false;
 export const requestUserStop = () => {
   userStopRequested = true;
   pendingHandoff = null;
+  stopHeldWrites(); // SRS-37 FR-5.3: what waits after a cut run is never sent
   abortCurrentStream();
 };
 
@@ -353,6 +355,7 @@ export const isUserStopRequested = () => userStopRequested;
 /** Called when a new turn starts. */
 export const resetUserStop = () => {
   userStopRequested = false;
+  allowTurnWrites();
 };
 
 /**
