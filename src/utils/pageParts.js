@@ -9,7 +9,7 @@ export const PAGE_READ_LIMIT = 24000
 
 const ROOT_ID = '00000000-0000-0000-0000-000000000000'
 const HINT = 'Call again with from: <next>, or with boardId to read one board. A short entry is read in full with get-shape, or api.getShape in a script (return a long text in slices).'
-export const OMITTED = 'box is [x, y, width, height]; fill is fills [{fillColor}]; stroke "colour width" is strokes [{strokeColor, strokeWidth}]; font is "fontFamily fontWeight fontSize" (tools take the long names). "children" stand back to front in place of parentId and parentIndex; elsewhere parentIndex says the order, 0 at the back. Numbers are rounded to 2 decimals (opacity and gradients 3). parentX, parentY: x, y minus the parent\'s. Not listed means the default or none: opacity 1, normal blend, rotation 0, visible, unlocked, not flipped, constraints left and top, radius 0, growType fixed, text left and top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, no fill, stroke, shadow or token. Path data: get-shape. Never write a value only because it is not listed.'
+export const OMITTED = 'box: [x, y, width, height]. fill "#hex": fills [{fillColor}]. stroke "#hex width [inner|outer] [round]": strokes [{strokeColor, strokeWidth, strokeAlignment, strokeCapStart and strokeCapEnd}]. An id after a colour is its library colour: tools write {libraryColorId: id} to keep the link. font: "fontFamily fontWeight fontSize". Tools take the long names. "children" are back to front and stand for parentId and parentIndex; elsewhere parentIndex 0 is the back. No type: text if it has characters, group if it has children. No name: svg-path (path), svg-circle (ellipse), svg-rect (rectangle), svg-g (group). svgBackground: id of an SVG group\'s hidden "base-background". 2 decimals (opacity, gradients 3). parentX, parentY: x, y minus the parent\'s. Not listed means default or none: opacity 1, normal blend, rotation 0, visible, unlocked, unflipped, constraints left top, radius 0, growType fixed, text left top, lineHeight 1.2, letterSpacing 0, no italic, decoration or transform, fontVariantId = fontWeight, stroke solid centred, no fill, stroke, shadow, token. Path data: get-shape. Never write a value only because it is not listed.'
 const size = (x) => JSON.stringify(x).length
 const isBoard = (s) => (s?.type === 'board' || s?.type === 'frame') && s.id !== ROOT_ID
 const name80 = (name) => (typeof name === 'string' ? name.slice(0, 80) : name)
@@ -19,8 +19,10 @@ const DEFAULTS = {
   fixedWhenScrolling: false, flipX: false, flipY: false, constraintsHorizontal: 'left', constraintsVertical: 'top',
   borderRadius: 0, growType: 'fixed', align: 'left', verticalAlign: 'top', direction: 'ltr', lineHeight: '1.2',
   letterSpacing: '0', textTransform: 'none', textDecoration: 'none', fontStyle: 'normal',
-  fillOpacity: 1, strokeOpacity: 1, strokeWidthType: 'simple',
+  fillOpacity: 1, strokeOpacity: 1, strokeWidthType: 'simple', strokeStyle: 'solid', strokeAlignment: 'center',
 }
+// the names an SVG import gives
+const SVG_NAMES = { path: 'svg-path', ellipse: 'svg-circle', rectangle: 'svg-rect', group: 'svg-g' }
 const CORNERS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft']
 const SIDES = ['strokeWidthTop', 'strokeWidthRight', 'strokeWidthBottom', 'strokeWidthLeft']
 
@@ -50,15 +52,31 @@ function tidy(value, places = 100) {
 
 const only = (x, keys) => Object.keys(x).every((k) => keys.includes(k))
 
+// A paint in short, or undefined when the text cannot say all of it. The id of a library colour is whole, and
+// its file is not needed: the tools find a colour by its id (libraryColorId).
+function shortFill(fill) {
+  if (!fill.fillColor || !only(fill, ['fillColor', 'fillColorRefId', 'fillColorRefFile'])) return undefined
+  return [fill.fillColor, fill.fillColorRefId].filter(Boolean).join(' ')
+}
+
+function shortStroke(line) {
+  const { strokeColor, strokeWidth, strokeAlignment, strokeCapStart, strokeCapEnd, strokeColorRefId, strokeColorRefFile, ...rest } = line
+  const round = strokeCapStart === 'round' && strokeCapEnd === 'round'
+  const plainCaps = round || (!strokeCapStart && !strokeCapEnd)
+  if (!strokeColor || Object.keys(rest).length || !plainCaps || (strokeAlignment && !['inner', 'outer'].includes(strokeAlignment))) return undefined
+  return [strokeColor, strokeWidth, strokeAlignment, round && 'round', strokeColorRefId].filter((v) => v || v === 0).join(' ')
+}
+
 // the four that most layers have, in short
 function brief({ x, y, width, height, fills, strokes, fontFamily, fontWeight, fontSize, ...rest }) {
   const out = rest
   if (x !== undefined && width !== undefined) out.box = [x, y, width, height]
   else Object.assign(out, tidy({ x, y, width, height }))
-  if (fills?.length === 1 && fills[0].fillColor && only(fills[0], ['fillColor'])) out.fill = fills[0].fillColor
+  const fill = fills?.length === 1 ? shortFill(fills[0]) : undefined
+  if (fill) out.fill = fill
   else if (fills) out.fills = fills
-  const [line] = strokes ?? []
-  if (strokes?.length === 1 && line.strokeColor && only(line, ['strokeColor', 'strokeWidth'])) out.stroke = [line.strokeColor, line.strokeWidth].filter((v) => v !== undefined).join(' ')
+  const stroke = strokes?.length === 1 ? shortStroke(strokes[0]) : undefined
+  if (stroke) out.stroke = stroke
   else if (strokes) out.strokes = strokes
   if ([fontFamily, fontWeight, fontSize].every((v) => v && v !== 'mixed')) out.font = `${fontFamily} ${fontWeight} ${fontSize}`
   else Object.assign(out, tidy({ fontFamily, fontWeight, fontSize }))
@@ -71,6 +89,7 @@ function compactLayer(layer) {
   delete out.parentY
   delete out.content
   if (out.fontVariantId === out.fontWeight || out.fontVariantId === 'regular') delete out.fontVariantId
+  if (out.name !== undefined && out.name === SVG_NAMES[out.type]) delete out.name
   return brief(out)
 }
 
@@ -93,8 +112,22 @@ function nest(layers) {
     delete node.parentId
     ;(parent.children ??= []).push(node)
   }
-  for (const node of byId.values()) node.children?.sort((a, b) => order.get(a.id) - order.get(b.id))
+  for (const node of byId.values()) {
+    node.children?.sort((a, b) => order.get(a.id) - order.get(b.id))
+    fold(node)
+  }
   return out
+}
+
+// A hidden background of an imported SVG is its id only; a type that the rest of the layer says is left out.
+function fold(node) {
+  if (node.type === 'group' && node.children) {
+    const at = node.children.findIndex((c) => c.name === 'base-background' && c.visible === false && !c.children)
+    if (at >= 0) node.svgBackground = node.children.splice(at, 1)[0].id
+    if (!node.children.length) delete node.children
+    else delete node.type
+  }
+  if (node.type === 'text' && node.characters !== undefined) delete node.type
 }
 
 /** Screens first, then what is under each of them, then the loose layers; a parent stands before its children. */
@@ -200,8 +233,11 @@ export function cutPage(result, { from = 1, boardId, pageId } = {}, limit = PAGE
     const boards = new Map(rest.flatMap((e) => above(byId, byId.get(e.item.id)).filter(isBoard).slice(-1)).map((b) => [b.id, b]))
     const named = [...boards.values()].slice(0, 5).map((b) => `"${name80(b.name)}" (${b.id})`)
     const notWhole = named.length ? ` Boards with layers still to come: ${named.join(', ')}${boards.size > 5 ? ` and ${boards.size - 5} more` : ''}.` : ''
-    const cut = `CUT: this is only a part, entries ${first} to ${next - 1} of ${entries.length}.${notWhole} Read on before you rely on it: ${call(next)}`
-    return { success: true, message: cut, payload: { omitted: OMITTED, ...out, truncated: true, totalLayers, next, hint: HINT, end: `END OF THIS PART. The page goes on: ${call(next)}` } }
+    const left = entries.length - next + 1
+    const what = entries.slice(next - 1).every((e) => e.list !== 'components' && e.list !== 'colors') ? 'layers' : 'entries'
+    const missing = `${left} of ${entries.length} ${what} are NOT in this result`
+    const cut = `CUT: ${missing} (it holds ${first} to ${next - 1}).${notWhole} You have not read them. Call this now: ${call(next)}`
+    return { success: true, message: cut, payload: { omitted: OMITTED, ...out, truncated: true, totalLayers, next, hint: HINT, end: `END OF THIS PART: ${missing}. Call this now: ${call(next)}` } }
   }
 
   if (size(render(first)) > limit / 2) {

@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { z } from 'zod'
 import { cutPage, pageTool, PAGE_READ_LIMIT } from '../pageParts'
+import { Fill, Stroke } from '@/types/shapeTypesSupport'
 import { initializeTools, getToolById } from '@/stores/toolsStore'
 import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { sendMessageToPlugin } from '@/utils/pluginUtils'
@@ -164,8 +165,8 @@ describe('a layer as it goes to a model', () => {
     const { payload } = cutPage(result({ shapes }))
     expect(payload.omitted).toContain('Never write a value only because it is not listed')
     const [top] = payload.shapes
-    expect(top.children.map((s) => s.type)).toEqual(['rectangle', 'text'])
-    expect(top.children[1]).toEqual({ id: read(3).id, type: 'text', name: 'Recipient label 3', box: [1015.67, 179, 56, 18], fill: '#a8b2cc', characters: 'Sam Rivera', font: 'Inter 500 11' })
+    expect(top.children.map((s) => s.type)).toEqual(['rectangle', undefined]) // characters say it is a text
+    expect(top.children[1]).toEqual({ id: read(3).id, name: 'Recipient label 3', box: [1015.67, 179, 56, 18], fill: '#a8b2cc', characters: 'Sam Rivera', font: 'Inter 500 11' })
   })
 
   it('says the order of layers that are not under "children": at the top and where a group is cut', () => {
@@ -222,6 +223,57 @@ describe('a layer as it goes to a model', () => {
     })
     expect(layer1).not.toHaveProperty('fill')
     expect(cutPage(result({ shapes: [read(1, 'rectangle', { strokes: [{ strokeColor: '#333333', strokeWidth: 1.8, strokeOpacity: 1 }] })] })).payload.shapes[0].stroke).toBe('#333333 1.8')
+  })
+
+  const LIB = '4cfae433-9be0-808d-8009-3004f3ede49b'
+  const FILE = '48990264-9594-81a5-8009-3003b0de3e35'
+  const shapesOf = (...shapes) => cutPage(result({ shapes })).payload.shapes
+
+  it('a library colour is its colour and its whole id, which the writing tools take as libraryColorId', () => {
+    const [one] = shapesOf(read(1, 'rectangle', {
+      fills: [{ fillColor: '#64748b', fillOpacity: 1, fillColorRefId: LIB, fillColorRefFile: FILE }],
+      strokes: [{ strokeColor: '#1d4ed8', strokeOpacity: 1, strokeColorRefId: LIB, strokeColorRefFile: FILE, strokeStyle: 'solid', strokeWidth: 1, strokeAlignment: 'inner' }],
+    }))
+    expect(one).toMatchObject({ fill: `#64748b ${LIB}`, stroke: `#1d4ed8 1 inner ${LIB}` })
+    expect(Fill.safeParse({ libraryColorId: one.fill.split(' ')[1] }).success).toBe(true)
+    expect(Stroke.safeParse({ libraryColorId: LIB, strokeWidth: 1 }).success).toBe(true)
+  })
+
+  it('a stroke is short only when the text says all of it', () => {
+    const line = { strokeColor: '#333333', strokeWidth: 2 }
+    const of = (extra) => shapesOf(read(1, 'path', { strokes: [{ ...line, ...extra }] }))[0]
+    expect(of({ strokeCapStart: 'round', strokeCapEnd: 'round', strokeAlignment: 'center', strokeStyle: 'solid' }).stroke).toBe('#333333 2 round')
+    for (const extra of [{ strokeCapStart: 'round' }, { strokeCapEnd: 'line-arrow' }, { strokeStyle: 'dashed' }, { strokeOpacity: 0.5 }]) {
+      expect(of(extra)).not.toHaveProperty('stroke')
+      expect(of(extra).strokes).toEqual([{ ...line, ...extra }])
+    }
+  })
+
+  it('the parts of an imported SVG: its names and its hidden background are said shorter, every id stays', () => {
+    const group = read(1, 'group', { name: 'Icon / wifi' })
+    const hidden = read(2, 'rectangle', { parentId: group.id, name: 'base-background', visible: false })
+    const path = read(3, 'path', { parentId: group.id, name: 'svg-path' })
+    const other = read(4, 'rectangle', { parentId: group.id, name: 'svg-circle', visible: false })
+    const [icon] = shapesOf(group, hidden, path, other)
+    expect(icon).toMatchObject({ id: group.id, svgBackground: hidden.id })
+    expect(icon).not.toHaveProperty('type') // it has children
+    expect(icon.children.map((s) => [s.id, s.type, s.name])).toEqual([[path.id, 'path', undefined], [other.id, 'rectangle', 'svg-circle']])
+    // alone, or shown, the background is a layer like any other
+    expect(shapesOf(hidden)[0]).toMatchObject({ id: hidden.id, name: 'base-background' })
+    expect(shapesOf(group, { ...hidden, visible: true })[0].children[0]).toMatchObject({ id: hidden.id, name: 'base-background' })
+    // a group with nothing but its background keeps its type
+    expect(shapesOf(group, hidden)[0]).toMatchObject({ type: 'group', svgBackground: hidden.id })
+    expect(shapesOf(group, hidden)[0]).not.toHaveProperty('children')
+  })
+
+  it('a cut result says how many layers are missing and gives the call', () => {
+    const out = cutPage(result({ shapes: many(2000) }))
+    const { next } = out.payload
+    const missing = `${2001 - next} of 2000 layers are NOT in this result`
+    expect(out.message).toContain(missing)
+    expect(out.message).toContain(`Call this now: get-current-page {"from":${next}}`)
+    expect(out.payload.end).toContain(missing)
+    expect(cutPage(result({ shapes: many(2000), colors: [{ id: 'k' }] })).message).toContain('of 2001 entries are NOT')
   })
 
   it('a cut result says so at its start and at its end, with the call for the next part', () => {
