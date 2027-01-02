@@ -10,7 +10,7 @@ import { beginCoverTurn, covered } from './coverCheck';
 const NAMED = 5; // NFR-1
 const JUDGED = 300; // NFR-3
 const MOVED = /^(MODIFY_(SHAPE|BOARD)|CREATE_GROUP|(ROTATE|ALIGN|DISTRIBUTE)_SHAPES?)$/;
-const MADE = /^(DRAW_SHAPE|CREATE_SHAPE_FROM_SVG|IMPORT_SVG|CLONE_SHAPE|PLACE_COMPONENT)$/;
+const MADE = /^((DRAW|CLONE)_SHAPE|(CREATE_SHAPE_FROM|IMPORT)_SVG|PLACE_COMPONENT)$/;
 const MOVES = /^(x|y|(parent|board)[XY]|rotat(e|ion)|resize)$/;
 
 let run = null; // the written map of the script that is running
@@ -19,7 +19,11 @@ let turnKey = null;
 
 const shapeOf = (id) => pp()?.currentPage?.getShapeById(id);
 const round = (v) => Math.round(v * 10) / 10;
-const shared = (a, al, b, bl) => Math.min(a + al, b + bl) - Math.max(a, b) > 0.5;
+// More than half a pixel, but never more than half of the part: a line is 0.01 thick. One of no width may lie on the edge.
+const shared = (a, al, b, bl) => {
+  const both = Math.min(a + al, b + bl) - Math.max(a, b);
+  return both > (al < 1 ? al / 2 : 0.5) || (!al && !both);
+};
 const meets = (a, b) => shared(a.x, a.width, b.x, b.width) && shared(a.y, a.height, b.y, b.height);
 const near = (a, b) => Math.abs(a - b) <= 1;
 
@@ -201,7 +205,7 @@ export function endMoves(madeIds = [], inner = []) {
 /** A review turn has the same key and keeps the record. */
 export function beginPlaceTurn(key) {
   if (key != null && key === turnKey) return;
-  turnKey = key ?? null;
+  turnKey = key;
   turn = new Map();
   beginCoverTurn();
 }

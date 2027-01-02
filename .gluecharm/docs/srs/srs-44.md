@@ -3,7 +3,7 @@
 **Document ID:** SRS-44
 **Title:** Where a new screen goes when another screen is selected
 **Version:** 0.2
-**Status:** For review. Built (part 6.46), not yet tried in Penpot (AC-5 to AC-8). The formal model passes (§6)
+**Status:** For review. Built (part 6.46). AC-5 to AC-7 were run in Penpot (§8); AC-8 is not recorded. The formal model passes (§6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-12 (the selection in a message), SRS-15 (what the agent made in a turn), SRS-34 (FR-3.3 free place, FR-6.2 size of a request), SRS-42 (the same way of telling the agent)
@@ -72,7 +72,7 @@
 
 - **NFR-1 Size of a request.** No instruction and no tool description grows (FR-1.3), so the Designer stays at 59,906 of 60,000 (measured by the run; SRS-42 §8 says 59,902). The sentence of FR-1.3 is at most 70 characters of a message.
 - **NFR-2 Time.** At most 10 ms more to read a selection of 50 boards, and 50 ms more for an answer, on a screen with 400 layers and on a page with 100 boards. Older layers are read only when the write made a solid layer that fills at least half of the screen. Of a write that makes more than 50 layers, the first 50 are looked at. No new wait, and no model is called.
-- **NFR-3 Size of the plugin (changed by the run).** `plugin.js` is 408,546 bytes, with 1,054 free; part 6.46 added 1,687 bytes (the first target was 1.5 KB). At least 1 KB stays free. The words of a script's answer are made in the panel.
+- **NFR-3 Size of the plugin (changed by the run).** `plugin.js` is 408,571 bytes, with 1,029 free; part 6.46 added 1,687 bytes (the first target was 1.5 KB). At least 1 KB stays free. The words of a script's answer are made in the panel.
 - **NFR-4 Length.** At most 600 characters in an answer, with names cut at 40 characters. The 600 characters are for the words of FR-2. The 900 characters of SRS-43 NFR-1, for parts off a screen, are a separate limit, so an answer with both can be longer.
 
 **What is enforced, honestly:** nothing stops the agent. FR-1 makes the right way likely, and FR-2 makes the wrong way visible to the agent in the same turn. Whether a model then does the right thing is measured (AC-5 to AC-7), not proven.
@@ -153,4 +153,16 @@ One part (6.46), no spike: each cause in the code is proven, and the one that is
 
 **After the review** (2 January 2027): a gradient covers only with solid stops; the words of FR-2.4 are shorter, so that NFR-4 holds with names of 40 characters; at the end of a turn the panel asks for the selection again when a board is selected, and a changed number of layers is a new selection (FR-1.1); the model counts the screen below, as the code does (FR-2.5). `test:formal:srs44`: no violation (seed `0x70e951efc4566879`, 20,000 traces of 30 steps); mutants 0 problems, 10 of 10 and 5 of 5 witnesses. `plugin.js` 408,491 bytes, 1,109 free.
 
-**Not done:** the 4 runs on the build before (AC-5, first half), AC-5 to AC-8, so the times of NFR-2 are not measured.
+**Runs with a model** (gpt-6-luna Low, Penpot 2.20.2, 2 January 2027):
+
+| AC | Run | Result |
+|---|---|---|
+| AC-5 | A full screen selected | 3 of 3: the new screen has its own board, the old screen is unchanged |
+| AC-6 | "Add a button to this screen" | 2 of 2 in the selected screen |
+| AC-6 | "Redesign this screen in dark colours" | 1 of 1 |
+| AC-7 | An empty board selected | 1 of 1 drawn into that board |
+| AC-7 | Nothing selected | 1 of 1 |
+
+The build before did 4 of 4 right too. So these runs show that the change does no harm, not that it cures the case of §1, and the assumed cause (§1) is not confirmed. The answer of FR-2 never came in a run with a model, so whether a model follows it is not measured.
+
+**Not done:** AC-8, so the times of NFR-2 are not measured.

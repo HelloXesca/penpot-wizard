@@ -3,7 +3,7 @@
 **Document ID:** SRS-43
 **Title:** What the agent is told when its change leaves a part wholly outside the screen that holds it
 **Version:** 0.2
-**Status:** For review. Built (part 6.45), not yet tried in Penpot (AC-6, AC-7). The formal model passes (§6)
+**Status:** For review. Built (part 6.45). A first trial in Penpot found a fault with thin lines, which is repaired (§8); the repair is not yet tried in Penpot. The formal model passes (§6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-6.2, size of a request), SRS-40 and SRS-42 (the same way of telling the agent)
@@ -58,7 +58,7 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 ### FR-2: What is not named
 
 - **FR-2.1** What was off its screen before the write (parked), what the user moves by hand, and, in `check-layout`, what is from an earlier turn.
-- **FR-2.2** What is partly inside. Content that is cut is the matter of SRS-5 and SRS-41.
+- **FR-2.2** What is partly inside. Content that is cut is the matter of SRS-5 and SRS-41. Partly inside means that the part and the board share more than 0.5 px of width and of height, or more than half of the part where it is thinner than 1 px: a straight line of an icon is 0.01 px thick, a divider 0.5. A part of no width or height is inside when it lies in the board or on its edge.
 - **FR-2.3** Rows that run out on purpose:
   - a part that a flex or grid board places;
   - a part with a sibling of the same size on the same line, where that sibling is not off the screen: a carousel or a long list.
@@ -74,7 +74,7 @@ A box is the outer box that Penpot gives (`bounds`), also for a turned part.
 - **NFR-1 Length.** At most 5 parts are listed, names cut at 40 characters, then a count ("3 more"). At most 900 characters in all: with long names fewer than 5 may be listed, and the rest is counted.
 - **NFR-2 Instructions.** No instruction and no tool description changes. The Designer's request is at 59,906 of 60,000 characters (measured by the run; SRS-42 §8 says 59,902), and the sentence that would be added is there already (§1).
 - **NFR-3 Time.** At most 5 ms more for a tool call and 100 ms for a script that writes 300 parts, measured in Penpot against the build before. No new wait: a script is read after the layout wait it has already. The siblings (FR-2.3) are read only for a part that is off its screen. A script of more than 300 written parts: only the first 300 are judged. No model is called.
-- **NFR-4 Size (changed by the run).** `plugin.js` is 408,546 bytes, with 1,054 free; parts 6.45 and 6.46 and their repairs added 4,230 bytes. At least 1 KB stays free. The first target, at most 2 KB for this part, was not met (2,524 bytes, §8). The words of a script's answer and of a tool's answer are made in the panel. The empty descriptions of the tools are left out of the plugin build, and a debug log of the component tool is gone (§8).
+- **NFR-4 Size (changed by the run).** `plugin.js` is 408,571 bytes, with 1,029 free; parts 6.45 and 6.46 and their repairs added 4,255 bytes. At least 1 KB stays free. The first target, at most 2 KB for this part, was not met (2,524 bytes, §8). The words of a script's answer and of a tool's answer are made in the panel. The empty descriptions of the tools are left out of the plugin build, and a debug log of the component tool is gone (§8).
 
 ## 4. Decisions
 
@@ -160,4 +160,6 @@ One part (6.45), no spike: the cause is proven. First the rule as one function, 
 
 **With part 6.46** (same files): the SRS-43 model was run again, no violation (seed `0x622ef53653cc9187`), mutants 0 problems.
 
-**Not done:** AC-6 and AC-7 (in Penpot), so the times of NFR-3 are not measured.
+**Found in Penpot and repaired (2 January 2027):** a thin line that was plainly on the screen was named as wholly outside, and the agent drew the icon again. The rule asked for more than 0.5 px of shared width and height, and the line is thinner than that. Now no more than half of the part is asked for (FR-2.2). 13 unit tests in `offScreen.test.js`, 57 in all: 7 of them fail without the repair. `plugin.js` 408,571 bytes, 1,029 free. The model has no thickness, so it does not cover this.
+
+**Not done:** AC-6 and AC-7 are not complete in Penpot with this build, so the times of NFR-3 are not measured.
