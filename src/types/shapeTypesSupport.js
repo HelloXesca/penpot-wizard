@@ -35,6 +35,14 @@ const imageDataSchema = z.object({
   keepAspectRatio: z.boolean().optional(),
 });
 
+// SRS-10 FR-1.11: a colour of a page read ("#hex <id>") given back as it stands would be taken and change
+// nothing, and say done. A refine adds nothing to the schema text that a model gets.
+const isPlain = (c) => !c || /^#[0-9a-f]{3,8}$/i.test(c);
+const plainMessage = (key) => `${key} takes a plain hex such as #1a2b3c. For a library colour give its id alone as libraryColorId.`;
+export const plainColor = (key) => z.string().refine(isPlain, { message: plainMessage(key) }).optional();
+// beside libraryColorId the plugin does not use the raw colour, so any text may stand there
+const plainUnlessLibrary = (key) => [(x) => !!x.libraryColorId || isPlain(x[key]), { message: plainMessage(key), path: [key] }];
+
 export const Fill = z.object({
   fillColor: z.string().optional(),
   fillOpacity: z.number().min(0).max(1).optional(),
@@ -47,7 +55,7 @@ export const Fill = z.object({
 }).refine((f) => [f.fillColor, f.fillColorGradient, f.fillImage, f.fillColorRefId, f.libraryColorId].some(Boolean), {
   // SRS-10 FR-1.11: a misspelt key is dropped, which would leave an empty fill and report success
   message: 'A fill needs fillColor, fillColorGradient, fillImage or libraryColorId. Check the spelling of the keys.',
-});
+}).refine(...plainUnlessLibrary('fillColor'));
 
 const strokeCapValues = [
   'round', 'square', 'line-arrow', 'triangle-arrow',
@@ -67,7 +75,7 @@ export const Stroke = z.object({
   strokeColorGradient: gradientSchema.optional(),
   libraryColorId: z.string().optional().describe('Id of a library colour (get-library). The shape stays linked to it; overrides the raw colour.'),
   libraryId: z.string().optional().describe('Library of libraryColorId when it is a connected library. Omit for the local library.'),
-});
+}).refine(...plainUnlessLibrary('strokeColor'));
 
 const colorSchema = z.object({
   id: z.string().optional(),
