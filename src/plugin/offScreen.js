@@ -81,8 +81,10 @@ function judge(written, made) {
   let offMore = 0;
   let first;
   let judged = 0;
-  // asked only of a layer that is off its screen
-  const wraps = (s, id) => made?.has(id) && /group|board/.test(s.type) && foreignIn(s, made) !== null;
+  // asked only of a layer that is off its screen, and walked once for each group
+  const held = new Map();
+  const wraps = (s, id) => made?.has(id) && /group|board/.test(s.type)
+    && (held.get(id) ?? held.set(id, foreignIn(s, made) !== null).get(id));
   for (const [id, before] of written) {
     try {
       const s = shapeOf(id);

@@ -131,6 +131,46 @@ describe('SRS-43 AC-2, NFR-3: the new layers of a script at its end', () => {
     expect(walked).toBe(0)
   })
 
+  // each read of a `children` in the walk of a group
+  const walks = (ids, inner) => {
+    const page = fake.penpot.currentPage
+    const read = page.getShapeById.bind(page)
+    let count = 0
+    const counted = (s) => s && new Proxy(s, { get: (t, key) => {
+      if (key === 'parent') return counted(t.parent)
+      if (key !== 'children') return t[key]
+      count += 1
+      return Array.from(t.children ?? []).map(counted)
+    } })
+    vi.spyOn(fake.penpot, 'currentPage', 'get').mockReturnValue(new Proxy(page, {
+      get: (t, key) => (key === 'getShapeById' ? (id) => counted(read(id)) : t[key]),
+    }))
+    beginMoves()
+    const out = endMoves(ids, inner)
+    vi.restoreAllMocks()
+    return { out, count }
+  }
+
+  it('a group of 300 layers off the screen is walked once, not once for each layer', () => {
+    const card = fake.childOf(home, 'group', { name: 'Card', x: 0, y: 2000, width: 60, height: 60 })
+    const leaves = Array.from({ length: 299 }, () => fake.childOf(card, 'rect', { x: 0, y: 2000, width: 20, height: 20 }))
+    const { out, count } = walks([card, ...leaves])
+    expect(out.off.map((o) => o.id)).toEqual([card])
+    expect(count).toBeLessThanOrEqual(310) // the walk, and the row of the screen
+  })
+
+  it('3 groups deep: each is walked once', () => {
+    const group = (parent) => fake.childOf(parent, 'group', { x: 0, y: 2000, width: 60, height: 60 })
+    const a = group(home)
+    const b = group(a)
+    const c = group(b)
+    const leaves = Array.from({ length: 100 }, () => fake.childOf(c, 'rect', { x: 0, y: 2000, width: 20, height: 20 }))
+    const { out, count } = walks([a, b, c, ...leaves])
+    expect(out.off.map((o) => o.id)).toEqual([a])
+    // a walks b, c and the leaves; b walks c and the leaves; c walks the leaves
+    expect(count).toBeLessThanOrEqual(3 * 103)
+  })
+
   it('a new group off the screen with only new layers is named once; with an old one, that one is named', () => {
     const [card, tile, leaf] = nest(2000)
     beginMoves()
