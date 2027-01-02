@@ -1,12 +1,13 @@
 // @vitest-environment node
 // SRS-43 AC-2: a script of both engines names what it left outside its screen, also when it fails.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 import { createFakePenpot10 } from '../api10/testing/fakePenpot10'
 import { dispatchClientQuery } from '../dispatch'
 import { createScriptRunner } from '../script/scriptRunner'
 import { beginSession, endSession, configureUndoSession, madeInside } from '../script/undoSession'
 import { beginFitTurn, beginRun, endRun } from '../textFit'
+import { beginMoves, endMoves, noteMove } from '../offScreen'
 import { resetTurnState } from '../api10/turnState'
 import { createQuickjsEngine } from '@/codeMode/engines/quickjsEngine'
 import { createPluginEngine } from '@/codeMode/engines/pluginEngine'
@@ -93,6 +94,55 @@ describe('SRS-43 AC-2: a script that groups a part and moves the group', () => {
   })
 })
 
+describe('SRS-43 AC-2, NFR-3: the new layers of a script at its end', () => {
+  // card > tile > leaf, all on the screen but what is moved off
+  const nest = (y) => {
+    const card = fake.childOf(home, 'group', { name: 'Card', x: 0, y, width: 60, height: 60 })
+    const tile = fake.childOf(card, 'group', { x: 0, y, width: 40, height: 40 })
+    return [card, tile, fake.childOf(tile, 'rect', { x: 0, y, width: 20, height: 20 })]
+  }
+
+  it('a layer that cannot be read does not break the run, and the others are named', () => {
+    const page = fake.penpot.currentPage
+    const lone = fake.childOf(home, 'rect', { x: 0, y: 2000, width: 20, height: 20 })
+    const [broken] = nest(3000)
+    const read = page.getShapeById.bind(page)
+    vi.spyOn(fake.penpot, 'currentPage', 'get').mockReturnValue(new Proxy(page, {
+      get: (t, key) => (key === 'getShapeById' ? (id) => { if (id === broken) throw new Error('gone'); return read(id) } : t[key]),
+    }))
+    beginRun()
+    const out = endRun([broken, lone])
+    vi.restoreAllMocks()
+    expect(out.place.off.map((o) => o.id)).toContain(lone)
+  })
+
+  it('what is inside the new groups is not walked when nothing is off the screen', () => {
+    const page = fake.penpot.currentPage
+    const made = nest(10)
+    const read = page.getShapeById.bind(page)
+    let walked = 0
+    const counted = (s) => new Proxy(s, { get: (t, key) => { if (key === 'children') walked += 1; return t[key] } })
+    vi.spyOn(fake.penpot, 'currentPage', 'get').mockReturnValue(new Proxy(page, {
+      get: (t, key) => (key === 'getShapeById' ? (id) => counted(read(id)) : t[key]),
+    }))
+    beginMoves()
+    expect(endMoves(made)).toEqual({})
+    vi.restoreAllMocks()
+    expect(walked).toBe(0)
+  })
+
+  it('a new group off the screen with only new layers is named once; with an old one, that one is named', () => {
+    const [card, tile, leaf] = nest(2000)
+    beginMoves()
+    expect(endMoves([card, tile, leaf]).off.map((o) => o.id)).toEqual([card])
+    const [g, , old] = nest(2000)
+    const inner = fake.penpot.currentPage.getShapeById(g).children[0].id
+    beginMoves()
+    noteMove({ owner: null, key: 'group', args: [[{ id: old, bounds: { x: 0, y: 10, width: 20, height: 20 } }]] })
+    expect(endMoves([g, inner]).off.map((o) => o.id)).toEqual([old])
+  })
+})
+
 describe('SRS-43 AC-2: the QuickJS engine', () => {
   const call = (id) => `await api.modifyRectangle({ shapeId: ${JSON.stringify(id)}, parentY: 1567 });\n`
 
@@ -115,7 +165,7 @@ describe('SRS-44 AC-2: a script of both engines names the screen it covered', ()
     const r = await onPlugin(`const r = penpot.createRectangle(); r.name = "Background"; r.resize(390, 844); r.fills = [{ fillColor: "#ffffff", fillOpacity: 1 }];
       penpot.currentPage.getShapeById(${JSON.stringify(home)}).appendChild(r); return 1`)
     expect(r.success, JSON.stringify(r.error)).toBe(true)
-    expect(r.place).toMatch(/^Your new layer "Background" \([^)]+\) covers 4 older layers of screen "Home"/)
+    expect(r.place).toMatch(/^New layer "Background" \([^)]+\) covers 4 older layers of screen "Home"/)
   })
 
   it('the QuickJS engine', async () => {
@@ -128,6 +178,6 @@ describe('SRS-44 AC-2: a script of both engines names the screen it covered', ()
     }
     const r = await onQuickjs('await api.createBoard({ name: "Day" }); return 1', [draw])
     expect(r.success, JSON.stringify(r.error)).toBe(true)
-    expect(r.place).toMatch(/^Your new board "Day" \([^)]+\) lies over screen "Home"/)
+    expect(r.place).toMatch(/^New board "Day" \([^)]+\) lies over screen "Home"/)
   }, 30000)
 })

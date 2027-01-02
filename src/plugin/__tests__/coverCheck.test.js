@@ -45,7 +45,7 @@ describe('SRS-44 AC-2: the answer', () => {
     expect(r.covered).toEqual({ id: bg, name: 'Background', count: 46, screen: { id: recipe, name: 'Recipe' } })
     expect(meets(r.free, boards())).toBe(false)
     const words = placeNote(r)
-    expect(words).toBe(`Your new layer "Background" (${bg}) covers 46 older layers of screen "Recipe" (${recipe}). Asked for a new screen? Make a board at ${r.free.x}, ${r.free.y}, move your layers there and, if renamed, restore this one's name. Else go on.`)
+    expect(words).toBe(`New layer "Background" (${bg}) covers 46 older layers of screen "Recipe" (${recipe}). Asked for a new screen? Make a board at ${r.free.x}, ${r.free.y}, move your layers there; if you renamed the old screen, restore its name. Otherwise go on.`)
     expect(words.length).toBeLessThanOrEqual(600)
     expect(made(add(recipe))).toEqual({})
     beginFitTurn(`next${turn}`)
@@ -58,7 +58,7 @@ describe('SRS-44 AC-2: the answer', () => {
     const r = made(day)
     expect(r.over).toEqual({ id: day, name: 'Day', screen: { id: recipe, name: 'Recipe' } })
     expect(meets(r.free, boards())).toBe(false)
-    expect(placeNote(r)).toBe(`Your new board "Day" (${day}) lies over screen "Recipe" (${recipe}). Move it to ${r.free.x}, ${r.free.y} unless meant.`)
+    expect(placeNote(r)).toBe(`New board "Day" (${day}) lies over screen "Recipe" (${recipe}). Move it to ${r.free.x}, ${r.free.y} unless meant.`)
     expect(made(onPage(0, 0, 390, 844))).toEqual({})
   })
 
@@ -167,7 +167,7 @@ describe('SRS-44 FR-2: through the tools and the script', () => {
     expect(out.place.covered.count).toBe(46)
     expect(out.place.off.map((o) => o.id)).toEqual([lost])
     const words = placeNote(out.place)
-    expect(words.startsWith('Your new layer')).toBe(true)
+    expect(words.startsWith('New layer')).toBe(true)
     expect(words).toContain('Now wholly outside the board "Recipe"')
   })
 

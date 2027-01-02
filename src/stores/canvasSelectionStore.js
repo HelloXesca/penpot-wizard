@@ -63,7 +63,8 @@ export async function requestSelectionSnapshot() {
 
 /** SRS-44 FR-1.1: a selected board that was empty may have layers now; nothing else of the chip can be stale. */
 export function refreshSelectedBoards() {
-  if ($canvasSelection.get().shapes.some((s) => s.type === 'board')) requestSelectionSnapshot();
+  // a copy of a component that is a board has the number too
+  if ($canvasSelection.get().shapes.some((s) => s.type === 'board' || s.type === 'component copy')) requestSelectionSnapshot();
 }
 
 /** FR-3.5: the chip's × button. */

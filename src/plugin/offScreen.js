@@ -74,12 +74,15 @@ function inRow({ s, chain, at, board }) {
     && (near(b.x, at.x) || near(b.y, at.y)) && meets(b, board.box));
 }
 
-function judge(written) {
+/** `made`: the new layers of a script; a group or board of them that holds an old one is no new part. */
+function judge(written, made) {
   const off = [];
   const cache = new Map();
   let offMore = 0;
   let first;
   let judged = 0;
+  // asked only of a layer that is off its screen
+  const wraps = (s, id) => made?.has(id) && /group|board/.test(s.type) && foreignIn(s, made) !== null;
   for (const [id, before] of written) {
     try {
       const s = shapeOf(id);
@@ -89,11 +92,12 @@ function judge(written) {
       const { path } = found.chain;
       const { box, id: boardId } = found.board;
       const out = (node) => !meets(node.s.bounds, box);
+      const counts = (node) => written.has(node.id) && !wraps(node.s, node.id);
       if (before) {
         if (!meets(before, box)) continue; // parked
-      } else if (path[0].id !== boardId && !written.has(path[0].id) && out(path[0])) continue;
+      } else if (wraps(s, id) || (path[0].id !== boardId && out(path[0]) && !counts(path[0]))) continue;
       // only the outermost part that was written
-      if (path.slice(0, path.findIndex((a) => a.id === boardId)).some((a) => written.has(a.id) && out(a)) || inRow(found)) continue;
+      if (path.slice(0, path.findIndex((a) => a.id === boardId)).some((a) => out(a) && counts(a)) || inRow(found)) continue;
       const entry = entryOf(found);
       turn.set(id, stampOf(entry, found));
       if (off.length < NAMED) {
@@ -185,14 +189,8 @@ export function endMoves(madeIds = [], inner = []) {
   const written = run;
   run = null;
   if (!written) return {};
-  const made = new Set([...madeIds, ...inner]);
-  for (const id of madeIds) {
-    const s = shapeOf(id);
-    // a new group or board that holds an old layer is not a new part: the old layers are judged by their own box
-    if (/group|board/.test(s?.type) && foreignIn(s, made) !== null) written.delete(id);
-    else written.set(id, null);
-  }
-  const { off, offMore } = judge(written); // judge catches per layer
+  for (const id of madeIds) written.set(id, null);
+  const { off, offMore } = judge(written, new Set([...madeIds, ...inner])); // judge catches per layer
   return off.length ? { off, offMore } : {};
 }
 
