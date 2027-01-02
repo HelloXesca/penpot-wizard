@@ -236,4 +236,4 @@ export const passConversationToAgentTool = {
 
 // The indentation of the texts above is not sent to the model.
 export const agentsTools = [sendQueryToAgentTool, passConversationToAgentTool]
-  .map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));
+  .map((t) => ({ ...t, description: t.description?.replace(/\s+/g, ' ').trim() }));

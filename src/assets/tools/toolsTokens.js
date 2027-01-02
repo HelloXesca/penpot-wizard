@@ -190,4 +190,4 @@ const list = [
 ];
 
 // The indentation of the texts above is not sent to the model.
-export const toolsTokens = list.map((t) => ({ ...t, description: t.description.replace(/\s+/g, ' ').trim() }));
+export const toolsTokens = list.map((t) => ({ ...t, description: t.description?.replace(/\s+/g, ' ').trim() }));

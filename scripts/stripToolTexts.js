@@ -1,5 +1,6 @@
 // Plugin build only: tool names, tool descriptions and field descriptions are for the model (panel build).
-// The plugin realm reads a tool by its id, schema and function, so they are cut from plugin.js.
+// The plugin realm reads a tool by its id, schema and function, so they are cut from plugin.js. A tool factory that
+// tidies a description must take a missing one.
 import MagicString from 'magic-string'
 
 export const STRIPPED = /\/src\/(assets\/tools|types)\/[^/]+\.js$/
@@ -22,11 +23,7 @@ export function stripToolTexts(code, parse) {
   walk(parse(code), (node) => {
     if (node.type === 'ObjectExpression' && node.properties.some((p) => p.type === 'Property' && keyName(p) === 'inputSchema')) {
       for (const p of node.properties) {
-        if (p.type === 'Property' && keyName(p) === 'description' && isText(p.value)) {
-          // kept as an empty text: the tool factories call description.replace
-          edits.push({ start: p.value.start, end: p.value.end, text: '""' })
-        }
-        if (p.type === 'Property' && keyName(p) === 'name' && isText(p.value)) {
+        if (p.type === 'Property' && ['description', 'name'].includes(keyName(p)) && isText(p.value)) {
           const comma = /^\s*,/.exec(code.slice(p.end))
           edits.push({ start: p.start, end: p.end + (comma ? comma[0].length : 0), text: '' })
         }

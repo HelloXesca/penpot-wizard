@@ -14,7 +14,7 @@ export function pluginTool({ id, name, description, inputSchema, type, timeoutMs
   return {
     id,
     name,
-    description: description.replace(/\s+/g, ' ').trim(),
+    description: description?.replace(/\s+/g, ' ').trim(),
     inputSchema,
     function: async (input) => {
       try {
