@@ -3,8 +3,8 @@
 **Document ID:** SRS-38
 **Title:** What a script of an agent may delete, and what waits for the user
 **Version:** 0.3 (the steps that do not depend on the trial of AC-5 are built)
-**Status:** For review. Partly built, with unit tests; the steps that depend on the trial of AC-5 are not built (§8). The formal model passes (§7)
-**Last updated:** 2027-01-01
+**Status:** For review. Built, with unit tests. Scripts were tried in Penpot on 2 January 2027 (§6, AC-5); AC-6 is not marked as met. The formal model passes (§7)
+**Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, versions), SRS-25 (originals of components), SRS-37 (number 33, part 6.21)
 
@@ -139,6 +139,22 @@ The card itself came from a security review (19 December 2026) and was never wri
 
 Not tried: an original that is a group, as `createComponent` wraps a group in a board. The answer of a script that Penpot takes back still says success; that is a part of its own under SRS-10 FR-12.3.
 
+### AC-5 and AC-6, on a joint build (2 January 2027, in Penpot, test file)
+
+The numbers are rows of the tester's trial list. Each row was run twice, with the same result.
+
+| Rows | Result |
+|---|---|
+| 01, 02, 27 | Refused, with the names |
+| 03, 04, 16, 07, 17 (`detach` and `flatten`, raw and tool) | Refused before they ran |
+| 20, 26, 28 (an original moved into a component of the script) | Refused, and then Penpot took the whole script back |
+| 29, 30, 32 | As expected |
+
+- 13 more ways that the tester chose, once each: none lost the original. One of them was no valid test.
+- Not tried: the card of `delete-component` for a component that holds another original, because Penpot does not keep such a file.
+- Left, small: in rows 20, 26 and 28 the message to the agent does not say why.
+- No run with a model is recorded here, so AC-6 is not marked as met.
+
 ## 7. Formal verification
 
 **`specs/quint/srs38_script_deletion.qnt`:** one object of each kind, up to three scripts, a layer and a component into which a script moves an original, the chat tools with their card, yes, no and undo.
@@ -163,7 +179,7 @@ Not tried: an original that is a group, as `createComponent` wraps a group in a 
 1. After part 6.21: **the guard and the tools** (FR-1 to FR-4) as one part. No spike: the cause is proven. The trial of AC-5 is its first step, because it decides which tools belong to FR-3.1.
 2. Before a release without that part: correct the README sentence (FR-4.2).
 
-**Built, 1 and 2 January 2027.** The first half of AC-5 is done (the table above); the built refusals are not yet all tried in Penpot, and AC-6 is open. All decisions D-1 to D-6 are taken as recommended, provisionally.
+**Built, 1 and 2 January 2027.** The first half of AC-5 is done (the table above); the built refusals were tried in Penpot on 2 January 2027 (§6), and AC-6 is open. All decisions D-1 to D-6 are taken as recommended, provisionally.
 
 - FR-1.1 to FR-1.4: `src/plugin/script/protected.js` and the guard of both script engines (`deletions.test.js`).
 - FR-2.1, FR-2.2: the error names the tool and the id to call it with; the result lists every refused deletion, one entry per object. An agent that works by script (the Modifier, the Component Builder) keeps `delete-shape` and `modify-tokens-set` as direct tools when it has them, so the question can be asked (`deletionsAgents.test.js`).

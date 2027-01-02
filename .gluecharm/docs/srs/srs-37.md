@@ -302,7 +302,7 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 
 Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` and `get-page` as an agent calls them; scripts read the whole page as before. The limit of D-9, 24,000 characters, is provisional: one constant, `PAGE_READ_LIMIT`. The two tools take `from` and `boardId`. A short entry is read with `get-shape` or `api.getShape`; reading one very long text in parts is not built, and FR-13.3 now says so. A component or colour with a very long name has no such way. Flows that are left out are read in a script. `get-page` for an agent has no layer limit any more. Flows and ruler guides that would fill half a result are counted and left out. A page that changes between two parts can show an entry twice or miss one. The plugin still builds the whole page for every part. The plugin bundle is not changed.
 
-**AC-15 in Penpot, 2 January 2027:** no read was over 24,000 characters. The first reads of four large boards held 123 of 130, 107 of 145, 105 of 133 and 103 of 141 layers; the repair is on branch `fix/srs37-short-reads-2`. Also seen: the flows "Flow 1" to "Flow 6" are made by Penpot itself when a link starts on a board that no flow reaches.
+**AC-15 in Penpot, 2 January 2027:** no read was over 24,000 characters. The first reads of four large boards held 123 of 130, 107 of 145, 105 of 133 and 103 of 141 layers; the repair followed the same day (second repair, below). Also seen: the flows "Flow 1" to "Flow 6" are made by Penpot itself when a link starts on a board that no flow reaches.
 
 **A screen in one read (1 January 2027, repair of 6.25).** Tried in Penpot, a read held about 24 layers of an ordinary screen, about 1,000 characters for each: agents read only the first part, or used up their steps reading parts. A layer is now given short (FR-13.4); the limit stays. Measured in Node on 7 reads of test files that were taken in Penpot:
 
@@ -331,7 +331,15 @@ A board of 145 layers with tokens does not fit: about 125 do, and it takes two r
 
 Measured in Penpot (2 January 2027): a fill and a stroke keep a colour of 3 or 6 hex digits and refuse 4, 5, 7 and 8 ("Value not valid"), so the writing tools take 3 or 6 only, and see-through goes into the opacity field (SRS-10 FR-1.11).
 
-`src/utils/__tests__/pageParts.test.js` (29 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-02: `npm run test:formal:srs37` (20,000 traces of 30 steps) and `npm run test:formal:srs37:mutants` (the model did not change). **Not run yet:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
+`src/utils/__tests__/pageParts.test.js` (29 tests, among them the pages of AC-15, a screen of 130 layers, 200 random pages and `get-page` on 1,505 layers with the plugin's handler) passes. Run on 2027-01-02: `npm run test:formal:srs37` (20,000 traces of 30 steps) and `npm run test:formal:srs37:mutants` (the model did not change). **Not run at that point:** the part of AC-15 in Penpot with a model, and whether agents read and write the short forms right.
+
+**With a model, in Penpot, 2 January 2027** (part 6.25, test file, `gpt-6-luna`, level low, about $0.22):
+
+- A screen of 135 layers came in one read, 3 of 3 (21,136 to 21,874 characters).
+- A board of 221 layers took 3 reads, 3 of 3.
+- A library colour was copied to a fill and a stroke, 3 of 3, with `api.modifyRectangle` in a script. The direct tool `modify-rectangle` was not tested.
+- Colours of 3 and 6 hex digits were kept; others were refused by our message (SRS-10 FR-1.11).
+- Left, small: shadows and gradients have no such message.
 
 ## 10. Order of work
 

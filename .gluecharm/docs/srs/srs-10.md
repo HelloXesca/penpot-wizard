@@ -376,6 +376,12 @@ Run on 2026-12-19 on design.penpot.app (Penpot 2.20.1), in a new draft file, wit
 - A library colour on text: link, edit of the library colour, replace back to a hex, undo, `promote-to-library` and a text with a fill token, 2 of 2. The replace takes the fill token off, and the result says so.
 - Found in Penpot: a colour that a script sets on a range in the second paragraph of a text is ignored (5 ranges tried, no error).
 
+**FR-12.3 in Penpot, 2 January 2027** (part 6.40, test file):
+
+- A script whose changes Penpot took back is no longer a success, when that happens in the middle of the script and at its end, 2 of 2 each.
+- After a classic tool, the notice comes once in the next turn, and once in a script that follows, 2 of 2 each.
+- Left, small: `get-current-page` shows the sentence twice in one answer. The QuickJS engine does not notice a rollback.
+
 V-1 to V-7 and V-9 can be driven with the SRS-8 E2E harness (`src/e2e/agentRun.js`, `src/e2e/E2EPanel.jsx`) in a dev build.
 
 Run on 2026-12-19 on design.penpot.app with the E2E build of commit a03b550 plus the font fix (`npm run build:e2e`, model `gpt-6.3-astra`), in a new draft file, driving the real agents through the harness's `agent-run` command and checking Penpot's panels in the browser. V-7 prompts (expected tool in brackets): add a library colour [create-library-colors]; rename one [modify-library-color]; add a typography [create-library-typographies]; resize one [modify-library-typography]; list the library [get-library]; create a theme [create-token-theme]; turn a theme on [activate-token-theme]; copy a set [duplicate-tokens-set]; a small design system [create-design-system]; which raw colours could be library colours, no changes [extract-design-system]; promote and link a page's raw colours [promote-to-library]; which libraries can be connected [get-available-libraries]; add two tokens to a set [modify-tokens-set]; rename a theme [modify-token-theme]; delete a theme [delete-token-theme]; a colour group of two [create-library-colors]; a typography scale [create-library-typographies]; change a colour [modify-library-color]; which theme is active [get-tokens-sets]; a set with border-radius and shadow tokens [create-tokens-set].

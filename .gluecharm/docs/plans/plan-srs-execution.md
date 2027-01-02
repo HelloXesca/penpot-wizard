@@ -299,18 +299,22 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
   - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
 
-### State of parts 6.15 and 6.32 to 6.39 (2 January 2027)
+### State of parts 6.15, 6.25, 6.26 and 6.32 to 6.41 (2 January 2027)
 
 | Part | What | SRS | State |
 |---|---|---|---|
 | 6.15 | Moving components, the smaller promise | SRS-36 | Off. The product owner's choice is open: the wizard never deletes a copy by itself (recommended), or it compares the missing things too. Each is one more big repair |
+| 6.25 | A page is read in parts, and a screen in one read | SRS-37 FR-13 | Merged (PR 128). Tried with a model: 135 layers in one read, 221 in 3. Left: shadows and gradients have no message for a refused colour |
+| 6.26 | A script of an agent deletes nothing without asking | SRS-38 | Merged (PR 128). Scripts tried in Penpot; AC-6 is open |
 | 6.32 | A change of colour changes only colour, also shadows | SRS-10 FR-4.4, SRS-37 U-5 | In `develop`, tried in Penpot. 1,980 shapes take 26 to 62 s, once with "Timeout" although all was changed |
 | 6.34 | The layout check reports a cut-off icon or button | SRS-41 | In `develop`. AC-6 passes in Penpot, AC-7 in part. D-1 to D-4 are open |
 | 6.35 | A link to a library colour keeps see-through layers, and reaches text | SRS-10 FR-4.3, FR-4.4 | In `develop`, tried in Penpot |
 | 6.36 | "Quieter" and "stronger" make nothing disappear | SRS-34 FR-10.7 | In `develop`, "quieter" tried on four cards, 2 of 2. The floor of 1.05 stays provisional |
 | 6.37 | Spike: why one undo did not take back a long script | SRS-3 FR-5.5 | Done: Penpot closes an undo block by itself after 20 s |
 | 6.38 | One undo for a long run, and the line that warns against undo | SRS-3 FR-5.5, FR-5.6 | In `develop`, tried in Penpot. Not tried: a hidden tab, 25 × 200. SRS-3 §11, question 6, waits for the product owner |
-| 6.39 | A layer that the agent made lies over a screen but not in it | SRS-42 (branch `docs/srs42-loose-parts`) | SRS for review. Nothing of it is in `develop` |
+| 6.39 | A layer that the agent made lies over a screen but not in it | SRS-42 | Merged (PR 128). In four runs with a model no loose part was left and the advice never came up. A last time measurement follows |
+| 6.40 | A script that Penpot takes back says so | SRS-10 FR-12.3 | Merged (PR 128), tried in Penpot. The QuickJS engine does not notice a rollback |
+| 6.41 | **Replace** never takes a main component out with a part | SRS-26 FR-5.3, AC-12 | Merged (PR 128), tried in Penpot |
 
 ## 5. Trials
 

@@ -3,7 +3,7 @@
 **Document ID:** SRS-42
 **Title:** What the agent is told when a layer it made lies over a screen but not in it
 **Version:** 0.3 (three small repairs of the second review; 0.2: repairs of the review: several Drawers in one turn, advice that every agent can follow, what counts as a screen)
-**Status:** For review. Built and unit tested (§8). AC-8 tried in Penpot. Not yet tried with a model (AC-6, AC-7), and the time of NFR-3 is not measured in Penpot
+**Status:** For review. Built and unit tested (§8). AC-8 tried in Penpot. AC-6 tried with a model in four runs, in which the advice never came up (§8). AC-7 is not tried, and the time of NFR-3 is not measured in Penpot
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts, what belongs to a script), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-8.13, scripts of `build-screens`), SRS-40 (the same way of telling the agent)
@@ -208,4 +208,6 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
   **What is likely still to miss the 50 ms:** 300 and 500 loose parts (7 reads each; 6 or 7 are needed to judge and count them all, D-6). **Not known until measured:** how long `findShapes` itself takes with some hundred boards, and a screen with some hundred boards in it, such as cards and buttons: each board that meets it is asked, about 0.2 ms each by the probe. By default one script makes at most 300 shapes (a setting of an agent can raise it to 3,000), so the reply of one script judges at most that many, and 500 loose parts are a case of several scripts, which `check-layout` judges together.
 - Requests (NFR-2): no instruction or tool description changed; the Designer is at 59,902.
 - Formal (AC-9): `npm run test:formal:srs42`, 20,000 traces of 30 steps, no violation (seed `0x876fcb9e5537e5a4`); `:mutants`, 0 problems. Quint 0.33.0.
-- AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 are open.
+- AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 were open at that point.
+
+**With a model, in Penpot, 2 January 2027** (part 6.39, paid): in four runs no loose part was left. The advice never came up by itself, so it is not proven that a model follows it (AC-6, D-5). AC-7 was not run. A last measurement of the time (NFR-3) is to follow.

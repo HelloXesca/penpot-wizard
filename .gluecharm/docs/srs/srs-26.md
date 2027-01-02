@@ -4,7 +4,7 @@
 **Title:** Find designs that do not reuse what the project already has, warn the user and the agent, and fix them from the finding
 **Version:** 0.4
 **Status:** Draft. Decisions D-1 to D-8 were made by the product owner on 25 December 2026, and D-9 and the points of §8.1 on 29 December 2026 (§8). Part 1 of §11 (agents, FR-6.1 to FR-6.5, and the existing route of FR-6.6) is built (pull request into `develop`, 31 December 2026), part 3 (the fix action contract, R-1 and `link-colour`) on `feat/srs26-part3-contract`, part 4 (the Diagnosis panel and the line under a reply) on `feat/srs26-part4-panel`, and part 6 (the component rules and `replace-with-component`) on `feat/srs26-part6-components`; Parts 3, 4 and 6 were tried in Penpot on 31 December 2026 (§9). Part 6.1 (R-2, weak R-3 matches, R-6 and the button on B-9 findings, with `use-text-style` and `use-token`) is built on `feat/srs26-later`; only the R-4 button of the Later items is not. The trials TR-1 and TR-2 (§7) and the checks of the four items in Penpot were done on 1 January 2027 (§9). Formal models written and checked (§10). Version 0.4 records the trials in Penpot of 30 December 2026 (§7.1): colour links and replacements can have a button, with the conditions listed there. What the trials showed to be wrong is corrected in FR-3.6, FR-3.8, FR-3.9 and FR-5.1 (see below). These corrections follow the trial and were made in the unattended run of 31 December 2026; the product owner has not read the new wording yet.
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 **Author:** drafted by an AI agent for the product owner
 **Repositories:** plugin `penpot-wizard` (rules, finding fields, fix actions, agent instructions); website (rule pages, SRS-20 FR-13)
 **Depends on:** SRS-10 (library and component handlers, the gate), SRS-15 (lint, findings, ignore), SRS-20 (topics, levels, switches), SRS-24 v1.2 (Page check, its groups, "Why it matters", "Ask the agent to fix these"), SRS-19 and SRS-21 (Diagnosis panel). SRS-23 (project search) improves FR-6 and is not required (FR-6.5)
@@ -511,6 +511,15 @@ Tests with a fake Penpot and a test browser (jsdom), the trials TR-1 and TR-2 (�
 - **Repair after the merge (FR-5.2, 1 January 2027):** the link to a style of a connected library was broken. In Penpot `shape.applyTypography` saved the style's id under the open file, where there is no such style (4 of 4); `applyToText` of the style saves the library's id (1 of 1). The fix now uses `applyToText`. Values and undo with it are not measured again (TR-2 used `applyTypography`).
 - The report shows at most 300 Reuse findings. On a page with 1,800 near texts the radius findings filled it and the text style finding did not show; with one board selected it did.
 - **Known limits:** a layer that cannot take a property makes that fix wait the full 3 s before it is answered. A token that arrives after 3 s is an undo step of its own; it is answered as not known when no layer of the click showed one, and as failed when others did (the longest seen is 0.86 s). A change by the user during the wait shares the undo step of the fix. A panel closed or reloaded during the wait can leave the undo block open (above). With a selection, when the reading time cuts the search of the page for token types (FR-1.2), the token hint of such a type is missing and nothing says so.
+
+### Results of part 6.41 (a part that holds a main component), 2 January 2027
+
+In Penpot, test file, no model.
+
+- **AC-12:** a part that holds a main component has no **Replace** button, in 5 of 5 files.
+- A part made a main component while the preview was open: nothing was replaced, 2 of 2.
+- A normal **Replace** and one Cmd+Z: 2 of 2.
+- On an older build the component was really lost (seen once), and one Cmd+Z brought it back.
 
 ## 10. Formal verification
 
