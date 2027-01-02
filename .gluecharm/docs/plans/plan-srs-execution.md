@@ -319,10 +319,10 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
 | 6.41 | **Replace** never takes a main component out with a part | SRS-26 FR-5.3, AC-12 | Merged (PR 128), tried in Penpot |
 | 6.42 | Spike: an agent that may not delete by script asks for it with a tool | SRS-38 FR-5 | Done |
 | 6.43 | The two directors have the delete tools, and a no holds for the whole message | SRS-38 FR-5 | Merged (PR 129, 130), tried in Penpot |
-| 6.44 | After a cut run the plugin waits before it writes, and the panel says when work is not saved yet | SRS-37 FR-5.3, FR-5.5 | In test |
-| 6.45 | A change that moves a part off its screen is said at once | SRS-43 | SRS written, not built. D-1 to D-4 are open |
-| 6.46 | A new screen never goes over an existing one. After 6.45 | SRS-44 | SRS written, not built. D-1 to D-5 are open |
-| 6.47 | Closing the plugin shows no error | SRS-45 | SRS written, not built. D-1 to D-5 are open |
+| 6.44 | After a cut run the plugin waits before it writes, and the panel says when work is not saved yet | SRS-37 FR-5.3, FR-5.5 | Merged (PR 131), tried in Penpot |
+| 6.45 | A change that moves a part off its screen is said at once | SRS-43 | Merged (PR 131), tried in Penpot. D-1 to D-4 follow the recommendation |
+| 6.46 | A new screen never goes over an existing one. After 6.45 | SRS-44 | Merged (PR 131), tried in Penpot. D-1 to D-5 follow the recommendation |
+| 6.47 | Closing the plugin shows no error | SRS-45 | Merged (PR 131), tried in Penpot. D-5 is open for the owner |
 
 ## 5. Trials
 

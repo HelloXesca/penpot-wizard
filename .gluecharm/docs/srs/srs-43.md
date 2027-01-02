@@ -3,7 +3,7 @@
 **Document ID:** SRS-43
 **Title:** What the agent is told when its change leaves a part wholly outside the screen that holds it
 **Version:** 0.2
-**Status:** For review. Built (part 6.45). A first trial in Penpot found a fault with thin lines, which is repaired (§8); the repair is not yet tried in Penpot. The formal model passes (§6)
+**Status:** For review. Built (part 6.45) and tried in Penpot (§8). The time limit for a script (NFR-3) is not settled. The formal model passes (§6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-6.2, size of a request), SRS-40 and SRS-42 (the same way of telling the agent)
@@ -156,10 +156,16 @@ One part (6.45), no spike: the cause is proven. First the rule as one function, 
 
 **Known misses:** the group tool that is given another board as parent together with a place outside it says nothing. A script that makes a board off the screen and moves a visible old layer into it with `appendChild` says nothing either.
 
-**After the second review:** whether a new group holds an old layer is asked only for a layer that is off its screen, so the contents of new groups are not walked otherwise, and a layer that cannot be read breaks no run. The times of NFR-3 are not measured.
+**After the second review:** whether a new group holds an old layer is asked only for a layer that is off its screen, so the contents of new groups are not walked otherwise, and a layer that cannot be read breaks no run.
 
 **With part 6.46** (same files): the SRS-43 model was run again, no violation (seed `0x622ef53653cc9187`), mutants 0 problems.
 
 **Found in Penpot and repaired (2 January 2027):** a thin line that was plainly on the screen was named as wholly outside, and the agent drew the icon again. The rule asked for more than 0.5 px of shared width and height, and the line is thinner than that. Now no more than half of the part is asked for (FR-2.2). 13 unit tests in `offScreen.test.js`, 57 in all: 7 of them fail without the repair. `plugin.js` 408,571 bytes, 1,029 free. The model has no thickness, so it does not cover this.
 
-**Not done:** AC-6 and AC-7 are not complete in Penpot with this build, so the times of NFR-3 are not measured.
+**In Penpot 2.20.2, 2 January 2027:**
+
+- **AC-7, no model, 3 rounds:** all named that should be: the call of §1 by tool and by script in both engines, a group with one child, a new rectangle at y 1567, a script that fails after the move and one that runs out of time, the group tool with a place off the screen, a card that cuts its text, a turned part. The hint gave the right place each time. Quiet: parked parts, a carousel, a turned part partly inside, a whole screen drawn by one script. Thin lines: quiet when they are on the screen, named when they are really outside.
+- **AC-6, `gpt-6-luna` Low, 6 runs:** in 3 the agent moved the part off the screen, was told, and put it back at the exact place, 3 of 3. In the other 3 it did not make the mistake.
+- **The group tool** with a place off the screen names the shapes in the group, not the group.
+
+**Times of NFR-3** (two rounds against the build before, medians): a tool call costs no more that could be measured. A script that moves 299 parts: 14 and 94 ms more in the second round, 362 and 645 ms more in the first, when other programs loaded the computer more; **so the 100 ms are not settled.** 2,030 parts in one script: 14.4 s against 16.0 s in the second round; in the first it ran once into the limit of 20 s.
