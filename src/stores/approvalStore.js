@@ -166,7 +166,8 @@ export function withApproval(toolId, execute) {
       // no new keys: what was not declined stays open
       for (const { what } of earlier) noteDeclined(what);
       const no = [...layer, ...objects].filter((o) => said.has(o.key)).map((o) => o.name);
-      const others = objects.filter((o) => !said.has(o.key)).map((o) => o.name);
+      // only tokens can be asked for one by one: a component goes with what its original holds
+      const others = toolId === 'modify-tokens-set' ? objects.filter((o) => !said.has(o.key)).map((o) => o.name) : [];
       return { success: false, message: declinedBeforeMessage(no, others), payload: { declined: true } };
     }
     const approved = await requestApproval({
