@@ -94,7 +94,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 | D-2 | Remove it after a failed script, for all agents, as FR-8.13 does? | No. Other agents draw several screens or change old ones, and what they left may be the only copy of a part whose old version is gone | Open |
 | D-3 | Name a loose **board** that lies inside a screen? | Not now. A dialog drawn over a screen for a prototype is such a board, and it is right. **The price is real:** cards and buttons are often boards, and so are most copies of components. A Button or Card that an agent places over a screen and forgets to put in is **never named**. The three runs of §1 had no such case. Look again if the tries show one | Open |
 | D-4 | Error or warning in `check-layout`? | Warning, as in SRS-41 D-1: code cannot see whether it is meant, and agents must repair every error | Open |
-| D-6 | NFR-3 is missed with very many loose parts in one go (300: 71 to 82 ms measured). Accept about 80 ms, or judge only the first 100? | Accept it: it is rare, and it stands beside about 7 s of drawing. Judging only 100 would change the count of the rest | Open |
+| D-6 | NFR-3 is missed with very many loose parts in one go (measured: 300 parts 71 to 82 ms, 500 parts 124 to 143 ms). Accept about 80 and 140 ms, or judge only the first 100? | Accept it: it is rare, and it stands beside about 7 s of drawing. Judging only 100 would change the count of the rest | Open |
 | D-5 | If the agent passes over the advice, a line in the chat for the user? | Not now. First count in AC-6 how often that happens. If it does, add the line in the way of SRS-40 FR-3.2 | Open |
 
 **Also weighed:** a stricter sentence in the guide for scripts. The guide says it already, and there is no room (NFR-2).
