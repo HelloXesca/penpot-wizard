@@ -46,6 +46,27 @@ describe('SRS-37 FR-5.3: the wait after a cut run', () => {
     expect(store.writesHeld()).toBe(true)
   })
 
+  it('after a Stop a write of the turn that starts late is refused, a write of the panel waits', async () => {
+    const { requestUserStop, resetUserStop } = await import('../streamingMessageStore')
+    store.beginCutWait(12000)
+    requestUserStop()
+    expect(await store.holdWrite()).toBe(false)
+    const panel = store.holdWrite(undefined, true)
+    await pass(12000)
+    expect(await panel).toBe(true)
+    // the wait is over: nothing is refused
+    expect(await store.holdWrite()).toBe(true)
+    await load()
+    store.beginCutWait(12000)
+    const streaming = await import('../streamingMessageStore')
+    streaming.requestUserStop()
+    streaming.resetUserStop() // a new message
+    const next = store.holdWrite()
+    await pass(12000)
+    expect(await next).toBe(true)
+    resetUserStop()
+  })
+
   it('a Stop of the user drops a held write', async () => {
     const { requestUserStop } = await import('../streamingMessageStore')
     store.beginCutWait(12000)
@@ -128,11 +149,13 @@ describe('SRS-37 FR-5.5: "not saved yet"', () => {
     }
   })
 
-  it('a new run 3.5 s after the end keeps a line that still shows', async () => {
+  it('a new run after a gap of 3.5 s takes the old line away, and shows again after 10 s', async () => {
     await write(11000)
     await pass(3500)
+    expect(unsaved()).toBe(true)
     const end = store.beginFileChange()
-    await pass(30000)
+    expect(unsaved()).toBe(false)
+    await pass(10000)
     expect(unsaved()).toBe(true)
     end()
     await pass(4000)

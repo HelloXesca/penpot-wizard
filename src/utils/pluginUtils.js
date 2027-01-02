@@ -15,9 +15,9 @@ const LONG_WRITES = new Set([
   'CREATE_LIBRARY_COLORS', 'CREATE_LIBRARY_TYPOGRAPHIES', 'CONNECT_LIBRARY',
 ].map((name) => ClientQueryType[name]));
 
-// SRS-37 FR-5.3: after a cut run only these are sent at once: reads, and calls that end something. Anything else
+// SRS-37 FR-5.3: after a cut run only these are sent at once: reads, moves of the view, and calls that end something. Anything else
 // waits, so a type that is new or forgotten here only waits.
-export const PASS = /^(?:(?:GET|READ|LIST|EXPORT|TURN|E2E)_.*|PAGE_SUMMARY|SCRIPT_(?:CAPS|ABORT|END|MADE)|PLAN_SETTLE|CHECK_FIX|CHECK_LAYOUT|RENDER_PREVIEW|LINT_DESIGN|LOOK_AT|GENERATE_CODE|VALIDATE_FILE|EXTRACT_DESIGN_SYSTEM)$/;
+export const PASS = /^(?:(?:GET|READ|LIST|EXPORT|TURN|E2E)_.*|PAGE_SUMMARY|SCRIPT_(?:CAPS|ABORT|END|MADE)|PLAN_SETTLE|CHECK_FIX|CHECK_LAYOUT|RENDER_PREVIEW|LINT_DESIGN|LOOK_AT|GENERATE_CODE|VALIDATE_FILE|EXTRACT_DESIGN_SYSTEM|FOCUS_SHAPES|OPEN_PAGE)$/;
 
 const STOPPED = { success: false, message: 'Stopped before anything was written.', payload: { error: 'stopped', notSent: true } };
 
@@ -56,7 +56,7 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
   }
 
   // Before any time limit starts. With no wait the request is posted in the same tick
-  if (writesHeld() && !PASS.test(type) && !(await holdWrite())) return STOPPED;
+  if (writesHeld() && !PASS.test(type) && !(await holdWrite(undefined, payload?.fromPanel))) return STOPPED;
 
   let changed;
   try {

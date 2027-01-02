@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { sendMessageToPlugin, PASS } from '../pluginUtils'
-import { beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
+import { allowTurnWrites, beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
 import { API10_HANDLERS } from '@/plugin/api10'
 import { LEGACY_GATE } from '@/plugin/api10/legacyGate'
 
@@ -72,7 +72,7 @@ describe('SRS-37 FR-5.3: writes wait after a cut run', () => {
     beginCutWait(25000)
     let answer
     sendMessageToPlugin('REPLACE_COLOR', {}).then((r) => { answer = r })
-    const reads = ['GET_COLORS', 'SCRIPT_ABORT', 'SCRIPT_END', 'TURN_BEGIN', 'E2E_TRIALS']
+    const reads = ['FOCUS_SHAPES', 'OPEN_PAGE', 'GET_COLORS', 'SCRIPT_ABORT', 'SCRIPT_END', 'TURN_BEGIN', 'E2E_TRIALS']
     reads.forEach((type) => sendMessageToPlugin(type, {}))
     expect(posted(spy)).toEqual(reads)
     await vi.advanceTimersByTimeAsync(24999)
@@ -90,11 +90,25 @@ describe('SRS-37 FR-5.3: writes wait after a cut run', () => {
     vi.useFakeTimers()
     const spy = mockParent(null)
     beginCutWait(10000)
+    allowTurnWrites()
     const held = sendMessageToPlugin('MOVE_END', {})
     stopHeldWrites()
     expect(await held).toMatchObject({ success: false, payload: { notSent: true } })
     await vi.advanceTimersByTimeAsync(60000)
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('an image that arrives after Stop is not added, a write of the panel still goes after the wait', async () => {
+    vi.useFakeTimers()
+    const spy = mockParent(null)
+    beginCutWait(10000)
+    stopHeldWrites()
+    expect(await sendMessageToPlugin('ADD_IMAGE', {})).toMatchObject({ success: false, payload: { notSent: true } })
+    sendMessageToPlugin('SAVE_FILE_SKILL', { fromPanel: true })
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(posted(spy)).toEqual(['SAVE_FILE_SKILL'])
+    allowTurnWrites()
+    await vi.advanceTimersByTimeAsync(60000)
   })
 
   it('with no wait the request is posted in the same tick', () => {

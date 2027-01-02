@@ -28,6 +28,7 @@ function writingStarts() {
   if (!streak) {
     streak = true
     due = false
+    $unsaved.set(false) // Penpot saved in the gap: the line of the writes before it is over
     // A write that has just ended in time says nothing: the line comes if another follows within the gap
     showTimer = setTimeout(() => {
       due = true
@@ -84,6 +85,7 @@ export const CUT_WAIT_MS = 25000
 /** The seconds the line names, fixed once; 0 when nothing waits. */
 export const $cutWait = atom(0)
 const waiting = new Set()
+let turnStopped = false // a Stop, until the next turn starts
 const resolveWaiting = (go) => {
   for (const done of [...waiting]) done(go)
 }
@@ -100,10 +102,12 @@ export function beginCutWait(ms) {
 
 export const writesHeld = () => $cutWait.get() > 0
 
-/** Resolves true when the write may be sent, false when it was stopped. */
-export function holdWrite(signal) {
+/** Resolves true when the write may be sent, false when it was stopped. A write of the panel is not one of a turn. */
+export function holdWrite(signal, fromPanel = false) {
   if (signal?.aborted) return Promise.resolve(false)
   if (!writesHeld()) return Promise.resolve(true)
+  // A write of a stopped turn that starts only now (an image that arrives late) must not go out after the wait
+  if (turnStopped && !fromPanel) return Promise.resolve(false)
   return new Promise((resolve) => {
     const done = (go) => {
       waiting.delete(done)
@@ -116,8 +120,15 @@ export function holdWrite(signal) {
   })
 }
 
-/** Stop: what waits is dropped. The wait goes on for later writes. */
-export const stopHeldWrites = () => resolveWaiting(false)
+/** Stop: what waits is dropped, and what the stopped turn starts later too. The wait goes on. */
+export const stopHeldWrites = () => {
+  turnStopped = true
+  resolveWaiting(false)
+}
+/** A new turn starts. */
+export const allowTurnWrites = () => {
+  turnStopped = false
+}
 
 // The plugin says in the panel's address how long is left
 if (typeof window !== 'undefined') beginCutWait(new URLSearchParams(window.location.search).get('cut'))

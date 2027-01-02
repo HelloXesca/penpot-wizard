@@ -17,7 +17,7 @@ import { ERROR_TYPES } from '../errorFormat'
 import { DEFAULT_LIMITS, LIMIT_BOUNDS } from '../config'
 import { createFakePenpot } from '../testing/fakePenpotApi'
 import { createScriptRunner } from '@/plugin/script/scriptRunner'
-import { beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
+import { allowTurnWrites, beginCutWait, stopHeldWrites } from '@/stores/fileChangeStore'
 import {
   normalizeScriptOutput, formatStats, getFallbackNotice, isAborted, truncateResult, truncateLogs, buildCodeFrame,
 } from '@/components/Chat/ChatMessages/ToolCallDetails/scriptCallHelpers'
@@ -586,7 +586,10 @@ describe('runScript + real scriptRunner (WP-1.6 alignment)', () => {
 })
 
 describe('SRS-37 FR-5.3: a script after a cut run', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    allowTurnWrites()
+    vi.useRealTimers()
+  })
   const start = (engine, extra = {}) => runScript({ code: 'return 1', deps: { engines: [engine], debug() {} }, ...extra })
 
   it('reaches the engine only when the wait is over, with its full limit', async () => {

@@ -15,6 +15,8 @@ module srs37_cut_run_base {
   const G_OWN: bool        // only the mark of this tab and file is read
   const G_UNMARK: bool     // the mark goes when the last block closes
   const G_STOP: bool       // Stop drops what waits
+  const G_LATE: bool       // a write of the stopped turn that is asked during the wait is refused
+  const G_FRESH: bool      // a write after a gap of 3 s starts with the line off
   const G_TELL: bool       // after 10 s of writing without a 3 s gap the line is on
   const G_GOES: bool       // 4 s after the last write the line is off
 
@@ -112,7 +114,9 @@ module srs37_cut_run_base {
     val asks = n == askAt
     val waiting = held or asks
     val stops = n == stopAt and waiting and n < restartAt + startedNow.wait
-    val dropped = stops and G_STOP
+    // Stop was pressed before the write was asked: the turn's write starts late
+    val late = asks and stopAt >= restartAt and stopAt < n and n < restartAt + startedNow.wait
+    val dropped = (stops and G_STOP) or (late and G_LATE)
     val sends = waiting and not(dropped) and n >= restartAt + startedNow.wait
     // saving
     val writes = runsAt(n, runs)
@@ -129,6 +133,7 @@ module srs37_cut_run_base {
     val lineNow =
       if (G_GOES and not(writes) and n - endedNow >= 4) false
       else if (G_TELL and writes and dueNow) true
+      else if (G_FRESH and newStreak) false
       else line
     val unsavedNow =
       if (writes and not(unsaved.on)) { on: true, since: n }
@@ -142,7 +147,7 @@ module srs37_cut_run_base {
       started' = startedNow,
       held' = (waiting and not(dropped) and not(sends)),
       sent' = (sent or sends),
-      stopped' = (stopped or stops),
+      stopped' = (stopped or stops or late),
       bad' = (bad or (sends and openNow and not(alive))),
       writing' = writes, streak' = streakNow, due' = dueNow, endedAt' = endedNow,
       unsaved' = unsavedNow, line' = lineNow, lineSeen' = (lineSeen or lineNow),
@@ -159,10 +164,12 @@ module srs37_cut_run_base {
   val stop_holds = not(stopped and sent)
   // FR-5.5: work that we have kept unsaved for more than 10 s while we write is told
   val told_when_unsaved = (writing and unsaved.on and t - unsaved.since > 10) implies line
+  // FR-5.5: the line of writes that a save is behind does not stay on the next writes
+  val line_is_current = (writing and line) implies t - unsaved.since >= 10
   // FR-5.5: 4 s after the last write the line is off
   val line_goes = (not(writing) and t - endedAt >= 4) implies not(line)
 
-  val all_inv = and { no_stale_write, wait_ends, waits_only_after_cut, stop_holds, told_when_unsaved, line_goes }
+  val all_inv = and { no_stale_write, wait_ends, waits_only_after_cut, stop_holds, told_when_unsaved, line_is_current, line_goes }
 
   // witnesses: each must be violated, which shows that the state is reached
   val w_cut = not(started.done and started.cutOpen and started.wait > 0)
@@ -170,37 +177,44 @@ module srs37_cut_run_base {
   val w_stopped = not(stopped)
   val w_future = not(started.setBack and started.wait == WAIT and t >= restartAt + WAIT)
   val w_other = not(started.done and started.wait == 0 and not(mark.has))   // B's mark was there and this tab did not wait
+  val w_late = not(stopped and stopAt < askAt)            // a write that started after Stop was asked during the wait
   val w_unsaved = not(line)
   val w_saved = not(lineSeen and not(line))
 }
 
 module srs37_cut_run {
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_no_mark { // no_stale_write
-  import srs37_cut_run_base(G_MARK = false, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = false, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_no_wait { // no_stale_write
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = false, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = false, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_first_open_time { // no_stale_write
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = false, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = false, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_future_mark { // wait_ends
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = false, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = false, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_any_mark { // waits_only_after_cut
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = false, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = false, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_mark_stays { // waits_only_after_cut
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = false, G_STOP = true, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = false, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_stop_ignored { // stop_holds
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = false, G_TELL = true, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = false, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = true).*
 }
 module mut_silent { // told_when_unsaved
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = false, G_GOES = true).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = false, G_GOES = true).*
 }
 module mut_line_stays { // line_goes
-  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_TELL = true, G_GOES = false).*
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = true, G_TELL = true, G_GOES = false).*
+}
+module mut_late_write { // stop_holds
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = false, G_FRESH = true, G_TELL = true, G_GOES = true).*
+}
+module mut_old_line { // line_is_current
+  import srs37_cut_run_base(G_MARK = true, G_WAIT = true, G_BEAT_TIME = true, G_CLAMP = true, G_OWN = true, G_UNMARK = true, G_STOP = true, G_LATE = true, G_FRESH = false, G_TELL = true, G_GOES = true).*
 }

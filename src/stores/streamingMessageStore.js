@@ -1,5 +1,5 @@
 import { atom, computed } from 'nanostores';
-import { stopHeldWrites } from './fileChangeStore';
+import { allowTurnWrites, stopHeldWrites } from './fileChangeStore';
 
 /**
  * Store for the streaming message (V2)
@@ -355,6 +355,7 @@ export const isUserStopRequested = () => userStopRequested;
 /** Called when a new turn starts. */
 export const resetUserStop = () => {
   userStopRequested = false;
+  allowTurnWrites();
 };
 
 /**
