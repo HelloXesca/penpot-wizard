@@ -238,10 +238,60 @@ const sameOpacity = (before, after, property) => opacities(before, property)
   .every((a) => opacities(after, property).every((b) => Math.abs(a - b) < 0.005));
 
 const OTHER_OPACITY = 'its opacity would change';
+const CANNOT_CHANGE = 'this colour property cannot be changed by the tool';
 const opacitySentence = (skipped) => {
   const n = skipped.filter((s) => s.reason === OTHER_OPACITY).length;
   return n ? `${n} fill(s) or stroke(s) were not changed: their opacity is not that of the new colour, and it would change.` : '';
 };
+
+/**
+ * SRS-10 FR-4.4: Penpot lists the fills of a text as "content", numbered inside one stretch of the text, so they are
+ * found by their colour and not by that number. Writes each stretch that holds one of the entries and reads it back;
+ * the other fills and stretches stay. Returns { written: entries, skipped: [[entry, reason]] }.
+ */
+function rewriteText(shape, entries, { fill, check }, reread) {
+  const whole = shape.fills !== 'mixed';
+  if (!whole && typeof shape.getRange !== 'function') return { written: [], skipped: entries.map((e) => [e, CANNOT_CHANGE]) };
+  const found = new Set();
+  const seeThrough = new Set();
+  const written = new Set();
+  const writes = [];
+  for (const run of whole ? [{ fills: shape.fills }] : textRuns(shape)) {
+    const fills = Array.from(run.fills ?? []).map((f) => ({ ...f }));
+    const here = [];
+    for (const [index, paint] of fills.entries()) {
+      const entry = entries.find((e) => stillHolds(paint, 'fill', e));
+      if (!entry) continue;
+      found.add(entry);
+      const next = fill(paint, entry);
+      if (!sameOpacity(paint, next, 'fill')) {
+        seeThrough.add(entry);
+        continue;
+      }
+      fills[index] = next;
+      here.push({ index, entry });
+      written.add(entry);
+    }
+    if (!here.length) continue;
+    if (whole) shape.fills = fills;
+    else shape.getRange(run.start, run.end).fills = fills;
+    writes.push({ run, here });
+  }
+  const after = writes.length ? reread() : null;
+  for (const { run, here } of writes) {
+    const now = whole ? after.fills : after.getRange(run.start, run.end).fills;
+    if (!here.every(({ index, entry }) => now?.[index] && check(now[index], 'fill', entry))) {
+      throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
+    }
+  }
+  return {
+    written: [...written],
+    skipped: [
+      ...entries.filter((e) => !found.has(e)).map((e) => [e, 'its colour was changed while the tool ran']),
+      ...[...seeThrough].map((e) => [e, OTHER_OPACITY]),
+    ],
+  };
+}
 
 /**
  * Rewrites the fills and strokes named by shapesColors entries (property, index), shape by shape,
@@ -254,9 +304,11 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
   const byShape = new Map();
   for (const e of entries) for (const i of e.shapesInfo) {
     if (!byShape.has(i.shapeId)) byShape.set(i.shapeId, []);
-    // each place once: Penpot can list it more than once, as for two paragraphs of one colour
+    // each place once: Penpot can list it more than once, as for two paragraphs of one colour. The index of a text's
+    // fill counts inside one stretch, so two colours of a text can share it.
     const places = byShape.get(i.shapeId);
-    if (!places.some((p) => p.property === i.property && p.index === i.index)) places.push({ ...i, entry: e });
+    const same = (p) => p.property === i.property && (i.property === 'content' ? p.entry === e : p.index === i.index);
+    if (!places.some(same)) places.push({ ...i, entry: e });
   }
   const skipped = [];
   const changed = [];
@@ -278,10 +330,10 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
     const written = [];
     const of = ({ color, opacity }) => (color ? { color, opacity } : {});
     const skip = (i, reason) => skipped.push({ shapeId, name: shape.name, property: i.property, ...of(i.entry), reason });
-    for (const i of infos) {
+    for (const i of infos.filter((x) => x.property !== 'content')) {
       const paint = i.property === 'fill' ? fills?.[i.index] : i.property === 'stroke' ? strokes[i.index] : null;
       if (!paint) {
-        skip(i, 'this colour property cannot be changed by the tool');
+        skip(i, CANNOT_CHANGE);
         continue;
       }
       if (!stillHolds(paint, i.property, i.entry)) {
@@ -304,15 +356,19 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
     }
     if (touchedFills) shape.fills = fills;
     if (touchedStrokes) shape.strokes = strokes;
-    if (touchedFills || touchedStrokes) {
+    const content = infos.filter((x) => x.property === 'content').map((x) => x.entry);
+    const text = content.length ? rewriteText(shape, content, { fill, check }, () => page.getShapeById(shapeId)) : null;
+    for (const [entry, reason] of text?.skipped ?? []) skip({ property: 'fill', entry }, reason);
+    const inText = text?.written ?? [];
+    if (touchedFills || touchedStrokes || inText.length) {
       const after = page.getShapeById(shapeId);
       for (const i of written) {
         const item = i.property === 'fill' ? (Array.isArray(after.fills) ? after.fills[i.index] : null) : after.strokes?.[i.index];
         if (item !== undefined && !check(item, i.property, i.entry)) throw new Error(`Penpot did not apply the colour change to "${shape.name}"`);
       }
       changed.push(shapeId);
-      done.push(...written.map((i) => ({ shapeId, entry: i.entry })));
-      wrote?.(after, tokens, { fills: touchedFills, strokes: touchedStrokes });
+      done.push(...[...written.map((i) => i.entry), ...inText].map((entry) => ({ shapeId, entry })));
+      wrote?.(after, tokens, { fills: touchedFills || inText.length > 0, strokes: touchedStrokes });
     }
   }
   return { changedShapeIds: changed, written: done, skipped, left };
@@ -509,7 +565,7 @@ export async function handleReplaceColor(payload, ctx) {
         }
         const done = recolourShape(shape, from.hex, to.hex, listed.has(shapeId));
         if (!done) {
-          result.skipped.push({ shapeId, name: shape.name, reason: 'this colour property cannot be changed by the tool' });
+          result.skipped.push({ shapeId, name: shape.name, reason: CANNOT_CHANGE });
           continue;
         }
         const fresh = page.getShapeById(shapeId);

@@ -1106,16 +1106,21 @@ export function createFakePenpot10(options = {}) {
     shapesColors(shapes) {
       const map = new Map();
       walk(shapes, (r) => {
-        (r.charFills ? r.charFills.flat() : r.fills ?? []).forEach((f, index) => {
+        // as real Penpot: the fills of a text are "content", once for each stretch, numbered inside it
+        const stretches = r.charFills
+          ? r.charFills.filter((f, i) => JSON.stringify(f) !== JSON.stringify(r.charFills[i - 1]))
+          : [Array.isArray(r.fills) ? r.fills : []];
+        const property = r.type === 'text' ? 'content' : 'fill';
+        stretches.flatMap((fills) => fills.map((f, index) => [f, index])).forEach(([f, index]) => {
           if (f.fillColorGradient) {
             const key = JSON.stringify(f.fillColorGradient);
             if (!map.has(key)) map.set(key, { gradient: f.fillColorGradient, opacity: f.fillOpacity ?? 1, shapesInfo: [] });
-            map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+            map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
           }
           if (!f.fillColor) return;
           const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
           if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
-          map.get(key).shapesInfo.push({ property: 'fill', index, shapeId: r.id });
+          map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
         });
         (r.strokes ?? []).forEach((s, index) => {
           if (!s.strokeColor) return;

@@ -521,3 +521,98 @@ describe('SRS-10 FR-4.5: a scope that is given and names nothing is refused', ()
     expect(r.payload.changed).toBe(1)
   })
 })
+
+describe('SRS-10 FR-4.4: replace-color and a library colour on text', () => {
+  const HEX = '#8B6CF6'
+  const colour = (hex, opacity = 1) => {
+    const c = fake.penpot.library.local.createColor()
+    c.color = hex
+    c.opacity = opacity
+    return c
+  }
+  const raw = (s) => fake.record(s.id)
+  const text = (fills) => Object.assign(fake.penpot.createText('abcd'), { fills })
+  const mixed = (chars) => {
+    const t = fake.penpot.createText('abcd')
+    Object.assign(raw(t), { fills: 'mixed', charFills: chars })
+    return t
+  }
+  const call = (from, to) => runGated(Q.REPLACE_COLOR, { from, to },
+    designSystemHandlers[Q.REPLACE_COLOR].run, designSystemHandlers[Q.REPLACE_COLOR].gate)
+  const linkOf = (fills) => fills.map((f) => f.fillColorRefId ?? null)
+
+  it('the fills of a text are listed as "content", as Penpot lists them', () => {
+    const t = text([{ fillColor: HEX }])
+    expect(fake.penpot.shapesColors([t])[0].shapesInfo).toEqual([{ property: 'content', index: 0, shapeId: t.id }])
+  })
+
+  it('a text of one colour is linked, and the count says so', async () => {
+    const c = colour('#2F7D73')
+    const t = text([{ fillColor: HEX, fillOpacity: 1 }])
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success, r.message).toBe(true)
+    expect(r.message).toContain('on 1 shape(s)')
+    expect(r.message).not.toContain('skipped')
+    expect(raw(t).fills[0]).toMatchObject({ fillColor: '#2F7D73', fillColorRefId: c.id })
+    expect(fake.history.open).toBe(0)
+    expect(fake.history.loose).toBe(0)
+  })
+
+  it('only the stretches of that colour are linked; gradients, pictures and other colours stay', async () => {
+    const c = colour('#2F7D73')
+    const old = [{ fillColor: HEX }]
+    const other = [{ fillColor: '#000000' }]
+    const rest = [{ fillColorGradient: { type: 'linear', stops: [{ color: HEX, offset: 0 }] } }, { fillImage: { id: 'i' } }]
+    const t = mixed([other, old, old, rest])
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.payload.changed).toBe(1)
+    const chars = raw(t).charFills
+    expect(chars.map(linkOf)).toEqual([[null], [c.id], [c.id], [null, null]])
+    expect(chars[0]).toEqual(other)
+    expect(chars[3]).toEqual(rest)
+    expect(fake.calls.filter((x) => x === 'textRange.fills')).toHaveLength(1)
+  })
+
+  it('a see-through stretch stays and is counted once, and the solid one is linked', async () => {
+    const c = colour(HEX)
+    const solid = [{ fillColor: HEX }]
+    const faint = [{ fillColor: HEX, fillOpacity: 0.12 }]
+    const t = mixed([faint, solid, faint, solid])
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.changed).toBe(1)
+    expect(r.message).toContain('1 fill(s) or stroke(s) were not changed')
+    expect(raw(t).charFills[0]).toEqual(faint)
+    expect(raw(t).charFills[1][0].fillColorRefId).toBe(c.id)
+  })
+
+  it('a linked text goes back to a hex colour, and from one library colour to another', async () => {
+    const a = colour(HEX)
+    const b = colour('#2F7D73')
+    const t = text([{ fillColor: HEX, fillOpacity: 1, fillColorRefId: a.id, fillColorRefFile: a.fileId }])
+    await call({ libraryColorId: a.id }, { libraryColorId: b.id })
+    expect(raw(t).fills[0].fillColorRefId).toBe(b.id)
+    await call({ libraryColorId: b.id }, { hex: '#101010' })
+    expect(raw(t).fills).toEqual([{ fillColor: '#101010', fillOpacity: 1 }])
+  })
+
+  it('a write that Penpot ignores on a text is reported', async () => {
+    const c = colour('#2F7D73')
+    const t = text([{ fillColor: HEX }])
+    Object.defineProperty(raw(t), 'fills', { get: () => [{ fillColor: HEX }], set: () => {}, enumerable: true })
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success).toBe(false)
+    expect(r.message).toContain('Penpot did not apply')
+  })
+
+  it('promote-to-library links two colours of one text, each to its own', async () => {
+    const t = mixed([[{ fillColor: HEX }], [{ fillColor: HEX }], [{ fillColor: '#101010' }], [{ fillColor: '#101010' }]])
+    const r = await runGated(Q.PROMOTE_TO_LIBRARY, { colors: [{ color: HEX, name: 'Accent' }, { color: '#101010', name: 'Ink' }] },
+      designSystemHandlers[Q.PROMOTE_TO_LIBRARY].run, designSystemHandlers[Q.PROMOTE_TO_LIBRARY].gate)
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.colors.map((x) => x.linkedShapes)).toEqual([1, 1])
+    const ids = r.payload.colors.map((x) => x.id)
+    expect(raw(t).charFills.map(linkOf)).toEqual([[ids[0]], [ids[0]], [ids[1]], [ids[1]]])
+    expect(r.payload.changedShapes).toBe(1)
+  })
+})

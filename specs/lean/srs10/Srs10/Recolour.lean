@@ -1,5 +1,5 @@
 /-! SRS-10 FR-4.4 and FR-4.5: which paints a colour change may write, and which scopes are taken.
-Code: `sameOpacity`, `rewriteEntries` and `resolveScope` in `src/plugin/api10/designSystem.js`.
+Code: `sameOpacity`, `rewriteEntries`, `rewriteText` and `resolveScope` in `src/plugin/api10/designSystem.js`.
 Opacities are in thousandths; a paint has one for each stop of its gradient, else one. -/
 
 namespace Srs10
@@ -23,6 +23,44 @@ theorem opacity_never_new (old new : List Nat) (h : old ≠ []) : ∀ b ∈ writ
       have := same.1 b hb
       exact this ▸ List.mem_cons_self
   · exact hb
+
+/-- A fill of a text. `link` is the library colour it follows. -/
+structure Paint where
+  colour : Nat
+  opacity : Nat
+  link : Option Nat
+  deriving DecidableEq
+
+/-- What is written for one fill when `colour`, not linked, is replaced by the library paint `new`. -/
+def relink (colour : Nat) (new p : Paint) : Paint :=
+  if p.colour = colour ∧ p.link = none ∧ p.opacity = new.opacity then new else p
+
+/-- A text: the fills of each of its stretches. -/
+def relinkText (colour : Nat) (new : Paint) (text : List (List Paint)) : List (List Paint) :=
+  text.map (·.map (relink colour new))
+
+/-- FR-4.4: no stretch and no fill of a text is added or removed. -/
+theorem text_keeps_stretches (c : Nat) (new : Paint) (t : List (List Paint)) :
+    (relinkText c new t).map List.length = t.map List.length := by
+  simp [relinkText, Function.comp_def]
+
+/-- FR-4.4: a fill of another colour, or linked already, stays as it is. -/
+theorem other_paints_stay (c : Nat) (new p : Paint) (h : p.colour ≠ c ∨ p.link ≠ none) : relink c new p = p := by
+  unfold relink
+  split
+  · rename_i same
+    rcases h with h | h
+    · exact absurd same.1 h
+    · exact absurd same.2.1 h
+  · rfl
+
+/-- FR-4.4: no fill of a text changes its opacity. -/
+theorem text_opacity_unchanged (c : Nat) (new p : Paint) : (relink c new p).opacity = p.opacity := by
+  unfold relink
+  split
+  · rename_i same
+    exact same.2.2.symm
+  · rfl
 
 structure Scope where
   unknownKey : Bool
