@@ -12,7 +12,7 @@ import { scriptableTools } from '@/assets/tools/scriptableTools'
 import { buildAgentRuntime, withSkillTools } from '@/stores/agentsStore'
 import { initializeTools } from '@/stores/toolsStore'
 import { CREATE_ASSET_TOOL_IDS } from '@/projectSearch/createGuard'
-import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE } from '@/codeMode/agentMode'
+import { CODE_MODE_AGENTS, codeModeOf, getsCodeMode, FALLBACK_NOTICE, CODE_MODE_DIRECT_IDS } from '@/codeMode/agentMode'
 import { buildFunctionNames } from '@/codeMode/naming'
 import { setRelocationBuilt } from '@/utils/relocationSwitch'
 import { SWITCHES } from '@/utils/switches'
@@ -46,7 +46,9 @@ describe('SRS-34 AC-10: the agents of CODE_MODE_AGENTS', () => {
       expect(toolset.effectiveMode).toBe('code')
       const direct = (id) => CREATE_ASSET_TOOL_IDS.has(id) || (id === 'create-page' && agent.id === 'component-builder')
       const creates = agent.toolIds.filter(direct)
-      expect(ids.filter((id) => scriptable.has(id)).sort()).toEqual(['check-layout', ...creates].sort())
+      // SRS-38: what can ask before deleting stays direct too
+      const asks = agent.toolIds.filter((id) => CODE_MODE_DIRECT_IDS.includes(id))
+      expect(ids.filter((id) => scriptable.has(id)).sort()).toEqual([...new Set(['check-layout', ...asks, ...creates])].sort())
       expect(ids).toEqual(expect.arrayContaining(['run-script', 'describe-api', ...agent.toolIds.filter((id) => !scriptable.has(id) && known.has(id))]))
       const own = agent.toolIds.includes('get-shape') ? agent.toolIds : [...agent.toolIds, 'get-shape']
       expect(codeModeOf(agent).apiToolIds).toEqual(own.filter((id) => scriptable.has(id) && !direct(id)))

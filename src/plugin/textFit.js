@@ -2,8 +2,10 @@
 // A "seen" map is text id -> growType before the first write.
 import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
+import { beginOwn, endOwn, takeRefused } from './script/protected';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
+import { looseParts } from './looseParts';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
 const MAX_TEXTS = 50;
@@ -122,6 +124,8 @@ export async function afterTool(seen, result) {
 
 export function beginRun() {
   run = new Map();
+  takeRefused();
+  beginOwn();
 }
 
 /** guardedPenpot's onWrite info: a raw write, called before it happens. Never throws. */
@@ -136,16 +140,25 @@ export function noteRunWrite({ owner, key, args } = {}) {
   }
 }
 
-/** The report of the run. Wait for the layout first, and give what the wait said. */
-export function endRun(madeIds = [], waited = 'ok') {
+/**
+ * The report of the run, with its refused deletions (SRS-38 FR-2.2) and what it left over a screen (SRS-42).
+ * Wait for the layout first, and give what the wait said.
+ */
+export function endRun(madeIds = [], waited = 'ok', board, inner) {
   const seen = run;
   run = null;
+  const refused = takeRefused();
+  endOwn();
+  let out = refused.length ? { refusedDeletions: refused } : {};
   try {
     for (const id of madeIds) if (seen && !seen.has(id)) note(seen, shapeOf(id));
-    return (seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true })) || {};
+    if (seen?.size) out = { ...measure(seen, { waited, made: new Set(madeIds), script: true }), ...out };
   } catch {
-    return {};
+    // the refusals stay
   }
+  // SRS-42 FR-1.1: what the script left on the page over a screen
+  const loose = looseParts(pp(), new Set(madeIds), board, undefined, inner);
+  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }) };
 }
 
 // ---------------------------------------------------------------- the turn (FR-3.2)

@@ -32,7 +32,7 @@ describe('render-preview', () => {
     const model = previewToModelOutput({ toolCallId: 'c1', output: out })
     expect(model.type).toBe('content')
     expect(model.value[1]).toEqual({ type: 'image-data', data: toBase64(png), mediaType: 'image/png' })
-    expect(send).toHaveBeenCalledWith('RENDER_PREVIEW', { shapeId: 'v', maxSize: 1024 }, { timeoutMs: 60000 })
+    expect(send).toHaveBeenCalledWith('RENDER_PREVIEW', { shapeId: 'v', maxSize: 1024, keepNotice: true }, { timeoutMs: 60000 })
     const { $previewImages } = await import('@/stores/previewImagesStore')
     expect($previewImages.get().c1).toMatchObject({ url: `data:image/png;base64,${toBase64(png)}`, name: 'View', width: 100, height: 50 })
   })

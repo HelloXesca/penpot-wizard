@@ -16,6 +16,7 @@ import { outerUndoOpen } from './undoDepth';
 import { keepUndoOpen } from '../undoKeep';
 import { beforeRequest, afterRequest } from './touched';
 import { afterTool, beforeTool } from '../textFit';
+import { deletionRefusal } from '../script/protected';
 import { beginProjectWrite, endProjectWrite, noteCommentWrite } from '../projectAssets';
 import {
   checkPageWrite,
@@ -56,8 +57,9 @@ const truthy = (v, ...args) => (typeof v === 'function' ? !!v(...args) : !!v);
 export async function runGated(type, payload, handler, meta = {}) {
   let input = payload;
   // SRS-15 R-1: a request the panel sends for its own UI (Show on a finding) must not take the
-  // rollback notice that belongs to the agent's next tool result (FR-12.3).
-  const withNotice = payload?.fromPanel === true ? (r) => r : takeNotice;
+  // rollback notice that belongs to the agent's next tool result (FR-12.3). Nor does a call inside a script, whose
+  // reply the agent may never see. `keepNotice`: a tool's request whose reply the tool does not give to the agent.
+  const withNotice = payload?.fromPanel === true || payload?.keepNotice === true || outerUndoOpen() ? (r) => r : takeNotice;
 
   if (meta.pageWrite) {
     const refusal = checkPageWrite(pageIdOf(payload));
@@ -69,6 +71,9 @@ export async function runGated(type, payload, handler, meta = {}) {
     }
     input = stripPageId(payload);
   }
+
+  const kept = deletionRefusal(type, input); // SRS-38 FR-3.1
+  if (kept) return withNotice(fail(kept));
 
   if (meta.destructive && truthy(meta.destructive, payload)) {
     const ck = await ensureCheckpoint(meta.operation ?? type.toLowerCase().replace(/_/g, '-'));

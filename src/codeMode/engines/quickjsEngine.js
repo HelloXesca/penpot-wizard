@@ -20,7 +20,7 @@
 //   registerQuickjsEngine(registry?) -> unregister   adds quickjsEngine to the default registry
 //   resetQuickjsModuleCache()      drop the cached default module (tests)
 //
-// run({ runId, prepared, code?, limits, onError, apiFnNames?, toolIds?, signal }) -> EngineOutcome
+// run({ runId, prepared, code?, limits, onError, apiFnNames?, toolIds?, boardId?, signal }) -> EngineOutcome
 //   never throws. EngineOutcome = { ok, result?, error?: { name, message, line?, column?, call?, code?,
 //   originalName? }, logs, ops, opsSucceeded, createdShapeIds, undo: { grouped, rolledBack,
 //   rollbackFailures? }, durationMs, loadMs }
@@ -339,7 +339,7 @@ export function createQuickjsEngine(deps = {}) {
     }
   }
 
-  async function run({ runId, prepared, code, limits: rawLimits, onError, apiFnNames, toolIds, signal, dropEmpty } = {}) {
+  async function run({ runId, prepared, code, limits: rawLimits, onError, apiFnNames, toolIds, boardId, signal, dropEmpty } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -365,13 +365,13 @@ export function createQuickjsEngine(deps = {}) {
       }
       const byName = selectTools(tools, { toolIds, apiFnNames });
 
-      return await execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs, dropEmpty });
+      return await execute({ mod, source, limits, byName, runId, boardId, onError, signal, t0, loadMs, dropEmpty });
     } catch (err) {
       return emptyOutcome('EngineUnavailable', `The quickjs engine failed: ${errText(err)}`, { durationMs: elapsed() });
     }
   }
 
-  async function execute({ mod, source, limits, byName, runId, onError, signal, t0, loadMs, dropEmpty }) {
+  async function execute({ mod, source, limits, byName, runId, boardId, onError, signal, t0, loadMs, dropEmpty }) {
     const logs = createLogCapture(limits);
     const ledger = createLedger();
     const modelLines = source.split('\n').length;
@@ -462,7 +462,24 @@ export function createQuickjsEngine(deps = {}) {
             throw apiError(`api.${name}: arguments are not valid JSON`, { fn: name, toolId: tool.id, issues: [] });
           }
           const data = parseToolArgs(tool, name, args, { dropEmpty });
-          const payload = await invokeTool(tool, name, data, notePage(ledger));
+          // what this call made, for the plugin's record of this run: no other request counts as the script's
+          const tell = async (made) => {
+            if (!begun || !made || !['madeIds', 'shape', 'instanceId', 'containerId', 'mainInstanceId', 'board', 'groupId', 'pathIds'].some((k) => made[k])) return;
+            await sendQuiet(ClientQueryType.SCRIPT_MADE, { runId, type: tool.id.toUpperCase().replace(/-/g, '_'), input: data, payload: made });
+          };
+          const note = notePage(ledger);
+          let answered;
+          let payload;
+          try {
+            payload = await invokeTool(tool, name, data, (p) => {
+              answered = p;
+              note?.(p);
+            });
+          } catch (err) {
+            if (answered?.madeIds) await tell({ madeIds: answered.madeIds }); // SRS-38: what it left behind
+            throw err;
+          }
+          await tell(answered);
           for (const id of collectCreatedIds(tool, payload)) ledger.add(id);
           ok = true;
           const text = payload === undefined ? '' : JSON.stringify(payload);
@@ -774,7 +791,7 @@ export function createQuickjsEngine(deps = {}) {
     let fit = {};
     let ungrouped;
     if (begun || rollback) {
-      const payload = { runId };
+      const payload = { runId, ...(boardId && { boardId }) };
       if (created.length) payload.madeIds = created; // SRS-40 FR-2.1: also the texts it made
       if (rollback) payload.deleteShapeIds = created; // also when empty: the plugin names what it leaves
       const e = await sendQuiet(ClientQueryType.SCRIPT_END, payload);
@@ -782,6 +799,8 @@ export function createQuickjsEngine(deps = {}) {
         const p = e.res.payload;
         if (p.undoGrouped === false) grouped = false;
         if (p.textFit) fit = { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore };
+        if (p.refusedDeletions) fit.refusedDeletions = p.refusedDeletions;
+        if (p.loose) fit = { ...fit, loose: p.loose, looseMore: p.looseMore }; // SRS-42 FR-1.1
         if (rollback) {
           rolledBack = true;
           for (const id of p.ungrouped ?? []) logs.note('pw', `rollback ungrouped ${id}: it holds layers the script did not create`);

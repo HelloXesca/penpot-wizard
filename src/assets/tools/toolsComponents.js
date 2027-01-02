@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ClientQueryType as T } from '@/types/types';
 import { pluginTool } from './pluginTool';
 import { MAX_NOTE, noteLength, tooLongMessage } from '@/projectSearch/notes';
+import { plainColor } from '@/types/shapeTypesSupport';
 
 const componentId = z.string().min(1).describe('Component id from get-library.');
 const libraryId = z.string().optional().describe('Connected library id. Omit for this file\'s library.');
@@ -101,7 +102,7 @@ export const toolsComponents = [
         layer: z.string().min(1).describe('Exact layer name inside the component.'),
         characters: z.string().optional().describe('New text (text layers only).'),
         fills: z.array(z.strictObject({
-          fillColor: z.string().optional(),
+          fillColor: plainColor('fillColor'),
           fillOpacity: z.number().min(0).max(1).optional(),
           // SRS-10 FR-1.11: an override takes a colour and no library id: strict, so that none is dropped
         }).refine((f) => !!f.fillColor, { message: 'A fill of an override needs fillColor.' })).optional(),

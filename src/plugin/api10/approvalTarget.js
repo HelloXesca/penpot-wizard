@@ -6,8 +6,23 @@ import { findComponent, fullName } from './components';
 import { editableCatalog, findTheme, setById } from './tokenThemes';
 import { findVersion, versionOut } from './versions';
 import { findThread, isMine } from './comments';
+import { originalsIn } from '../script/protected';
 
 const readers = {
+  'delete-shape': ({ shapeId }) => {
+    const shape = pp().currentPage?.getShapeById(shapeId);
+    if (!shape) return { error: `Shape with ID ${shapeId} not found.` };
+    const { list, over } = originalsIn(shape);
+    return { name: shape.name, list: list.map((c) => c.name), over };
+  },
+  'modify-tokens-set': ({ setId, tokensToRemove }) => {
+    const { c, error } = editableCatalog();
+    if (error) return { error: error.message };
+    const set = setById(c, setId);
+    if (!set) return { error: `Token set ${setId} not found. Use get-tokens-sets.` };
+    const here = Array.from(set.tokens ?? []).map((t) => t.name);
+    return { name: set.name, list: tokensToRemove.filter((n) => here.includes(n)) };
+  },
   'delete-page': ({ pageId }) => {
     const page = pageById(pageId);
     return page ? { name: page.name } : { error: `Page ${pageId} not found. Use get-pages to list pages.` };
@@ -16,7 +31,16 @@ const readers = {
     const r = findComponent(componentId);
     if (r.error) return r;
     if (r.lib.id !== pp().library.local.id) return { error: `Component "${r.comp.name}" is in library "${r.lib.name}". Delete it in that file.` };
-    return r.deleted ? { error: `Component "${r.comp.name}" is already deleted.` } : { name: fullName(r.comp) };
+    if (r.deleted) return { error: `Component "${r.comp.name}" is already deleted.` };
+    // what lies in its original goes with it: the other originals are named too
+    let found = { list: [], over: true };
+    try {
+      const main = r.comp.mainInstance();
+      found = main ? originalsIn(main) : { list: [], over: false };
+    } catch {
+      // not known what it holds: the card says so
+    }
+    return { name: fullName(r.comp), list: found.list.filter((c) => c.id !== componentId).map((c) => c.name), over: found.over };
   },
   'remove-tokens-set': ({ setId }) => {
     const { c, error } = editableCatalog();

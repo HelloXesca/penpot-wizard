@@ -16,6 +16,7 @@
 import { enterOuterUndo, leaveOuterUndo } from '../api10/undoDepth';
 import { keepUndoOpen } from '../undoKeep';
 import { madeBy, removeOwn, wrappersOf, stillThere, LEFT } from '../api10/ownShapes';
+import { addOwn, endOwn, ownList } from './protected';
 
 const DEFAULT_WATCHDOG_MS = 90000;
 
@@ -72,10 +73,12 @@ export function beginSession({ runId, watchdogMs } = {}) {
     return { undoGrouped: false };
   }
   const ms = Number.isFinite(watchdogMs) && watchdogMs > 0 ? watchdogMs : DEFAULT_WATCHDOG_MS;
-  const session = { blockId, timer: null, inner: new Set(), wrappers: new Set() };
+  const session = { blockId, timer: null, inner: new Set(), wrappers: new Set(), own: ownList() };
   session.timer = schedule(() => {
     // orphaned block (the UI died or never sent SCRIPT_END): close it, once
-    if (sessions.get(runId) === session) closeSession(runId);
+    if (sessions.get(runId) !== session) return;
+    closeSession(runId);
+    endOwn(); // SRS-38 FR-1.4: no SCRIPT_END will end this run
   }, ms);
   session.release = keepUndoOpen(deps.getPenpot().history, blockId, ms);
   sessions.set(runId, session);
@@ -83,12 +86,13 @@ export function beginSession({ runId, watchdogMs } = {}) {
   return { undoGrouped: true };
 }
 
-/** What a tool call of an open session made besides the ids it returns as created. */
-export function noteMade(type, input, payload) {
-  for (const s of sessions.values()) {
-    for (const id of madeBy(type, input, payload)) s.inner.add(id);
-    for (const id of wrappersOf(type, input, payload)) s.wrappers.add(id);
-  }
+/** What an api.* call of this run made besides the ids it returns as created. Only the run's own calls. */
+export function noteMade({ runId, type, input, payload } = {}) {
+  const session = sessions.get(runId);
+  if (!session) return;
+  addOwn(payload?.madeIds, session.own);
+  for (const id of madeBy(type, input, payload)) session.inner.add(id);
+  for (const id of wrappersOf(type, input, payload)) session.wrappers.add(id);
 }
 
 // SRS-3 FR-5.4, as in the plugin engine. Without the session (the watchdog closed it) only the
@@ -115,6 +119,9 @@ function deleteShapes(ids, { inner = [], wrappers = [] } = {}) {
   return { deleted, deleteFailures, ...(ungrouped.length ? { ungrouped } : {}) };
 }
 
+/** The ids that tools made in this run beside the ledger, also the layers inside an import or a clone. */
+export const madeInside = (runId) => [...(sessions.get(runId)?.inner ?? [])];
+
 export function endSession({ runId, deleteShapeIds } = {}) {
   const session = sessions.get(runId);
   const undoGrouped = session ? closeSession(runId) : false;
@@ -126,6 +133,7 @@ export function endSession({ runId, deleteShapeIds } = {}) {
 export function abandonAll() {
   let closed = 0;
   for (const id of [...sessions.keys()]) if (closeSession(id)) closed += 1;
+  endOwn();
   return { closed };
 }
 

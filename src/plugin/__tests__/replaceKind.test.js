@@ -121,6 +121,51 @@ describe('SRS-26 AC-12 replace with a component', () => {
     expect(instancesOf(c)).toEqual([])
   })
 
+  /** A layer that is the original of a component, two layers down in `part`. */
+  const holdMain = (part) => {
+    const inner = board(null, { name: 'Logo' })
+    const c = fake.penpot.library.local.createComponent([inner])
+    const wrap = board(part, { name: 'Wrap' })
+    wrap.appendChild(c.mainInstance())
+    return c.mainInstance()
+  }
+
+  it('AC-12 (FR-5.3): a part that holds a main component at any depth is not replaced, and the preview says why', async () => {
+    const c = component()
+    const part = card(root())
+    const main = holdMain(part)
+    const { seen } = await look(payload([part], c))
+    expect(seen[0].blocked).toBe('holdsMain')
+    const out = await replace([part], c)
+    expect(out).toMatchObject({ fixed: [], skipped: [part.id] })
+    expect(shape(main.id)).not.toBeNull()
+    expect(instancesOf(c)).toEqual([])
+  })
+
+  it('AC-12 (FR-3.6): a main moved into the part during the wait leaves the part', async () => {
+    const c = component()
+    const part = card(root())
+    const inner = board(root(), { name: 'Logo', x: 500 })
+    const made = fake.penpot.library.local.createComponent([inner])
+    fake.penpot.waitForLayoutUpdate = async () => { shape(part.id)?.appendChild(made.mainInstance()) }
+    const out = await replace([part], c)
+    expect(out.fixed).toEqual([])
+    expect(shape(part.id)).not.toBeNull()
+    expect(shape(made.mainInstance().id)).not.toBeNull()
+    expect(instancesOf(c)).toEqual([])
+  })
+
+  it('AC-12 (FR-3.6): a layer of the part made a component during the wait leaves the part', async () => {
+    const c = component()
+    const part = card(root())
+    const photo = child(part, 'Photo')
+    fake.penpot.waitForLayoutUpdate = async () => { if (!photo.isComponentInstance()) fake.penpot.library.local.createComponent([photo]) }
+    const out = await replace([part], c)
+    expect(out.fixed).toEqual([])
+    expect(shape(part.id)).not.toBeNull()
+    expect(instancesOf(c)).toEqual([])
+  })
+
   it('AC-12 (R-5): after a change of structure, texts are matched by unique layer name', async () => {
     const c = component()
     const part = card(root(), { label: 'Kept' })

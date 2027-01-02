@@ -14,7 +14,7 @@ import { api10ScriptableGroups } from './api10Tools';
 import { needsApproval } from './approvalTools';
 
 // Tools whose payload carries NEWLY created shapes (ids go to the run ledger for rollback).
-// Value: payload keys holding the new shape. Conversions and ungroup are left out on purpose.
+// Value: payload keys holding the new shape, or its id. Conversions and ungroup are left out on purpose.
 export const CREATED_SHAPE_PAYLOAD_KEYS = {
   'create-rectangle': ['shape'],
   'create-ellipse': ['shape'],
@@ -25,6 +25,7 @@ export const CREATED_SHAPE_PAYLOAD_KEYS = {
   'clone-shape': ['shape'],
   'group-shapes': ['group'],
   'import-svg': ['shape'],
+  'place-component': ['instanceId'], // the copy is the run's own: a rollback deletes it
 };
 
 // Query tools not useful in scripts.

@@ -58,6 +58,9 @@ export const RULE_HINTS = Object.freeze({
   'surface-no-api':
     'The api.* functions are not available here. Use the penpot object instead.',
   'code-too-large': 'Split the work into several smaller scripts.',
+  'penpot-undid':
+    'Read the page before anything else, and use an id from this run only if the page still has it. Do not run the same script again as it is.',
+  'penpot-undid-read': 'This script changed nothing.',
 });
 
 // Engine error names that are already run-script types, plus aliases.
@@ -183,9 +186,15 @@ export function didYouMean(message, { apiFnNames = [], penpotMembers = PENPOT_ME
   return suggestion ? `Did you mean ${obj}.${suggestion}?` : undefined;
 }
 
+// SRS-38 FR-1.2: a refused detach or flatten. api.* refuses these too, so no hint may send the agent there.
+const UNMAKING = /was not (detached|flattened):/;
+const UNMAKING_HINT = 'Do not try this another way: work on a copy of the component, or ask the user.';
+
 /** The fixed hint for an error (rule hint first, then type hint), plus "did you mean". */
 export function hintFor({ type, rule, hint, message } = {}, ctx = {}) {
   const base =
+    (rule?.startsWith('penpot-undid') && RULE_HINTS[rule]) ||
+    (UNMAKING.test(message) && UNMAKING_HINT) ||
     (rule && RULE_HINTS[rule]) ||
     (rule && typeof hint === 'string' && hint) ||
     TYPE_HINTS[type] ||

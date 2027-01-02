@@ -112,7 +112,9 @@ Playfair Display).`,
       shapeId: z.string().min(1).optional().describe('Board (or any shape) to check. Omit to check the whole page.'),
     }),
     function: async ({ shapeId } = {}, options) => {
-      const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId });
+      // SRS-42 FR-1.6: an agent's own check, not a script's (no options) and not a Drawer's of build-screens
+      const loose = options && !options.experimental_context?.screenPage;
+      const response = await sendMessageToPlugin(ClientQueryType.CHECK_LAYOUT, { shapeId, ...(loose && { loose: true }) });
       return checkLayoutHooks.suggestions ? checkLayoutHooks.suggestions(response, { shapeId }, options) : response;
     },
     toModelOutput: (a) => checkLayoutHooks.toModelOutput?.(a) ?? { type: 'json', value: a.output },

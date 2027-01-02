@@ -148,7 +148,10 @@ export function parseToolArgs(tool, fn, args, { dropEmpty = false } = {}) {
   if (tool.id === 'create-page' && parsed.data.open) {
     throw apiError(`api.${fn}: a script cannot open a page. Leave out open; to draw on the page, call the open-page tool outside the script.`, { fn, toolId: tool.id });
   }
-  return parsed.data;
+  // SRS-38 FR-3.1: only the card says yes. The schemas leave `approved` out already; this is the second lock
+  if (parsed.data?.approved === undefined) return parsed.data;
+  const { approved: _, ...data } = parsed.data;
+  return data;
 }
 
 /** Keeps in the run's ledger the page a call opened: the last one, and the page open before the first. */
@@ -156,6 +159,13 @@ export const notePage = (ledger) => (payload) => {
   const page = payload?.openedPage;
   if (page) ledger.noteOpened?.(page);
 };
+
+/** SRS-38 FR-1.4: a payload without the ids that only the plugin's record of a run needs. */
+export function withoutMade(payload) {
+  if (!payload?.madeIds && !payload?.madeInside) return payload;
+  const { madeIds: _made, madeInside: _inside, ...rest } = payload;
+  return rest;
+}
 
 export async function invokeTool(tool, fn, data, onPayload) {
   let response;
@@ -170,11 +180,11 @@ export async function invokeTool(tool, fn, data, onPayload) {
     throw apiError(`api.${fn}: ${(response && response.message) || 'tool failed'}`, {
       fn,
       toolId: tool.id,
-      payload: jsonClone(response && response.payload),
+      payload: jsonClone(withoutMade(response && response.payload)),
     });
   }
 
-  return jsonClone(response.payload);
+  return jsonClone(withoutMade(response.payload));
 }
 
 export function collectCreatedIds(tool, payload) {
@@ -185,7 +195,8 @@ export function collectCreatedIds(tool, payload) {
     const entry = payload[key];
     const list = Array.isArray(entry) ? entry : [entry];
     for (const item of list) {
-      if (item && typeof item === 'object' && typeof item.id === 'string') ids.push(item.id);
+      const id = typeof item === 'string' ? item : item?.id;
+      if (typeof id === 'string') ids.push(id);
     }
   }
   return ids;

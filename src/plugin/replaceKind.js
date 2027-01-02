@@ -143,6 +143,8 @@ const blocked = (s) => {
   if (s.parent?.grid) return 'grid';
   if (s.blocked) return 'locked';
   if (s.isComponentMainInstance?.()) return 'main';
+  // removing the part would take a main inside it, and with it the component
+  if (layers(s).some((l) => l.isComponentMainInstance?.())) return 'holdsMain';
   return !s.parent || s.flipX || s.flipY || (s.rotation ?? 0) % 360 !== 0 ? 'rotated' : null;
 };
 

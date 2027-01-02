@@ -2,9 +2,9 @@
 
 **Document ID:** SRS-38
 **Title:** What a script of an agent may delete, and what waits for the user
-**Version:** 0.2 (after review: every tool that can lose an original, the name on the card, what is a script's own)
-**Status:** For review. Nothing of it is built. The formal model passes (§7)
-**Last updated:** 2027-01-01
+**Version:** 0.3 (the steps that do not depend on the trial of AC-5 are built)
+**Status:** For review. Built, with unit tests. Scripts were tried in Penpot on 2 January 2027 (§6, AC-5); AC-6 is not marked as met. The formal model passes (§7)
+**Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, versions), SRS-25 (originals of components), SRS-37 (number 33, part 6.21)
 
@@ -66,17 +66,19 @@ The card itself came from a security review (19 December 2026) and was never wri
 ### FR-1: What a script cannot delete
 
 - **FR-1.1** A script cannot delete anything protected, whatever way it takes to the object: a list, a search, another object or a variable.
-- **FR-1.2** The same holds for the indirect ways: removing a layer or board that holds an original, joining (`flatten`, `createBoolean`) or ungrouping when an original would be lost, `detach()` on an original if the trial of AC-5 shows that the component is lost, and the functions of `api.*`.
+- **FR-1.2** The same holds for the indirect ways: removing a layer, board or group that holds an original, removing a component in whose original another original lies, and the functions of `api.*`. `detach()` on an original, and `flatten` of an original or of a layer that holds one, are refused before they run, by script and by tool: Penpot takes them and then takes back the whole script (trial of AC-5). `createBoolean` and `ungroup` leave the component in place and are not refused.
 - **FR-1.3** The guard names the kinds of object on which `remove` is allowed: layers, layouts, interactions, flows and guides. On every other kind it is refused, also on a kind that a later version of Penpot adds.
 - **FR-1.4** The only exception to FR-1.1 to FR-1.3: a script may delete its own. Not its own are:
   - what an earlier script made, because the user may have started to use it;
   - a layer that holds something protected which this script did not make, also when the script made the layer and moved the original into it;
+  - a component that the script made, while such an original lies in it, or while its original cannot be read. Once the script has removed that original, nothing lies in it;
   - a page. `page.remove()` is always refused, as today, also for a page that the script made.
 - **FR-1.5** Ordinary layers, also copies of components and layers inside an original, are deleted as today.
 
 ### FR-2: What happens instead
 
 - **FR-2.1** The call is refused before anything changes. The error names the object, and the tool with which the agent can ask the user. If no tool can do it, the error says that, and that the user can do it in Penpot.
+- **FR-2.1a** The hint of a refused `detach()` or `flatten` says to work on a copy of the component or to ask the user, never to use `api.*`, which refuses them too (`deletions.test.js`).
 - **FR-2.2** The result of the script lists every refused deletion, also when the script caught the error. What else the script did follows the rules of SRS-3 for a script that fails.
 - **FR-2.3** A script never shows a card and never counts as an answer. After a no, FR-1 still holds.
 
@@ -88,7 +90,7 @@ The card itself came from a security review (19 December 2026) and was never wri
   - Scripts get all these functions without the part that asks: there the call is refused.
 - **FR-3.2** One answer counts for one call. One card can hold several things, and lists them.
 - **FR-3.3** The name on the card comes from the file. For every tool that asks, the plugin reads it by the id just before the card, never from what the agent wrote. If the id is not found, or the name cannot be read, the call is refused without a card. Two tools have no name to read: `delete-comment` shows the author and the start of the comment that was found, and `restore-version` the label and the date of the version that was found. Part 6.21 builds this for its four tools.
-- **FR-3.4** For a component, the card also says that its copies stay without an original.
+- **FR-3.4** For a component, the card also says that its copies stay without an original. It names every other component whose original lies in its original, as `delete-shape` does, and says so when not all can be checked.
 - **FR-3.5** To change the value of a token the plugin deletes it and makes it again. That does not ask. If making it fails, the old token is put back, or the result says that it is gone.
 
 ### FR-4: Texts and order
@@ -108,7 +110,7 @@ The card itself came from a security review (19 December 2026) and was never wri
 | D-3 | A script wants to delete something protected: refuse it, or stop the script and show a card? | Refuse, as for pages. `remove()` is immediate and cannot wait for an answer, and a script has a time limit | Open |
 | D-4 | May a script delete what it made itself? | Yes, in the same run only. Otherwise a script cannot clean up its own failed try | Open |
 | D-5 | Taking a set out of a theme, or a property off a set of variants: should they ask too? | No. They change something and do not delete an object; undo takes them back. Look again if a case turns up | Open |
-| D-6 | The other tools of FR-3.1, such as `flatten-shapes` and `ungroup`: ask or refuse? | Refuse, and name the component. Losing it is a side effect that nobody asked for. Who wants it can delete the component first, with its card | Open |
+| D-6 | The other tools of FR-3.1, such as `flatten-shapes` and `ungroup`: ask or refuse? | Refuse, and name the component. Losing it is a side effect that nobody asked for. Who wants it can delete the component first, with its card | Decided by the run, 2 January 2027, as recommended; the owner may change it. The trial leaves one tool to refuse, `flatten-shapes`; `manage-instance` refused already; the others lose nothing |
 
 ## 6. Acceptance criteria
 
@@ -121,26 +123,76 @@ The card itself came from a security review (19 December 2026) and was never wri
 - **AC-7** A person reads the README and the instructions against the built code. Covers FR-4.1, FR-4.2.
 - **AC-8 (formal)** The commands of §7 pass. Covers the requirements in its table.
 
+### Trial of AC-5, first half (2 January 2027, in Penpot, no model, each row twice)
+
+| Done to an original, or to a layer that holds one | What Penpot does | So |
+|---|---|---|
+| `remove()` on the original or its holder; `delete-shape` on either | The component is lost; one undo brings it back | Refused (script), card (tool) |
+| `remove()` on a component that the script made, after it moved the user's original into it | The user's component is lost; nothing was refused; one undo brings it back | Repaired: refused |
+| `detach()` on the original (raw) | Taken, then the whole script is taken back within 3 s | Refused before it runs |
+| `flatten` of the original or of its holder (raw and `flatten-shapes`) | The same | Refused before it runs |
+| `createBoolean` (raw and `create-boolean`), also with a group that holds it | The component stays, same original, copies follow. Raw `createBoolean` left the original out of the union once, without an error | Not refused |
+| Raw `ungroup` of an original (a board) or of a group that holds it; `ungroup` of such a group | The component stays | Not refused |
+| `ungroup` on the original itself | The tool answers with an error; the component stays | Nothing to do |
+| `convert-to-board`, `create-mask` | The component stays | Not refused |
+| `manage-instance` with `detach` or `swap` on the original | Refused by the tool already | Nothing to do |
+
+Not tried: an original that is a group, as `createComponent` wraps a group in a board. The answer of a script that Penpot takes back still says success; that is a part of its own under SRS-10 FR-12.3.
+
+### AC-5 and AC-6, on a joint build (2 January 2027, in Penpot, test file)
+
+The numbers are rows of the tester's trial list. Each row was run twice, with the same result.
+
+| Rows | Result |
+|---|---|
+| 01, 02, 27 | Refused, with the names |
+| 03, 04, 16, 07, 17 (`detach` and `flatten`, raw and tool) | Refused before they ran |
+| 20, 26, 28 (an original moved into a component of the script) | Refused, and then Penpot took the whole script back |
+| 29, 30, 32 | As expected |
+
+- 13 more ways that the tester chose, once each: none lost the original. One of them was no valid test.
+- Not tried: the card of `delete-component` for a component that holds another original, because Penpot does not keep such a file.
+- Left, small: in rows 20, 26 and 28 the message to the agent does not say why.
+- No run with a model is recorded here, so AC-6 is not marked as met.
+
 ## 7. Formal verification
 
-**`specs/quint/srs38_script_deletion.qnt`:** one object of each kind, up to three scripts, a layer into which a script moves an original, the chat tools with their card, yes, no and undo.
+**`specs/quint/srs38_script_deletion.qnt`:** one object of each kind, up to three scripts, a layer and a component into which a script moves an original, the chat tools with their card, yes, no and undo.
 
 | Requirement | Invariant | Says | Broken by (guard off) |
 |---|---|---|---|
-| FR-1.1 to FR-1.4, FR-3.1, FR-3.2 | `no_silent_delete` | What was deleted was an ordinary layer, was allowed by the user in that call, or was the script's own | `G_DIRECT`, `G_HOLDER`, `G_API`, `G_UNKNOWN`, `G_RUN`, `G_PAGE`, `G_CONTENT`, `G_TOOL`, `G_ONCE` |
+| FR-1.1 to FR-1.4, FR-3.1, FR-3.2 | `no_silent_delete` | What was deleted was an ordinary layer, was allowed by the user in that call, or was the script's own | `G_DIRECT`, `G_HOLDER`, `G_API`, `G_UNKNOWN`, `G_RUN`, `G_PAGE`, `G_CONTENT`, `G_OWNCOMP`, `G_TOOL`, `G_ONCE` |
 | FR-1.5 | `drawing_goes_on` | An ordinary layer is never refused | `G_PLAIN` |
 | FR-2.2 | `refusal_is_said` | The result names exactly what was refused | `G_SAY` |
 
 **Commands**
 
 - `npm run test:formal:srs38` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
-- `npm run test:formal:srs38:mutants`: each of the 11 guards off must break its invariant, and 4 witnesses must be reached (refused and then allowed by the user; the script's own component deleted; its own layer with its own original deleted; refused, then a no, and still there).
+- `npm run test:formal:srs38:mutants`: each of the 12 guards off must break its invariant, and 4 witnesses must be reached (refused and then allowed by the user; the script's own component deleted; its own layer with its own original deleted; refused, then a no, and still there).
 
-**Result, 1 January 2027, Quint 0.33.0:** no violation found (seed `0x8c858fc869e23bb`). Mutants: 0 problems, 11 of 11 broke their invariant and 4 of 4 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code follows them.
+**Result, 2 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0x575c1d008a137a38`). Mutants: 0 problems, 12 of 12 broke their invariant and 4 of 4 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code follows them.
 
-**Not covered by the model:** how the guard recognises a kind of object or finds an original inside a board, and what Penpot does (FR-1.1 to FR-1.3: AC-1, AC-5); which tools can lose an original (FR-3.1: AC-4, AC-5; the model has one tool for a layer that holds one); that a script shows no card and is no answer, also after a no (FR-2.3: AC-3, AC-6); the words of errors and cards, where the name comes from, and cards with several things or two at once (FR-2.1, FR-3.2 to FR-3.4: AC-3, AC-4); a change of value (FR-3.5: AC-4); texts and order (FR-4: AC-6, AC-7). The model lets an agent ask again after a no; that it should not is in its instructions.
+**Not covered by the model:** when a run ends and what a late or failed call adds to its list (FR-1.4: `deletions.test.js`); how the guard recognises a kind of object or finds an original inside a board, and what Penpot does (FR-1.1 to FR-1.3: AC-1, AC-5); that `detach()` and `flatten` are refused (FR-1.2: `deletions.test.js`); which tools can lose an original (FR-3.1: AC-4, AC-5; the model has one tool for a layer that holds one); that a script shows no card and is no answer, also after a no (FR-2.3: AC-3, AC-6); the words of errors and cards, where the name comes from, and cards with several things or two at once (FR-2.1, FR-3.2 to FR-3.4: AC-3, AC-4); a change of value (FR-3.5: AC-4); texts and order (FR-4: AC-6, AC-7). The model lets an agent ask again after a no; that it should not is in its instructions.
 
 ## 8. Order of work
 
 1. After part 6.21: **the guard and the tools** (FR-1 to FR-4) as one part. No spike: the cause is proven. The trial of AC-5 is its first step, because it decides which tools belong to FR-3.1.
 2. Before a release without that part: correct the README sentence (FR-4.2).
+
+**Built, 1 and 2 January 2027.** The first half of AC-5 is done (the table above); the built refusals were tried in Penpot on 2 January 2027 (§6), and AC-6 is open. All decisions D-1 to D-6 are taken as recommended, provisionally.
+
+- FR-1.1 to FR-1.4: `src/plugin/script/protected.js` and the guard of both script engines (`deletions.test.js`).
+- FR-2.1, FR-2.2: the error names the tool and the id to call it with; the result lists every refused deletion, one entry per object. An agent that works by script (the Modifier, the Component Builder) keeps `delete-shape` and `modify-tokens-set` as direct tools when it has them, so the question can be asked (`deletionsAgents.test.js`).
+- FR-1.4: one list of own things per run, for raw calls and `api.*`. Not own: a component made from an original of the user or from a layer that holds one, and a token set, token or theme added under a name that was there.
+- FR-1.4, what is own: only the ids in the result of the script's own call (`payload.madeIds` of a tool, the return value of a raw call), never what else appeared in the library meanwhile. A token made again is own only if the one it replaces was. With SRS-3 FR-5.4 (part 6.31, `api10/ownShapes.js`): a rollback keeps a layer that holds the original of a component that is not own; with QuickJS only the run's own `api.*` calls count (`SCRIPT_MADE`). A group that only holds such an original is still ungrouped, which deletes nothing.
+- FR-1.4, how long it counts: the list is an object of one run. A call takes it when it starts, and what it made is noted only while that run is still the live one; outside a run there is no list. What a failed call left behind counts when the call names it. The layers inside a new layer are read when the tool makes it (`payload.madeInside`), not when it answers. These ids are taken out of the payload once noted, so neither a script nor the chat agent gets them. A token set of the run is refused too when it holds a token that is not own.
+- FR-3.1 for `delete-shape` and `modify-tokens-set`, FR-3.2 to FR-3.4: the card (`approvalCard.test.js`). FR-3.5: the old token is put back.
+- FR-4.1, FR-4.2 and the instructions: the script guide, the shared instructions and the README.
+
+**Known limit:** a copy that a failed script placed is removed by the rollback even if the user changed it meanwhile: as with every layer (SRS-3 FR-5.4), who made it counts.
+
+**Known limit:** a tool that the chat uses while a script runs sees the list of that run, so `delete-shape` then removes an original that the running script made without a card. It only touches what the script has just made.
+
+**Known limit:** raw `createBoolean` can leave an original out of the union without an error (seen once); it is not refused. An original that is a group was not tried. `detach()` and `flatten` are refused on an original that the running script made too, which was not tried in Penpot.
+
+**Release note, draft:** "A script of an agent can no longer delete a component, a token, a token set or theme, or the original of a component without asking you. Removing tokens, or a layer that holds an original, now asks first. Agents can no longer flatten or detach the original of a component."

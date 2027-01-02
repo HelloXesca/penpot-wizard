@@ -3,6 +3,9 @@
 //   RENDER_PREVIEW -> PNG of a shape, exported by Penpot itself
 import { analyzeLayout, clippedMarks, toLayoutNode } from './layoutCheck';
 import { waitForLayout } from './layoutWait';
+import { withNaturalOrder } from './beautyTree';
+import { looseParts } from './looseParts';
+import { turnCreated } from './api10/touched';
 
 // SRS-15 FR-1.6: how long check-layout waits for Penpot's layout.
 const LAYOUT_WAIT_MS = 1000;
@@ -16,22 +19,6 @@ const errorResponse = (prefix, error) => {
   const msg = error instanceof Error ? error.message : String(error);
   return { success: false, message: `${prefix}: ${msg}`, payload: { error: msg } };
 };
-
-/**
- * Run `fn` with `penpot.flags.naturalChildOrdering = true`, so `.children` is in z-order
- * (bottom first, top-most last; documented in @penpot/plugin-types Flags). Restores the flag.
- */
-function withNaturalOrder(fn) {
-  const flags = penpot.flags;
-  const has = !!flags && 'naturalChildOrdering' in flags;
-  const previous = has ? flags.naturalChildOrdering : undefined;
-  try {
-    if (has) flags.naturalChildOrdering = true;
-    return fn();
-  } finally {
-    if (has) flags.naturalChildOrdering = previous;
-  }
-}
 
 function buildTree(shape, budget) {
   if (budget.left <= 0) return null;
@@ -58,7 +45,7 @@ export async function handleCheckLayout(payload = {}) {
     // Text drawn just before is 1 x 1 until the layout is done.
     const layout = await waitForLayout(LAYOUT_WAIT_MS); // 'ok' | 'timeout' | 'missing'
     const target = resolveTarget(payload.shapeId);
-    const tree = withNaturalOrder(() => buildTree(target, { left: 4000 }));
+    const tree = withNaturalOrder(penpot, () => buildTree(target, { left: 4000 }));
     const result = analyzeLayout(tree, { maxIssues: 40 });
     // SRS-41 FR-3.3: after the issues of SRS-5, which keep their 40 places
     const marks = clippedMarks(tree, new Set(result.issues.filter((i) => i.type === 'clipped').map((i) => i.shape.id)));
@@ -66,13 +53,30 @@ export async function handleCheckLayout(payload = {}) {
     result.counts.warnings += marks.length;
     result.truncated ||= marks.length > 10;
     const { errors, warnings } = result.counts;
-    const summary = errors + warnings === 0
+    // SRS-42 FR-1.6: parts of this turn that are loose over the screen, or over any when the page is checked
+    const root = penpot.currentPage?.root;
+    const whole = target.id === root?.id;
+    const loose = payload.loose === true && (whole || (target.type === 'board' && target.parent?.id === root?.id))
+      ? looseParts(penpot, turnCreated(), undefined, whole ? undefined : target.id) : [];
+    result.issues.push(...loose.slice(0, 5).map(({ id, name, screens }) => ({
+      type: 'loose-part',
+      severity: 'warning',
+      shape: { id, name },
+      screens,
+      fix: 'Put it into the screen it belongs to (appendChild, or parentId of a modify or clone tool; in a flex or grid board with layoutChild.absolute in the same modify call), unless meant.',
+    })));
+    result.counts.warnings += loose.length;
+    if (loose.length > 5) {
+      result.truncated = true;
+      result.looseMore = loose.length - 5;
+    }
+    const summary = errors + warnings + loose.length === 0
       // SRS-37 FR-9.1: a check without findings must not sound like "all that was asked for is there"
       ? `No layout issues found in "${target.name}" (${result.checked} shapes checked). Missing parts are not checked.`
-      : `${errors} error(s) and ${warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
+      : `${errors} error(s) and ${result.counts.warnings} warning(s) in "${target.name}". Fix the errors, then check again.`;
     return {
       success: true,
-      message: `${summary}${marks.length ? ' Repair each mark-clipped unless meant.' : ''}${LAYOUT_NOTES[layout] ?? ''}`,
+      message: `${summary}${marks.length ? ' Repair each mark-clipped unless meant.' : ''}${loose.length ? ' Repair each loose-part unless meant.' : ''}${LAYOUT_NOTES[layout] ?? ''}`,
       payload: {
         shapeId: target.id,
         name: target.name,

@@ -306,6 +306,9 @@ export function noteScriptCreated(ids) {
   }
 }
 
+/** SRS-42 FR-1.6: what tools and scripts of this turn made. */
+export const turnCreated = () => t.created;
+
 // ---------------------------------------------------------------- GET_TURN_CHANGES
 
 export function handleTurnChanges() {

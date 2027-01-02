@@ -11,6 +11,7 @@ import { resetTurnState } from '../../api10/turnState'
 import { API10_QUERY_TYPES as Q } from '../../api10/queryTypes'
 import { createScriptRunner } from '../scriptRunner'
 import { configureUndoSession, beginSession, endSession, abandonAll, noteMade } from '../undoSession'
+import { beginRun, endRun } from '../../textFit'
 
 let fake
 let pageA
@@ -240,7 +241,7 @@ describe('the QuickJS engine path (SCRIPT_BEGIN / SCRIPT_END)', () => {
     source.appendChild(fake.penpot.createRectangle())
     const copy = async () => {
       const res = await dispatchClientQuery('CLONE_SHAPE', { shapeId: source.id })
-      noteMade('CLONE_SHAPE', { shapeId: source.id }, res.payload)
+      noteMade({ runId: 'q', type: 'CLONE_SHAPE', input: { shapeId: source.id }, payload: res.payload })
       return res.payload.shape.id
     }
     const clean = await session(async () => [await copy()])
@@ -310,6 +311,7 @@ describe.each(WRAPPERS)('an ordinary failed script that used %s on its own layer
 
   it('leaves nothing (QuickJS path)', async () => {
     configureUndoSession({ getPenpot: () => fake.penpot })
+    beginRun() // as SCRIPT_BEGIN in plugin.js
     beginSession({ runId: 'q' })
     const b = fake.penpot.createBoard()
     const ids = [rect('x'), rect('y')]
@@ -317,8 +319,9 @@ describe.each(WRAPPERS)('an ordinary failed script that used %s on its own layer
     const input = args(ids)
     const res = await dispatchClientQuery(typeOf[id], input)
     expect(res.success, res.message).toBe(true)
-    noteMade(typeOf[id], input, res.payload)
+    noteMade({ runId: 'q', type: typeOf[id], input, payload: res.payload })
     const out = endSession({ runId: 'q', deleteShapeIds: [b.id, ...ids] })
+    endRun()
     expect(out.deleteFailures).toEqual([])
     expect(count()).toBe(0)
   })
@@ -348,7 +351,7 @@ describe('what a rollback leaves in place is named', () => {
     configureUndoSession({ getPenpot: () => fake.penpot })
     beginSession({ runId: 'q' })
     const res = await dispatchClientQuery(Q.FLATTEN_SHAPES, { shapeIds: [z] })
-    noteMade(Q.FLATTEN_SHAPES, { shapeIds: [z] }, res.payload)
+    noteMade({ runId: 'q', type: Q.FLATTEN_SHAPES, input: { shapeIds: [z] }, payload: res.payload })
     const out = endSession({ runId: 'q', deleteShapeIds: [] })
     expect(out.deleteFailures.map((f) => f.id)).toEqual(res.payload.pathIds)
   })
@@ -366,7 +369,7 @@ describe('what a rollback leaves in place is named', () => {
     configureUndoSession({ getPenpot: () => fake.penpot })
     beginSession({ runId: 'q' })
     const res = await dispatchClientQuery('CONVERT_SHAPES_TO_BOARD', input)
-    noteMade('CONVERT_SHAPES_TO_BOARD', input, res.payload)
+    noteMade({ runId: 'q', type: 'CONVERT_SHAPES_TO_BOARD', input, payload: res.payload })
     const out = endSession({ runId: 'q', deleteShapeIds: ids })
     expect(out.deleteFailures.map((f) => f.id)).toEqual([res.payload.board.id])
   })

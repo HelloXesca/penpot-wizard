@@ -4,6 +4,8 @@
 // Spike S-4 facts this module defends against: createVariantFromComponents returns null without an
 // error on input it does not accept; switchVariant to an unknown value or position, or on a main or
 // plain instance, does nothing; library.components lists one component per variant set.
+import { asInside, asMade } from './ownShapes';
+import { holdsUsers } from '../script/protected';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { brief, capList, connectedLibraries, errorText, fail, findShapeAnywhere, nameProblem, notApplied, ok, pp, shapeOnCurrentPage } from './common';
 import { runComposite } from './composite';
@@ -284,6 +286,7 @@ export function handleCreateComponent(payload) {
     return ok(`Shape "${shapes[0].name}" is already the main of component "${c.name}".`, { componentId: c.id, mainInstanceId: shapes[0].id, alreadyComponent: true });
   }
   const lib = local();
+  const theirs = holdsUsers(shapes); // before the call: it may move the original
   const comp = lib.createComponent(shapes);
   if (!comp) return notApplied('the new component');
   const split = path === undefined && name ? splitFull(name) : { path, name };
@@ -296,7 +299,7 @@ export function handleCreateComponent(payload) {
   if (split.path && after.path !== split.path) return notApplied(`the component path "${split.path}"`, { componentId: comp.id });
   const { mainInstanceId } = mainInfo(after);
   const same = sameName(after);
-  return ok(`Component "${fullName(after)}" created.${same.note}`, { componentId: after.id, mainInstanceId, name: after.name, path: after.path, ...same.ids });
+  return ok(`Component "${fullName(after)}" created.${same.note}`, { componentId: after.id, mainInstanceId, name: after.name, path: after.path, ...same.ids, ...asMade(theirs ? [] : [after.id]) });
 }
 
 export function handleModifyComponent(payload) {
@@ -337,7 +340,7 @@ export function handleDuplicateComponent(payload) {
   if (!after) return notApplied('the duplicate component');
   if (name && after.name !== name) return notApplied(`the name "${name}"`, { componentId: copy.id });
   const same = sameName(after);
-  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".${same.note}`, { ...componentOut(after), ...same.ids });
+  return ok(`Component "${fullName(after)}" created as a copy of "${fullName(r.comp)}".${same.note}`, { ...componentOut(after), ...same.ids, ...asMade([after.id]), ...asInside(after.mainInstance?.()) });
 }
 
 export function handleDeleteComponent(payload) {
@@ -419,6 +422,7 @@ export async function handlePlaceComponent(payload) {
         const sw = switchTo(inst, found.comp.variants, target.target, target.props);
         if (!sw.switched) throw new Error(`Penpot did not switch the instance to "${target.target.name}"`);
       }
+      const inside = asInside(inst);
 
       const appliedOverrides = [];
       const unmatchedOverrides = [];
@@ -461,6 +465,7 @@ export async function handlePlaceComponent(payload) {
         ambiguousOverrides.length ? `Several layers named ${ambiguousOverrides.map((a) => `"${a.layer}"`).join(', ')}; not changed.` : '',
       ].filter(Boolean).join(' ');
       return ok(`Placed "${fullName(inst.component() ?? found.comp)}" as "${inst.name}".${notes ? ' ' + notes : ''}`, {
+        ...inside,
         instanceId: inst.id,
         componentId: componentIdOf(inst),
         parentId: inst.parent?.id ?? null,
@@ -692,7 +697,7 @@ export function handleModifyVariantSet(payload) {
     changes.push(`set values of ${c.name}`);
   }
   if (!changes.length) return fail('Nothing to change: give addProperty, renameProperty, removeProperty, addVariant or setValues.');
-  return ok(`Variant set updated: ${changes.join('; ')}.`, { ...variantSetOut(variants), ...(newComponentId ? { newComponentId } : {}) });
+  return ok(`Variant set updated: ${changes.join('; ')}.`, { ...variantSetOut(variants), ...(newComponentId ? { newComponentId, ...asMade([newComponentId]) } : {}) });
 }
 
 // ---------- registry ----------

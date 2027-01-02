@@ -1,7 +1,8 @@
 // SRS-3 FR-5.4: what a rollback may delete. A run's own layers are the ones its calls returned and
 // the ones found inside them right after the call that made them. Every other layer is the user's,
 // whenever it appeared and on whatever page. Bundled into plugin.js (SES).
-import { pp } from './common';
+import { outerUndoOpen } from './undoDepth';
+import { isOwn, originalsIn } from '../script/protected';
 
 const MAX = 10000;
 
@@ -32,6 +33,18 @@ export function insideOf(shape) {
 /** A layer below shape that is not in own, false when that cannot be told, null when all are. */
 export const foreignIn = (shape, own) => below(shape, (id) => (own.has(id) ? null : id));
 
+// SRS-38: why a layer stays, when it is or holds the original of a component that is not the run's own
+function usersComponent(shape) {
+  try {
+    const { list, over } = originalsIn(shape, MAX);
+    if (over) return 'its layers cannot all be checked';
+    const other = list.find((c) => !isOwn(c.id));
+    return other ? 'it holds the original of the component "' + other.name + '", which the script did not make' : null;
+  } catch {
+    return 'its components cannot be checked';
+  }
+}
+
 function find(penpot, id) {
   const open = penpot.currentPage;
   for (const page of [open, ...(penpot.currentFile?.pages ?? [])]) {
@@ -50,7 +63,16 @@ const MADE = {
   CONVERT_SHAPES_TO_BOARD: false, CONVERT_TO_BOARD: false,
 };
 
-/** The ids to count as made, from a request of this type and its reply. Never throws. */
+/** SRS-38 FR-1.4: for the payload of a handler: the library items this call made, told to a script only. */
+export const asMade = (ids) => (outerUndoOpen() && ids.length ? { madeIds: ids } : {});
+
+/** For the payload of a handler: the layers inside the one it just made, read at that moment. */
+export function asInside(shape) {
+  const ids = outerUndoOpen() ? insideOf(shape) : [];
+  return ids.length ? { madeInside: ids } : {};
+}
+
+/** What a script's own call made, from its payload: the layers to count as made. Never throws. */
 export function madeBy(type, input, payload) {
   try {
     const deep = MADE[type];
@@ -59,7 +81,7 @@ export function madeBy(type, input, payload) {
       ?? payload?.board?.id ?? payload?.groupId;
     // "already a component" and "already a board" answer with a layer that was there before
     if (!id || (!deep && input?.shapeIds?.includes(id))) return [];
-    return deep ? [id, ...insideOf(find(pp(), id)?.shape)] : [id];
+    return deep ? [id, ...(payload.madeInside ?? [])] : [id];
   } catch {
     return [];
   }
@@ -78,7 +100,7 @@ export const LEFT = 'a tool made it and the rollback does not delete it';
  * group is ungrouped instead, anything else is kept. `held` are shapes made out of such layers.
  * Returns true when it is gone; note(text) says why not.
  */
-export function removeOwn(penpot, own, held, note, ungrouped, veto) {
+export function removeOwn(penpot, own, held, note, ungrouped, veto = usersComponent) {
   return (id) => {
     const found = find(penpot, id);
     if (!found) return true; // already gone
@@ -90,17 +112,18 @@ export function removeOwn(penpot, own, held, note, ungrouped, veto) {
     if (held.has(id)) return kept('it was made from layers the script did not create');
     // the one place for a further check: a reason keeps the shape, before anything is removed
     const vetoed = veto?.(shape, id);
-    if (vetoed) return kept(vetoed);
+    // ungrouping deletes nothing inside, so a veto stops it only for a group that is itself an original
+    if (vetoed && (shape.type !== 'group' || originalsIn(shape, 1).list.length)) return kept(vetoed);
     const foreign = foreignIn(shape, own);
-    if (foreign === null) {
+    if (foreign === null && !vetoed) {
       shape.remove();
       if (!page.getShapeById(id)) return true;
       // Penpot ignores a removal on a page that is not open (SRS-10 S-2)
       return open ? false : kept('it is on page "' + page.name + '", which is not open');
     }
-    const why = foreign ? 'it contains ' + foreign + ', which the script did not create' : 'its layers cannot all be checked';
+    const why = vetoed || (foreign ? 'it contains ' + foreign + ', which the script did not create' : 'its layers cannot all be checked');
     // ungroup works on the open page only
-    if (foreign && open && shape.type === 'group' && typeof penpot.ungroup === 'function') {
+    if ((foreign || vetoed) && open && shape.type === 'group' && typeof penpot.ungroup === 'function') {
       penpot.ungroup(shape);
       if (page.getShapeById(id)) return false;
       ungrouped.push(id);

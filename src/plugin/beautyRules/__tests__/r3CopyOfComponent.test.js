@@ -90,6 +90,10 @@ describe('SRS-26 R-3 button', () => {
     expect(why({ flipped: true })).toBe('This part is rotated or flipped.')
     expect(why({ rotation: 10 })).toBe('This part is rotated or flipped.')
     expect(why({ component: 'main', componentRoot: true, componentId: 'another' })).toBe('This part is a main component.')
+    // a main somewhere inside the part would go with it
+    const holder = card('a', 16, 16)
+    holder.children[0].component = 'main'
+    expect(r3([holder])[0].action.unavailable).toBe('This part holds a main component.')
     const grid = board('g', 0, 0, 300, 300, [card('a', 16, 16)], { layout: 'grid' })
     expect(r3([grid])[0].action.unavailable).toMatch(/grid layout/)
   })

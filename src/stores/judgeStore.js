@@ -45,7 +45,7 @@ export const lastJudgeContext = (conversationId) => lastContext.get(conversation
 /** FR-5.2, R-8: the screen of a shape, from look-at's inspect step. Never throws. */
 export async function resolveScreen(shapeId) {
   try {
-    return screenOfInspect(await transport(ClientQueryType.LOOK_AT, { step: 'inspect', shapeIds: [shapeId] }));
+    return screenOfInspect(await transport(ClientQueryType.LOOK_AT, { step: 'inspect', shapeIds: [shapeId], fromPanel: true }));
   } catch {
     return { ok: false, reason: 'error' };
   }

@@ -34,7 +34,7 @@ export function clearLookAtCache() {
 
 const fail = (message, extra = {}) => ({ ok: false, message, error: message, ...extra });
 const step = (payload) =>
-  sendMessageToPlugin(ClientQueryType.LOOK_AT, payload, { timeoutMs: TIMEOUT_MS }).catch((err) => ({
+  sendMessageToPlugin(ClientQueryType.LOOK_AT, { ...payload, keepNotice: true }, { timeoutMs: TIMEOUT_MS }).catch((err) => ({
     success: false,
     // look-at is read only: the "change may have been applied" text of the generic timeout does not apply
     message: /did not respond/.test(err.message) ? 'Penpot did not answer in time' : err.message,

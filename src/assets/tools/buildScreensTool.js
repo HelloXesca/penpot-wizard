@@ -82,6 +82,7 @@ async function drawScreen({ screen, board, childId, others, style, page, chain, 
   let refused
   const screenPage = {
     id: page.pageId,
+    board: { id: board.id, name: screen.name },
     refused: () => {
       refused = pageChangedReason(page.pageName)
       setTimeout(abort) // after the script's result has reached the stream
@@ -166,7 +167,8 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
   const isStopped = () => !!signal?.aborted || isUserStopRequested()
   const ask = async (type, payload) => {
     try {
-      return await send(type, payload)
+      // SRS-10 FR-12.3: this tool answers in its own words, so the notice waits for a screen's script
+      return await send(type, { ...payload, keepNotice: true })
     } catch (error) {
       return { success: false, message: error?.message ?? String(error) }
     }
@@ -261,13 +263,17 @@ export async function buildScreens({ style, screens }, { toolCallId, abortSignal
     const { status, reason, report } = results[i]
     if (read?.counts[i] === 0 || stuck.has(boards[i].id)) emptyBoardsLeft += 1
     let layout = null
+    let loose = {}
     if (!gone && !isStopped()) {
-      const checked = await ask(ClientQueryType.CHECK_LAYOUT, { shapeId: boards[i].id })
+      const checked = await ask(ClientQueryType.CHECK_LAYOUT, { shapeId: boards[i].id, loose: true })
       const counts = checked.success ? checked.payload?.counts : undefined
       if (counts) layout = { errors: counts.errors, warnings: counts.warnings }
+      // SRS-42 FR-1.7: which parts are loose over it, or the director would read a warning and find none
+      const found = (checked.payload?.issues ?? []).filter((x) => x.type === 'loose-part')
+      if (found.length) loose = { loose: found.map((x) => x.shape), looseMore: checked.payload.looseMore }
     }
     const boardId = gone ? null : boards[i].id
-    final.push(screenResult({ name: screen.name, status, boardId, layout, reason }))
+    final.push(screenResult({ name: screen.name, status, boardId, layout, reason, ...loose }))
     closeChild(children[i], { status, boardId, layout, reason, report })
   }
 

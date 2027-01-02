@@ -18,10 +18,13 @@ export const PAINTS = [
 
 export const boundTo = (node, names) => !!node.tokens && node.tokens.some((t) => names.includes(t));
 
+const holdsMain = (node) => (node.children ?? []).some((c) => c.component === 'main' || holdsMain(c));
+
 /** FR-5.3: why a part has no replace button, as the check already knows. */
 export function blockedReason(info) {
   // replacing a main would take the component from its copies
   if (info.node.component === 'main') return UNAVAILABLE.main;
+  if (holdsMain(info.node)) return UNAVAILABLE.holdsMain;
   if (info.node.locked) return UNAVAILABLE.locked;
   if (info.node.flipped || (info.node.rotation ?? 0) % 360 !== 0) return UNAVAILABLE.rotated;
   return info.parent?.node.layout === 'grid' ? UNAVAILABLE.grid : null;

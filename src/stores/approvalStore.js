@@ -3,7 +3,7 @@
 // The answer comes from a button outside the model's control, so content in the file
 // (comments, layer names, skills) cannot approve a call.
 import { atom } from 'nanostores';
-import { needsApproval } from '@/assets/tools/approvalTools';
+import { ASKS_SOMETIMES, needsApproval } from '@/assets/tools/approvalTools';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
 
@@ -74,16 +74,27 @@ export function summarizeToolCall(toolId, target = {}) {
     case 'restore-version':
       return `Restore the whole file to version ${name} saved at ${target.createdAt}. Changes made since then are replaced for everyone.`;
     case 'delete-component':
-      return `Delete component ${name} from this file's library. Its copies stay without an original.`;
+      return `Delete component ${name} from this file's library. Its copies stay without an original.${alsoHeld(target)}`;
     case 'remove-tokens-set':
       return `Remove token set ${name} and its tokens (${target.tokens}).`;
     case 'delete-token-theme':
       return `Delete token theme ${name}. Its token sets are kept.`;
     case 'delete-comment':
       return `Delete comment thread #${target.seqNumber}, started by ${quote(target.author)}: ${name}, with its replies.`;
+    case 'delete-shape':
+      return target.over
+        ? `Delete layer ${name}. It has too many layers to check: it may hold originals of components.`
+        : `Delete layer ${name}. It holds the originals of ${target.list.map(quote).join(', ')}; their copies stay without an original.`;
+    case 'modify-tokens-set':
+      return `Delete the tokens ${target.list.map(quote).join(', ')} from set ${name}.`;
     default:
       return `Run ${toolId}.`;
   }
+}
+
+function alsoHeld({ list, over }) {
+  if (over) return ' It has too many layers to check: it may hold originals of other components.';
+  return list?.length ? ` It also holds the originals of ${list.map(quote).join(', ')}; they go with it, and their copies stay without an original.` : '';
 }
 
 const quote = (v) => `"${String(v ?? '').slice(0, 80)}"`;
@@ -106,13 +117,17 @@ async function readTarget(toolId, input) {
  * not need approval are returned unchanged.
  */
 export function withApproval(toolId, execute) {
-  if (!needsApproval(toolId)) return execute;
-  return async (input, options) => {
+  const sometimes = ASKS_SOMETIMES.has(toolId);
+  if (!sometimes && !needsApproval(toolId)) return execute;
+  return async (raw, options) => {
+    const { approved: _, ...input } = raw; // only the card adds it (D-26-1)
+    if (toolId === 'modify-tokens-set' && !input.tokensToRemove?.length) return execute(input, options);
     const { payload, refusal } = await readTarget(toolId, input);
     if (refusal) {
       const message = `${refusal} Nothing was changed.`;
       return { success: false, message, payload: { error: message } };
     }
+    if (sometimes && !payload.list.length && !payload.over) return execute(input, options);
     const approved = await requestApproval({
       toolId,
       toolCallId: options?.toolCallId,
@@ -121,6 +136,6 @@ export function withApproval(toolId, execute) {
       signal: options?.abortSignal,
     });
     if (!approved) return { success: false, message: DECLINED_MESSAGE, payload: { declined: true } };
-    return execute(input, options);
+    return execute(sometimes ? { ...input, approved: true } : input, options);
   };
 }

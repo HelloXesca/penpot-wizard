@@ -1,5 +1,6 @@
 // SRS-10 FR-4 (design-system composites) and FR-11.1 (get-colors). Quint guards G_PREFLIGHT,
 // G_ROLLBACK, G_REPORT (runComposite) and G_READ_BACK.
+import { asMade } from './ownShapes';
 import { API10_QUERY_TYPES as Q } from './queryTypes';
 import { capList, fail, findShapeAnywhere, normalizeHex, ok, pageById, pp } from './common';
 import { runComposite } from './composite';
@@ -894,8 +895,10 @@ export async function handleCreateDesignSystem(payload) {
         created.typographies.push({ id: typography.id, name: typography.name, path: typography.path, status });
       }
 
+      const made = []; // SRS-38: new under a name that was not there
       const setsByName = new Map(Array.from(catalog?.sets ?? []).map((s) => [s.name, s]));
       const addSet = (setName, active, tokens) => {
+        const existed = setsByName.has(setName);
         const set = catalog.addSet({ name: setName, active });
         ledger.add({ kind: 'token set', id: set.id, name: setName, remove: () => set.remove() });
         for (const t of tokens) {
@@ -906,6 +909,7 @@ export async function handleCreateDesignSystem(payload) {
         const names = new Set(Array.from(after.tokens ?? []).map((t) => t.name));
         const missing = tokens.filter((t) => !names.has(t.name));
         if (missing.length) throw new Error(`Penpot did not add ${missing.length} token(s) to set "${setName}", for example "${missing[0].name}"`);
+        if (!existed) made.push(set.id, ...Array.from(after.tokens ?? [], (x) => x.id));
         setsByName.set(setName, set);
         created.tokenSets.push({ id: set.id, name: setName, tokens: tokens.length });
         return set;
@@ -914,7 +918,9 @@ export async function handleCreateDesignSystem(payload) {
       if (colorTokens && !tokenSets.length && generatedColorTokens.length) addSet(name, true, generatedColorTokens);
 
       for (const t of themes) {
+        const existed = Array.from(catalog.themes ?? []).some((h) => h.group === (t.group ?? '') && h.name === t.name);
         const theme = catalog.addTheme({ group: t.group ?? '', name: t.name });
+        if (!existed) made.push(theme.id);
         ledger.add({ kind: 'token theme', id: theme.id, name: `${t.group ?? ''} / ${t.name}`, remove: () => theme.remove() });
         const ids = (t.sets ?? []).map((n) => setsByName.get(n)?.id).filter(Boolean);
         for (const id of ids) theme.addSet(id);
@@ -932,7 +938,7 @@ export async function handleCreateDesignSystem(payload) {
       }
 
       const counts = Object.entries(created).filter(([, v]) => v.length).map(([k, v]) => `${v.length} ${k}`).join(', ');
-      return ok(`Design system "${name}" built: ${counts}.`, { name, created });
+      return ok(`Design system "${name}" built: ${counts}.`, { name, created, ...asMade(made) });
     },
   });
 }

@@ -55,7 +55,7 @@ describe('SRS-20 FR-7.1: check-layout in code mode', () => {
   it('SRS-20 FR-7.1: a code-mode agent keeps check-layout as a direct tool and loses the other scriptable tools', () => {
     const r = resolveAgentToolset({ ...withLint, executionMode: 'code' }, { engineAvailable: true })
     expect(r.toolIds).toEqual(['check-layout', 'generate-image', RUN_SCRIPT_ID, DESCRIBE_API_ID])
-    expect(CODE_MODE_DIRECT_IDS).toEqual(['check-layout'])
+    expect(CODE_MODE_DIRECT_IDS).toEqual(['check-layout', 'delete-shape', 'modify-tokens-set'])
     // it stays in the script API too
     expect(scriptableTools.map((t) => t.id)).toContain('check-layout')
   })
