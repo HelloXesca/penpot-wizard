@@ -102,8 +102,10 @@ export const drawerQuery = ({ screen, board, style, others }) => ({
 })
 
 /** FR-8.7: one entry per screen. boardId is null only when the board was removed. */
-export const screenResult = ({ name, status, boardId = null, layout = null, reason }) => ({
+export const screenResult = ({ name, status, boardId = null, layout = null, reason, loose, looseMore }) => ({
   name, status, boardId, layout, ...(reason && { reason }),
+  // SRS-42 FR-1.7
+  ...(loose && { loose, ...(looseMore && { looseMore }), looseAdvice: 'Put these into the screen they belong to, unless meant.' }),
 })
 
 const count = (screens, status) => screens.filter((s) => s.status === status).length

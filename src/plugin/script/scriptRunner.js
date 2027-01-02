@@ -754,7 +754,7 @@ export function createScriptRunner(deps = {}) {
         saved,
         durationMs: 0,
       };
-      Object.assign(outcome, endRun(createdAll, laidOut));
+      Object.assign(outcome, endRun(createdAll, laidOut, p.boardId));
       if (createdAll.length > MAX_REPORTED_IDS) outcome.createdShapeIdsTruncated = createdAll.length;
       if (componentsBefore && !rolledBack) {
         const had = new Set(componentsBefore);

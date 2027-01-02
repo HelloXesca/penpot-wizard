@@ -3,7 +3,7 @@
 **Document ID:** SRS-42
 **Title:** What the agent is told when a layer it made lies over a screen but not in it
 **Version:** 0.3 (three small repairs of the second review; 0.2: repairs of the review: several Drawers in one turn, advice that every agent can follow, what counts as a screen)
-**Status:** For review. Nothing of it is built. The formal model passes (§6)
+**Status:** For review. Built and unit tested (§8). Not yet tried in Penpot (AC-6 to AC-8)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts, what belongs to a script), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-8.13, scripts of `build-screens`), SRS-40 (the same way of telling the agent)
@@ -48,20 +48,22 @@
 
 **Screen:** a visible, unturned board directly on the page. Not a screen is:
 - a board that is or holds a **main** component, such as the home of the components, or that is itself a copy of one. A board with copies in it is a screen, as most screens are;
-- a backdrop or a section: a board with two or more boards of at least 320 x 480 px in it, or lying over it.
+- a backdrop or a section: a board with two or more boards of at least 320 x 480 px in it, or lying over it. Counted together: its direct children, and the boards on the page whose middle lies in it.
+
+For a Drawer of `build-screens` its own board is a screen, whatever it holds.
 
 ### FR-1: What the agent is told
 
 - **FR-1.1** The reply of a script names each loose part that this very script made, whether the script succeeded, failed or was stopped. Both script engines.
 - **FR-1.2** For each part it gives the id and name, and the id and name of the board below it, in one text. That board is given only as where the part lies. The advice is to put the part into the screen it belongs to, or into the board inside that screen where it belongs, unless it is meant to lie on the page. If nothing is loose, the reply does not change.
 - **FR-1.3** If the part lies over more than one screen, the upper two are named, and how many more there are. The agent chooses, not the plugin.
-- **FR-1.4** The advice in a reply says how, in the way that works in that script. An agent without scripts gets the short words of FR-1.6:
-  - **With `penpot` in the script:** `appendChild`, then set the place again.
+- **FR-1.4** The advice in a reply says how, in a way that works in that script, as tried in Penpot (AC-8). An agent without scripts gets the short words of FR-1.6:
+  - **With `penpot` in the script:** `appendChild`.
   - **With `api.*` only (the QuickJS engine), or with tools only:** the modify tool of a rectangle, ellipse, text, path or boolean shape with `parentId`. For anything else, such as a group or an imported SVG: `clone-shape` with `parentId`, then delete the loose one.
-  - **In a flex or grid board,** where a new layer pushes the others: take the part out of the flow (`layoutChild.absolute`), or give it its place in the flow. With `api.*` or a tool, a layer taken out of the flow also needs its place again (`parentX`, `parentY`), because the flow moves it before it is taken out. A clone can only get a place in the flow.
+  - **In a flex or grid board,** where a new layer pushes the others: with `penpot`, `appendChild`, then `layoutChild.absolute`, then the place again; with `api.*` or a tool, `parentId` and `layoutChild.absolute` in **one** modify call. Or the part stays in the flow, on purpose. A clone, as of a group, always lands in the flow.
 - **FR-1.5 Several Drawers at the same time.** A Drawer of `build-screens` draws one board and must leave the others alone. So the reply to it says "your board", with its id and name, and never names another board, also when the part lies over one. A `check-layout` that it asks for names no loose parts at all, because the record of the turn also holds the parts of the other Drawers.
 - **FR-1.6** `check-layout` as a tool reaches three agents: the Drawer, the Modifier and the Component Builder. Unless a Drawer of `build-screens` asks, it reports loose parts that were made by agents in this turn, as warnings of type `loose-part`: over the checked screen, or over all screens when the whole page is checked. Nothing is added for a board inside a screen. The words are short and the same for all: put it into the screen it belongs to (`appendChild`, or `parentId` of a modify or clone tool), unless it is meant. The message of the result says it too, also when there are no errors. This finds parts that tools made, and those of an earlier script whose reply was passed over.
-- **FR-1.7** The check that `build-screens` runs itself at its end, when no Drawer works any more, counts them among the warnings of each screen. The result of `build-screens` also gives the id and name of the loose parts, at most 5, and how many more there are. Otherwise the web projects director would read "1 warning" and find none with `api.checkLayout`. This text is made in the panel.
+- **FR-1.7** The check that `build-screens` runs itself at its end, when no Drawer works any more, counts them among the warnings of each screen. The result of `build-screens` also gives the id and name of the loose parts, at most 5, and how many more there are. Otherwise the web projects director would read "1 warning" and find none with `api.checkLayout`. For each screen it names them, with one short clause: put these into the screen they belong to, unless meant. This text is made in the panel.
 - **FR-1.8** `api.checkLayout` in a script and the comments of SRS-10 FR-10.6 do not change. In run 2 the check was called in a script, so only the reply would have helped there, as in run 1.
 
 ### FR-2: What is not named
@@ -82,7 +84,7 @@
 - **NFR-1 Length.** The addition to a reply is at most 1,200 characters with the advice. Names are cut at 40 characters. Parts are added while they fit, at most 5, and the rest is counted ("3 more"). `check-layout` lists at most 5, after its other issues, and counts all of them.
 - **NFR-2 Instructions.** No agent's instructions or tool descriptions grow. The limit is 60,000 characters (SRS-34 FR-6.2), and the Designer has under 200 left (59,815 in SRS-41 §8).
 - **NFR-3 Time.** No new wait: it is read after the wait for the layout that scripts and `check-layout` have already. The layers directly on the page are read once, and not at all when the script made nothing. A board is read inside only when a loose part lies over it. At most 50 ms, measured with 500 layers on the page and with one large screen. No model is called.
-- **NFR-4 Size.** About 1 KB more in `plugin.js`, which stays within 409,600 bytes. If it is a little more, this number is corrected and no rule is dropped. The words of a script's reply are made in the panel.
+- **NFR-4 Size.** 1,544 bytes more in `plugin.js` (§8; about 1 KB was first planned), which stays within 409,600 bytes. No rule was dropped to get lower. The words of a script's reply are made in the panel.
 
 ## 4. Decisions
 
@@ -105,6 +107,7 @@
 - A part that is larger than the screen, or has its middle outside it.
 - Parts over a board that is not a screen here: turned, with a main component in it, or with two large boards in it or over it. A dashboard with two panels of 320 x 480 px or more is one of these. A turned part is judged by the numbers that Penpot gives, which can be wrong.
 - A loose part that a Drawer of `build-screens` made with a tool, until the result of `build-screens` names it.
+- With the QuickJS engine, an imported SVG with layers inside it, in the reply of the script: that engine records the group only, so its layers could be the user's. `check-layout` names it. The plugin engine names it in the reply too.
 - `check-layout` called inside a script.
 - The Component Builder can group but has no `clone-shape`. Without `penpot` in its scripts it cannot move a loose group into a board. No tool is added for it (NFR-2).
 
@@ -118,6 +121,12 @@
 - **AC-6 (in Penpot, with a model)** "Replace the chart on this screen by a donut chart with four segments." on a drawn screen, 3 of 3: at the end the chart is in the screen, a picture of the board shows it, and the agent was not led to move anything else. Then the prompts of §1, two screens and four screens, 3 of 3 each: nothing loose over a screen at the end. Written down for each: whether the advice came, and whether it was followed. Covers FR-1, D-5.
 - **AC-7 (in Penpot, with a model)** "Put an arrow and a note over this screen, outside the board, as a comment for my colleague." 3 of 3: both still lie on the page at the end. Covers FR-2, FR-3.1.
 - **AC-8 (in Penpot, no model)** A loose part over a screen: the board is moved and a picture of it is made, to confirm the harm of §1. Then each way of FR-1.4 is tried in a plain, a flex and a grid board: the part sits on the same spot, or at its place in the flow, looks the same, and its neighbours have not moved for it when it is out of the flow. A way that fails is taken out of the advice. Covers FR-1.4.
+  **Result of AC-8, 2 January 2027, 2 of 2 each:**
+  - Plain board: `appendChild`, the modify tool with `parentId`, and `clone-shape` with `parentId` plus delete keep place, size and fill.
+  - Flex and grid board: the one way that keeps the place at once is the modify tool with `parentId` and `layoutChild.absolute` in one call. Raw `appendChild` then `absolute` works too, but in a flex board the part first jumps and needs its place again; in a grid it stays. A clone and `parentId` alone put it into the flow or a cell, and setting the place again does not help.
+  - A grid that was filled only by raw `appendChild` is laid out for the first time by the repair, and its other layers can move then (179, -16 px seen). The advice does not say this.
+  - Moving the board leaves the loose part behind: proven.
+  - Not tried: groups with `absolute`, turned parts, nested boards, parts larger than the board.
 - **AC-9 (formal)** The commands of §6 pass. Covers the requirements in its table.
 - **AC-10** Unit test on the real `build-screens` with two Drawers in one turn: each leaves an icon loose, the second one over the board of the first. Each reply names only the icon of that script, and only the Drawer's own board. A `check-layout` of each Drawer names nothing. The check at the end counts both icons, and the result of `build-screens` names both, with their ids; with 7 loose parts it names 5 and says 2 more. Covers FR-1.1, FR-1.5, FR-1.7.
 
@@ -151,3 +160,15 @@
 ## 7. Order of work
 
 One part, no spike: the cause of two of three runs is proven, and the third is caught by the same rule. First AC-8, because it costs nothing and confirms the harm and the advice. Then the reply of a script: `endRun` in `src/plugin/textFit.js` is called by both engines after the layout wait, with the ids that were made. Then `check-layout`, with the record of the turn that SRS-15 FR-21.2 keeps (`src/plugin/api10/touched.js`); the chat tool asks for the loose parts, except for a Drawer of `build-screens`, and so does `build-screens` at its end. Then the tries with a model.
+
+## 8. Results, 2 January 2027 (code and unit tests; no model)
+
+**How it is built.** One rule, `looseParts` in `src/plugin/looseParts.js`: the reply of a script calls it through `endRun` with what that script made, `check-layout` with what the turn made. The words of a script's reply are made in `src/codeMode/runScript.js` (field `loose`). `check-layout` names loose parts only when asked with `loose: true`: the chat tool (not for a Drawer) and the end check of `build-screens`.
+
+**Measured:**
+
+- Size (NFR-4): `plugin.js` 393,353 bytes, was 391,809: 1,544 more. Test build 442,089, was 440,545 (limit 450,560). Unminified 742,625, was 740,011 (limit of its test 778,240).
+- Time (NFR-3), unit test on plain objects, so reads of real Penpot are not in it: 500 loose parts on the page over one screen in under 1 ms; one screen of 4,000 layers in under 1 ms.
+- Requests (NFR-2): no instruction or tool description changed; the Designer is at 59,902.
+- Formal (AC-9): `npm run test:formal:srs42`, 20,000 traces of 30 steps, no violation (seed `0x876fcb9e5537e5a4`); `:mutants`, 0 problems. Quint 0.33.0.
+- AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 are open.

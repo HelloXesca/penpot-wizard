@@ -2,7 +2,7 @@
 // plan v2 sections 4.3 and WP-1.7; Quint model specs/quint/srs3_code_mode.qnt).
 //
 // PUBLIC API
-//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, pageId?, deps? }) -> Promise<RunScriptResult>
+//   runScript({ code, onError?, agentCodeMode?, signal?, toolCallId?, pageId?, board?, deps? }) -> Promise<RunScriptResult>
 //     dropEmpty: empty fields of the fills, strokes and shadows a modify call writes are left out
 //       (SRS-34 FR-6.1, facadeCore.js)
 //     NEVER throws (also when injected deps throw).
@@ -214,7 +214,39 @@ function errorPosition(error, prepared) {
   return { line: error.line, column: error.column };
 }
 
-function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs, fallback }) {
+const LOOSE_LIMIT = 1200; // SRS-42 NFR-1, the advice included
+const named = (s) => `"${String(s.name).length > 40 ? `${String(s.name).slice(0, 39)}…` : s.name}" (${s.id})`;
+
+/** SRS-42 FR-1.2 to FR-1.5: the words for the parts a script left on the page. `board` is a Drawer's own. */
+function looseNote(loose, looseMore, { surface, board }) {
+  const api = surface === 'api';
+  let advice = board ? 'Put it into your board, or a board in it' : 'Put it into the screen it belongs to, or the board in it where it belongs';
+  // SRS-42 FR-1.4 and AC-8: the ways that kept the place in Penpot
+  advice += api
+    ? ', unless it is meant to lie on the page: a rectangle, ellipse, text, path or boolean with parentId of its modify tool; anything else with clone-shape and parentId, then delete the loose one.'
+    : ', with appendChild, unless it is meant to lie on the page.';
+  // only when a named board has a layout
+  if (loose.some((p) => p.screens.some((s) => s.lay))) {
+    advice += api
+      ? ' In a flex or grid board give parentId and layoutChild.absolute in one modify call, or leave the part in the flow on purpose; a clone, as of a group, always lands in the flow.'
+      : ' In a flex or grid board then set layoutChild.absolute = true and set its place again, or leave it in the flow on purpose.';
+  }
+  let text = '';
+  let left = loose.length + (looseMore || 0);
+  for (const p of loose) {
+    const where = board
+      ? `, not in your board ${named(board)}`
+      : ` over ${p.screens.map((s) => `board ${named(s)}`).join(' and ')}${p.more ? ` and ${p.more} more` : ''}`;
+    const line = `${named(p)} lies on the page${where}. `;
+    // 12: room for the count of the rest
+    if (text.length + line.length + advice.length + 12 > LOOSE_LIMIT) break;
+    text += line;
+    left -= 1;
+  }
+  return `${text}${left ? `${left} more. ` : ''}${advice}`;
+}
+
+function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs, fallback, surface, board }) {
   const o = outcome && typeof outcome === 'object' ? outcome : {};
   const ids = uniqueIds(o.createdShapeIds);
   const out = {
@@ -237,6 +269,8 @@ function shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, d
   if (o.openedPage) out.openedPage = o.openedPage;
   // SRS-40 FR-2: texts that do not fit their box after the run
   if (o.textFit) Object.assign(out, { textFit: o.textFit, textFitNote: o.textFitNote, ...(o.textFitMore && { textFitMore: o.textFitMore }) });
+  // SRS-42 FR-1.1: also of a failed and a stopped script
+  if (o.loose?.length) out.loose = looseNote(o.loose, o.looseMore, { surface, board });
   if (Number.isFinite(o.iterations)) out.stats.iterations = o.iterations;
   if (Number.isFinite(o.loadMs)) out.stats.loadMs = o.loadMs;
   if (Array.isArray(o.undo?.rollbackFailures)) out.undo.rollbackFailures = o.undo.rollbackFailures.slice(0, MAX_CREATED_IDS).map(String);
@@ -325,7 +359,7 @@ const untilAborted = (promise, signal) => (signal ? new Promise((resolve, reject
   promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
 }) : promise);
 
-async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, toolCallId, pageId, deps = {} } = {}) {
+async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, toolCallId, pageId, board, deps = {} } = {}) {
   let now = () => Date.now();
   let t0 = 0;
   let release = null;
@@ -431,6 +465,7 @@ async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, 
         code, prepared, limits,
         onError: onError === 'rollback' ? 'rollback' : 'keep',
         surface, apiFnNames, toolIds: config.apiToolIds, pageId, signal,
+        ...(board && { boardId: board.id }),
         ...(dropEmpty === true ? { dropEmpty: true } : {}),
       });
     } catch (err) {
@@ -440,7 +475,7 @@ async function runScriptCore({ code, onError, agentCodeMode, dropEmpty, signal, 
     if (outcome?.error?.name === 'EngineUnavailable') registry.invalidate?.(engine.id);
 
     // 6. shape
-    result = shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs: elapsed(), fallback });
+    result = shapeOutcome(outcome, { engineId, code, prepared, limits, apiFnNames, durationMs: elapsed(), fallback, surface, board });
     return result;
   } catch {
     const out = baseResult(engineId, 0);

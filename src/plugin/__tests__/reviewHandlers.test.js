@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { handleCheckLayout, handleRenderPreview, previewScale } from '../reviewHandlers.js'
+import { beginTouched, noteScriptCreated } from '../api10/touched.js'
 import { dispatchClientQuery } from '../dispatch.js'
 import { ClientQueryType } from '../../types/types.js'
 import { functionTools } from '../../assets/tools/functionTools.js'
@@ -178,5 +179,42 @@ describe('SRS-37 FR-9: a screen with an asked part missing', () => {
     const keys = [...functionTools, ...beautyTools].filter((t) => ['check-layout', 'beauty-check'].includes(t.id))
       .map((t) => [t.id, Object.keys(t.inputSchema.shape)])
     expect(keys).toEqual([['check-layout', ['shapeId']], ['beauty-check', ['shapeId']]])
+  })
+})
+
+// SRS-42 AC-3: check-layout names loose parts only when it is asked to
+describe('SRS-42 check-layout and loose parts', () => {
+  const home = { id: 'view', name: 'View', type: 'board', x: 0, y: 0, width: 400, height: 500, fills: solid, children: [{ id: 'inner', name: 'Inner', type: 'board', x: 0, y: 0, width: 100, height: 100, children: [] }] }
+  const parts = (count) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `p${i}`, type: 'rectangle', x: 10, y: 120 + i * 20, width: 10, height: 10, fills: solid }))
+  const check = async (count, payload) => {
+    const kids = parts(count)
+    globalThis.penpot = fakePenpot(page([home, ...kids]))
+    // what the panel's own gate records for what a turn made
+    const root = globalThis.penpot.currentPage.root
+    root.children.forEach((c) => { c.parent = root })
+    beginTouched({ turnId: count })
+    noteScriptCreated(kids.map((k) => k.id))
+    return handleCheckLayout(payload)
+  }
+  const loose = (r) => r.payload.issues.filter((i) => i.type === 'loose-part')
+
+  it('SRS-42 FR-1.6: for a screen and the page, a warning with the message; not without the flag, nor for a board inside', async () => {
+    for (const shapeId of ['view', undefined]) {
+      const r = await check(1, { shapeId, loose: true })
+      expect(loose(r)).toEqual([expect.objectContaining({ severity: 'warning', shape: { id: 'p0', name: 'p0' }, screens: [{ id: 'view', name: 'View' }] })])
+      expect(r.payload.counts).toEqual({ errors: 0, warnings: 1 })
+      expect(r.message).toContain('0 error(s) and 1 warning(s)')
+      expect(r.message).toContain(' Repair each loose-part unless meant.')
+    }
+    expect(loose(await check(1, { shapeId: 'view' }))).toEqual([])
+    expect(loose(await check(1, { shapeId: 'inner', loose: true }))).toEqual([])
+  })
+
+  it('SRS-42 NFR-1: 7 parts: 5 listed, 7 counted, after the other issues', async () => {
+    const without = await check(7, { shapeId: 'view' })
+    const r = await check(7, { shapeId: 'view', loose: true })
+    expect(r.payload.issues.slice(0, without.payload.issues.length)).toEqual(without.payload.issues)
+    expect(loose(r)).toHaveLength(5)
+    expect(r.payload).toMatchObject({ truncated: true, looseMore: 2, counts: { warnings: without.payload.counts.warnings + 7 } })
   })
 })

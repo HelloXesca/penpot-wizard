@@ -4,6 +4,7 @@ import { pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
 import { waitForLayout } from './layoutWait';
 import { linesBox } from './beautyRules/containers';
+import { looseParts } from './looseParts';
 
 const EPS = 0.05 + 1e-9; // SRS-17 FR-1.5
 const MAX_TEXTS = 50;
@@ -137,15 +138,19 @@ export function noteRunWrite({ owner, key, args } = {}) {
 }
 
 /** The report of the run. Wait for the layout first, and give what the wait said. */
-export function endRun(madeIds = [], waited = 'ok') {
+export function endRun(madeIds = [], waited = 'ok', board) {
   const seen = run;
   run = null;
+  let out;
   try {
     for (const id of madeIds) if (seen && !seen.has(id)) note(seen, shapeOf(id));
-    return (seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true })) || {};
+    out = seen?.size && measure(seen, { waited, made: new Set(madeIds), script: true });
   } catch {
-    return {};
+    out = null;
   }
+  // SRS-42 FR-1.1: what the script left on the page over a screen
+  const loose = looseParts(pp(), new Set(madeIds), board);
+  return { ...out, ...(loose.length && { loose: loose.slice(0, 5), looseMore: Math.max(0, loose.length - 5) }) };
 }
 
 // ---------------------------------------------------------------- the turn (FR-3.2)

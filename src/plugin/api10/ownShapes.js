@@ -111,7 +111,7 @@ export function removeOwn(penpot, own, held, note, ungrouped, veto) {
   };
 }
 
-const holdsMain = (shape) => shape.isComponentMainInstance?.() === true || Array.from(shape.children ?? []).some(holdsMain);
+export const holdsMain = (shape) => shape.isComponentMainInstance?.() === true || Array.from(shape.children ?? []).some(holdsMain);
 
 /**
  * SRS-34 FR-8.13: removes those of ids that lie loose on the root of their page and hold nothing but what is in own

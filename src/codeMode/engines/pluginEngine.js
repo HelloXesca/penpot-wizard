@@ -74,6 +74,7 @@ export function normalizeOutcome(response, { durationMs = 0 } = {}) {
   if (p.openedPage) out.openedPage = p.openedPage;
   if (Array.isArray(p.looseRemoved)) out.looseRemoved = p.looseRemoved.map(String); // SRS-34 FR-8.13
   if (p.textFit) Object.assign(out, { textFit: p.textFit, textFitNote: p.textFitNote, textFitMore: p.textFitMore }); // SRS-40 FR-2
+  if (p.loose) Object.assign(out, { loose: p.loose, looseMore: p.looseMore }); // SRS-42 FR-1.1
   if (Array.isArray(p.undo?.rollbackFailures)) out.undo.rollbackFailures = p.undo.rollbackFailures.map(String);
   if (Array.isArray(p.undo?.ungrouped) && p.undo.ungrouped.length) out.undo.ungrouped = p.undo.ungrouped.map(String);
   if (Number.isFinite(p.iterations)) out.iterations = p.iterations;
@@ -115,7 +116,7 @@ export function createPluginEngine({
     }
   }
 
-  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, signal, dropEmpty } = {}) {
+  async function run({ runId, prepared, limits, onError, surface, apiFnNames, toolIds, pageId, boardId, signal, dropEmpty } = {}) {
     const t0 = now();
     const elapsed = () => Math.max(0, now() - t0);
     try {
@@ -134,6 +135,7 @@ export function createPluginEngine({
       if (Array.isArray(apiFnNames)) payload.apiFnNames = apiFnNames;
       if (Array.isArray(toolIds)) payload.toolIds = toolIds;
       if (pageId) payload.pageId = pageId;
+      if (boardId) payload.boardId = boardId;
       if (dropEmpty) payload.dropEmpty = true;
       const timeoutMs = limits.timeoutMs + SCRIPT_RUN_GRACE_MS;
 

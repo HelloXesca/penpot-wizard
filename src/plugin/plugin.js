@@ -204,7 +204,7 @@ penpot.ui.onMessage(async (message) => {
     } else if (type === ClientQueryType.SCRIPT_END) {
       const ended = endSession(payload || {});
       const waited = await waitForLayout(SCRIPT_WAIT_MS, penpot);
-      responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited) } };
+      responseMessage = { success: true, message: 'Undo session ended', payload: { ...ended, ...endRun(payload?.madeIds, waited, payload?.boardId) } };
     } else {
       responseMessage = await dispatchClientQuery(type, payload);
       noteMade(type, payload, responseMessage?.payload); // SRS-3 FR-5.4, for an open script session
