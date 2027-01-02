@@ -300,6 +300,8 @@ describe('a layer as it goes to a model', () => {
         expect(out.error.issues[0].message).toContain('libraryColorId')
       }
       for (const good of ['#64748b', '#FFF', '#64748bff']) expect(schema.safeParse({ [key]: good }).success).toBe(true)
+      // beside libraryColorId the raw colour is not used, so it is not judged
+      expect(schema.safeParse({ [key]: `#64748b ${LIB}`, libraryColorId: LIB }).success).toBe(true)
     }
     const { inputSchema } = toolsComponents.find((t) => t.id === 'place-component')
     const place = inputSchema.safeParse({ componentId: 'c', overrides: [{ layer: 'a', fills: [{ fillColor: `#64748b ${LIB}` }] }] })
