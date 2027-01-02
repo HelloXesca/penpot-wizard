@@ -5,6 +5,7 @@ import { ClientQueryType as T } from '../types/types';
 import { OTHER_MS, frameChanged, inside, keepable, ownCopy, sameBox, mayGo, verdictsOf } from '../utils/moveLock';
 import { landing } from './dsLanding';
 import { relocationBuilt } from '../utils/relocationSwitch';
+import { undoBegun } from './undoKeep';
 import { fail, findShapeAnywhere, ok, pp } from './api10/common';
 import { outerUndoOpen } from './api10/undoDepth';
 import { handleSaveVersion } from './api10/versions';
@@ -42,6 +43,7 @@ const refuse = (reason) => fail(reason, { reason });
 function oneStep(write) {
   const history = outerUndoOpen() ? null : pp().history;
   const block = history?.undoBlockBegin?.();
+  if (block !== undefined) undoBegun(); // SRS-37 FR-5.3
   try {
     write();
   } finally {
