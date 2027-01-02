@@ -235,7 +235,7 @@ Added on 1 January 2027 at the request of the product owner, right after 6.16. W
 - **6.18:** one review round for the Drawers of `build-screens` (SRS-34 FR-8.11). Built, into `develop`.
 - **6.18, repair (1 January):** 7 of 8 tries passed. With a library, one screen of 8 typed hex values: it drew everything with `ui.*`, which takes only hex, the other seven did not (strong evidence from one screen, no proof). The director is now asked to name the library's items in the style and the Drawers to use them as they create layers (SRS-34 FR-8.12); linking afterwards was taken out at review (big repairs: 2 of 3). The row of a stopped screen says only "Stopped". If typed hex values come back in Penpot, the next repair is big number 3. Not yet tried in Penpot.
 - **6.8, drawing helpers:** removed by the owner's decision, 1 January 2027 (no gain seen; SRS-34 §10). The Drawers' library rule no longer names them.
-- **6.35 (not planned yet):** `replace-color` with a hex into a library colour writes the library colour's opacity and does not leave copies alone.
+- **6.35:** `replace-color` with a hex into a library colour wrote the library colour's opacity and did not leave copies alone. Since planned and built (table below).
 
 ### Spikes on drawing helpers and on fast edits (parts 6.19 and 6.20)
 
@@ -298,6 +298,19 @@ Phases 3 and 5 were merged switched off after two rounds, and phase 2 was taken 
   - *Modifier:* find why scripts for the Modifier are not good enough yet (violet places are left, because the agent types the list of colours by hand), repair that, and measure again. Every checklist must pass.
   - *Drawing helpers:* removed by the owner's decision, 1 January 2027.
 - **Switched on only if** the part passes its review and the test in Penpot, is clearly faster and looks no worse (D-7). Otherwise it stays off, and there is no further round.
+
+### State of parts 6.15 and 6.32 to 6.39 (2 January 2027)
+
+| Part | What | SRS | State |
+|---|---|---|---|
+| 6.15 | Moving components, the smaller promise | SRS-36 | Off. The product owner's choice is open: the wizard never deletes a copy by itself (recommended), or it compares the missing things too. Each is one more big repair |
+| 6.32 | A change of colour changes only colour, also shadows | SRS-10 FR-4.4, SRS-37 U-5 | In `develop`, tried in Penpot. 1,980 shapes take 26 to 62 s, once with "Timeout" although all was changed |
+| 6.34 | The layout check reports a cut-off icon or button | SRS-41 | In `develop`. AC-6 passes in Penpot, AC-7 in part. D-1 to D-4 are open |
+| 6.35 | A link to a library colour keeps see-through layers, and reaches text | SRS-10 FR-4.3, FR-4.4 | In `develop`, tried in Penpot |
+| 6.36 | "Quieter" and "stronger" make nothing disappear | SRS-34 FR-10.7 | In `develop`, "quieter" tried on four cards, 2 of 2. The floor of 1.05 stays provisional |
+| 6.37 | Spike: why one undo did not take back a long script | SRS-3 FR-5.5 | Done: Penpot closes an undo block by itself after 20 s |
+| 6.38 | One undo for a long run, and the line that warns against undo | SRS-3 FR-5.5, FR-5.6 | In `develop`, tried in Penpot. Not tried: a hidden tab, 25 × 200. SRS-3 §11, question 6, waits for the product owner |
+| 6.39 | A layer that the agent made lies over a screen but not in it | SRS-42 (branch `docs/srs42-loose-parts`) | SRS for review. Nothing of it is in `develop` |
 
 ## 5. Trials
 

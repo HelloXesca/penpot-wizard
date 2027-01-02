@@ -4,7 +4,7 @@
 **Title:** What `check-layout` says about small marks that a board cuts off
 **Version:** 0.2
 **Status:** For review. Built and unit tested (§8). Not yet tried in Penpot (AC-6, AC-7)
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-5 (`check-layout`), SRS-10 (FR-10.6, comments from issues), SRS-15 (waiting for the layout), SRS-34 (fixes by code use the same analysis)
 
@@ -148,6 +148,8 @@ One part, no spike: the cause is read in the code. First the reading of AC-6, th
 - Request sizes: Designer 59,815 (unchanged), Drawer 34,069, Modifier 27,278.
 - Formal (AC-8): `npm run test:formal:srs41`, 20,000 traces of 30 steps, no violation (seed `0xc9f78d7149c71fe4`); `npm run test:formal:srs41:mutants`, 0 problems, 13 of 13 mutants and 4 of 4 witnesses. Quint 0.33.0. Tests in `markClipped.test.js` have a scene for each witness.
 
-**Acceptance criteria:** AC-1 to AC-4 and AC-8 pass in the files that belong to the change; AC-5 passes with the provisional size above. The full suite was not run. AC-6 and AC-7 are open.
+**Acceptance criteria:** AC-1 to AC-4 and AC-8 pass in the files that belong to the change; AC-5 passes with the provisional size above. The full suite was not run. AC-6 and AC-7 were open then.
+
+**In Penpot, 2 January 2027:** AC-6 passes, 2 of 2, with no false alarm on seven other screens. AC-7 in part: in one repair by the model the header was made 18 px wider. The new screens and the small edit were not run.
 
 **Left as it is:** `build-screens` tells the Drawer to go on only while `check-layout` reports errors, so a cut-off mark is repaired in its one round but does not start another.

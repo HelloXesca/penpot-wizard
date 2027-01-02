@@ -4,7 +4,7 @@
 **Title:** Rules for features that are on with known faults, and the faults that no other SRS covers
 **Version:** 0.4 (FR-13.4 added: a layer of a page read is given short, so that a screen fits one read; the drawing helpers are removed, so their switch is gone and fault 17 is closed)
 **Status:** For review. The switch file and the release check are built (part 6.16). The product owner decided D-0, the order of D-2 and, for `develop`, D-3; D-1 and D-4 to D-8 are provisional. The three formal models pass (§8)
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, undo), SRS-25 and SRS-36 (moving components), SRS-26 (reuse), SRS-34 (speed), [the execution plan](../plans/plan-srs-execution.md)
 **Asked for by:** the product owner, 1 January 2027: one document for everything that is not under control yet
@@ -60,7 +60,7 @@ An overview, not a requirement. The repair, its cause and its acceptance criteri
 | | **Several screens at once** | | |
 | 19 | Four screens cost 47% more. With one review round (test build, spike 6.17, 3 runs): $0.032 against $0.051 for one agent. About 12% more expected once FR-13 limits the big reads of one agent | SRS-34 NFR-4, AC-18 | Repaired in develop by 6.18; the look passes and about 12% more cost is accepted (1 January 2027); this version not yet tried in Penpot |
 | 20 | Not reliably faster: 126.0 and 96.8 s without, 86.9 and 110.9 s with it. With one review round (test build, 3 runs): 64.5 to 87.5 s against 138.5 to 201.4 s for one agent (5 runs) | SRS-34 NFR-1, NFR-6, AC-18 | Repaired in develop by 6.18, the look passes; not yet tried in Penpot |
-| 21 | A script of a Drawer that failed could leave a loose shape on the page, outside its board, and the screen was reported done. Seen in one run | SRS-34 FR-8.13, AC-31 | Repaired in develop with a test, for the plugin engine only; not tried in Penpot |
+| 21 | A script of a Drawer that failed could leave a loose shape on the page, outside its board, and the screen was reported done. Seen in one run | SRS-34 FR-8.13, AC-31 | Repaired in develop with a test, for the plugin engine only; tried in Penpot on 2 January 2027, 2 of 2 |
 | 22 | Stop while the empty boards are removed can say "0 of 4 screens built" although they are there | SRS-34 FR-8.7 | No part yet |
 | 23 | A script that already runs when the user opens another page can draw on that page. The guard for scripts that start later was not tried again in Penpot | SRS-34 FR-8.9, §5, SRS-10 FR-2.6 | No part yet (known limit) |
 | 24 | After a reload during a build, empty boards stay | SRS-34 FR-8.8 | No part yet (known limit) |
@@ -301,6 +301,8 @@ The same day `npm run test:formal:srs10`, for the four deletion tools that this 
 ## Results of part 6.25: a page read in parts (U-12)
 
 Built (FR-13): `src/utils/pageParts.js`, in the panel, for `get-current-page` and `get-page` as an agent calls them; scripts read the whole page as before. The limit of D-9, 24,000 characters, is provisional: one constant, `PAGE_READ_LIMIT`. The two tools take `from` and `boardId`. A short entry is read with `get-shape` or `api.getShape`; reading one very long text in parts is not built, and FR-13.3 now says so. A component or colour with a very long name has no such way. Flows that are left out are read in a script. `get-page` for an agent has no layer limit any more. Flows and ruler guides that would fill half a result are counted and left out. A page that changes between two parts can show an entry twice or miss one. The plugin still builds the whole page for every part. The plugin bundle is not changed.
+
+**AC-15 in Penpot, 2 January 2027:** no read was over 24,000 characters. The first reads of four large boards held 123 of 130, 107 of 145, 105 of 133 and 103 of 141 layers; the repair is on branch `fix/srs37-short-reads-2`. Also seen: the flows "Flow 1" to "Flow 6" are made by Penpot itself when a link starts on a board that no flow reaches.
 
 **A screen in one read (1 January 2027, repair of 6.25).** Tried in Penpot, a read held about 24 layers of an ordinary screen, about 1,000 characters for each: agents read only the first part, or used up their steps reading parts. A layer is now given short (FR-13.4); the limit stays. Measured in Node on 7 reads of test files that were taken in Penpot:
 
