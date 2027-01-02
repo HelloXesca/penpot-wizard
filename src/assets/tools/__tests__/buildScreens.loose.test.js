@@ -12,7 +12,12 @@ vi.mock('@/utils/pluginUtils', async (importOriginal) => ({
     const { handleScriptRun } = await import('@/plugin/script/scriptRunner')
     if (type === 'SCRIPT_CAPS') return { success: true, payload: { evaluator: 'function', ctorTamed: true } }
     if (type === 'SCRIPT_RUN') return handleScriptRun(payload)
-    // the two messages that plugin.js itself answers, for the QuickJS engine
+    // the messages that plugin.js itself answers, for the QuickJS engine
+    if (type === 'SCRIPT_MADE') {
+      const { noteMade } = await import('@/plugin/script/undoSession')
+      noteMade(payload)
+      return { success: true }
+    }
     if (type === 'SCRIPT_BEGIN' || type === 'SCRIPT_END') {
       const { beginSession, endSession, madeInside, configureUndoSession } = await import('@/plugin/script/undoSession')
       const { beginRun, endRun } = await import('@/plugin/textFit')
@@ -25,10 +30,7 @@ vi.mock('@/utils/pluginUtils', async (importOriginal) => ({
       return { success: true, payload: { ...endSession(payload), ...endRun(payload.madeIds, 'ok', payload.boardId, inner) } }
     }
     const { dispatchClientQuery } = await import('@/plugin/dispatch')
-    const { noteMade } = await import('@/plugin/script/undoSession')
-    const reply = await dispatchClientQuery(type, payload)
-    noteMade(type, payload, reply?.payload)
-    return reply
+    return dispatchClientQuery(type, payload)
   },
 }))
 
