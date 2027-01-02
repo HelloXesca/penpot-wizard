@@ -1336,3 +1336,13 @@ The real edits cost about $0.022. **The labels are the agents' own and the produ
 4. The limit of 800 ms (FR-11.6): keep it until it is measured on a quiet computer, or make it longer now.
 
 **An older fault, found while building phase 6, not repaired:** the cancel dialog waits 5 s for a turn to stop. An agent's reply that arrives after that is stored in the conversation that is then open, not in the one the message was sent in, and the late turn can close the answer of a newer turn. Fast edits does not do this (FR-11, as built).
+
+**Part 6.29, measured in Penpot (2 January 2027).**
+
+| Case | Result |
+|---|---|
+| Board of 425 shapes | Taken 6 of 6, 735 to 762 ms; longest freeze 207 to 233 ms |
+| Board of 797 shapes, the top shape selected | Taken 3 of 3, 1.28 to 1.41 s; freeze 370 to 385 ms |
+| Board of 797 shapes, the bottom shape selected | Not taken 3 of 3 (reading limit 350 ms): the words go to the agent and nothing is written |
+| A refused case | The message reaches the agent once, 6 of 6 |
+| **Fix now** on 1,401 shapes in 14 boards | 3.0 and 3.2 s, freeze about 0.6 s; one undo gives back the page exactly |

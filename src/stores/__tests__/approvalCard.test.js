@@ -16,6 +16,7 @@ vi.mock('@/utils/pluginUtils', async () => {
 const { $pendingApprovals, respondToApproval, withApproval, declineAllApprovals } = await import('../approvalStore')
 const { createFakePenpot10 } = await import('@/plugin/api10/testing/fakePenpot10')
 const { resetTurnState } = await import('@/plugin/api10/turnState')
+const { resetTurnBudget } = await import('../turnBudget')
 
 let fake
 let run
@@ -26,6 +27,7 @@ beforeEach(() => {
   globalThis.penpot = fake.penpot
   resetTurnState()
   declineAllApprovals()
+  resetTurnBudget() // each test is its own message of the user (SRS-38 FR-5.2)
   run = vi.fn(async () => ({ success: true }))
 })
 afterEach(() => { declineAllApprovals(); delete globalThis.penpot })
@@ -186,6 +188,7 @@ describe('SRS-38 FR-3.1: delete-shape and modify-tokens-set ask only when someth
     respondToApproval(card.id, false)
     expect((await no).payload).toEqual({ declined: true })
     expect(run).not.toHaveBeenCalled()
+    resetTurnBudget() // the user's next message
     const yes = call('delete-shape', input)
     ;[card] = await cards()
     respondToApproval(card.id, true)

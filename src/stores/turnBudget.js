@@ -20,12 +20,40 @@ let pictureSlow = false;
 export const markPictureSlow = () => { pictureSlow = true; };
 export const isPictureSlow = () => pictureSlow;
 
+// SRS-38 FR-5: what the user said no to in this user message. It holds for every agent of the turn.
+let declined = [];
+
+/** `what` is said to the calling agent; `keys` name the objects, so no second card asks for them. */
+export const noteDeclined = (what, keys = []) => { declined.push({ what, keys }); };
+
+export const declinedBefore = (keys) => declined.some((d) => d.keys.some((k) => keys.includes(k)));
+
+/**
+ * Wraps the result of a call to other agents: `mark()` before the call, `say(result)` after it. The
+ * words of the sub-agent do not count, so a no also holds through several levels of delegation.
+ */
+export function declinedWatch() {
+  const from = declined.length;
+  return (result) => {
+    const what = [...new Set(declined.slice(from).map((d) => d.what))];
+    if (!what.length) return result;
+    return {
+      ...result,
+      declinedByUser: what,
+      message: `${result.message} The user said no to this: ${what.join(' ')} It was not done. Do not pass it to another agent and do not try another way in this turn; tell the user.`,
+    };
+  };
+}
+
 /**
  * Called when a turn starts. `keepLookAts` (the name is kept) means the turn belongs to the same
  * user message (the review turn, SRS-15 A-10): look-at pictures and judge runs (SRS-16) carry over.
  */
 export const resetTurnBudget = ({ keepLookAts = false } = {}) => {
-  if (!keepLookAts) pictureSlow = false;
+  if (!keepLookAts) {
+    pictureSlow = false;
+    declined = []; // the review turn is still the same user message
+  }
   used = {
     delegations: 0,
     scripts: 0,

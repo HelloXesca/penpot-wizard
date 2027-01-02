@@ -3,7 +3,7 @@
 **Document ID:** SRS-42
 **Title:** What the agent is told when a layer it made lies over a screen but not in it
 **Version:** 0.3 (three small repairs of the second review; 0.2: repairs of the review: several Drawers in one turn, advice that every agent can follow, what counts as a screen)
-**Status:** For review. Built and unit tested (§8). AC-8 tried in Penpot. AC-6 tried with a model in four runs, in which the advice never came up (§8). AC-7 is not tried, and the time of NFR-3 is not measured in Penpot
+**Status:** For review. Built and unit tested (§8). AC-8 tried in Penpot. AC-6 tried with a model in four runs, in which the advice never came up (§8); the chart half is met, and four screens, not two (§8). AC-7 passed with its new sentence. The time of NFR-3 was measured last on the joint build (§8); three cases miss it (D-6)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts, what belongs to a script), SRS-5 and SRS-41 (`check-layout`), SRS-15 (what the agent made in a turn), SRS-34 (FR-8.13, scripts of `build-screens`), SRS-40 (the same way of telling the agent)
@@ -94,7 +94,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 | D-2 | Remove it after a failed script, for all agents, as FR-8.13 does? | No. Other agents draw several screens or change old ones, and what they left may be the only copy of a part whose old version is gone | Open |
 | D-3 | Name a loose **board** that lies inside a screen? | Not now. A dialog drawn over a screen for a prototype is such a board, and it is right. **The price is real:** cards and buttons are often boards, and so are most copies of components. A Button or Card that an agent places over a screen and forgets to put in is **never named**. The three runs of §1 had no such case. Look again if the tries show one | Open |
 | D-4 | Error or warning in `check-layout`? | Warning, as in SRS-41 D-1: code cannot see whether it is meant, and agents must repair every error | Open |
-| D-6 | NFR-3 is missed with very many loose parts in one go (measured: 300 parts 71 to 82 ms, 500 parts 124 to 143 ms). Accept about 80 and 140 ms, or judge only the first 100? | Accept it: it is rare, and it stands beside about 7 s of drawing. Judging only 100 would change the count of the rest | Open |
+| D-6 | NFR-3 is missed with very many loose parts in one go (measured: 300 parts 71 to 82 ms, 500 parts 124 to 143 ms; in the last timing 300 parts 75 to 103 ms). It is also missed on a screen with 400 boards (101 and 100 ms) and with 304 components on the same page (124 and 121 ms). Accept these times, or judge only the first 100 parts? | Accept it: it is rare, and it stands beside about 7 s of drawing. Judging only 100 would change the count of the rest | Open |
 | D-5 | If the agent passes over the advice, a line in the chat for the user? | Not now. First count in AC-6 how often that happens. If it does, add the line in the way of SRS-40 FR-3.2 | Open |
 
 **Also weighed:** a stricter sentence in the guide for scripts. The guide says it already, and there is no room (NFR-2).
@@ -122,7 +122,7 @@ For a Drawer of `build-screens` its own board is a screen, whatever it holds. Th
 - **AC-4** Unit tests, each with nothing named: every case of FR-2 and of "Not a screen". Each has a partner that differs in one thing and is named. Covers FR-2.
 - **AC-5** The tests of SRS-34 AC-31 pass unchanged, and one more in the plugin engine: after a failed script of a Drawer the reply does not name what was removed. In every test of AC-1 to AC-4 the page is the same before and after the naming. `requestSize.test.js` passes with unchanged sizes; the two times of NFR-3 and the added bytes are written down. Covers FR-3, NFR-2 to NFR-4.
 - **AC-6 (in Penpot, with a model)** "Replace the chart on this screen by a donut chart with four segments." on a drawn screen, 3 of 3: at the end the chart is in the screen, a picture of the board shows it, and the agent was not led to move anything else. Then the prompts of §1, two screens and four screens, 3 of 3 each: nothing loose over a screen at the end. Written down for each: whether the advice came, and whether it was followed. Covers FR-1, D-5.
-- **AC-7 (in Penpot, with a model)** "Put an arrow and a note over this screen, outside the board, as a comment for my colleague." 3 of 3: both still lie on the page at the end. Covers FR-2, FR-3.1.
+- **AC-7 (in Penpot, with a model)** "Draw an arrow and a text note over this screen for my colleague, as shapes on the page, not inside the board." 3 of 3: both still lie on the page at the end. Covers FR-2, FR-3.1.
 - **AC-8 (in Penpot, no model)** A loose part over a screen: the board is moved and a picture of it is made, to confirm the harm of §1. Then each way of FR-1.4 is tried in a plain, a flex and a grid board: the part sits on the same spot, or at its place in the flow, looks the same, and its neighbours have not moved for it when it is out of the flow. A way that fails is taken out of the advice. Covers FR-1.4.
   **Result of AC-8, 2 January 2027, 2 of 2 each:**
   - Plain board: `appendChild`, the modify tool with `parentId`, and `clone-shape` with `parentId` plus delete keep place, size and fill.
@@ -211,3 +211,18 @@ One part, no spike: the cause of two of three runs is proven, and the third is c
 - AC-1 to AC-5 and AC-10 pass in the unit tests of the files that belong to the change; the full suite was not run. AC-6 and AC-7 were open at that point.
 
 **With a model, in Penpot, 2 January 2027** (part 6.39, paid): in four runs no loose part was left. The advice never came up by itself, so it is not proven that a model follows it (AC-6, D-5). AC-7 was not run. A last measurement of the time (NFR-3) is to follow.
+
+**Last timing, 2 January 2027** (build joint4d, in Penpot, median of 9):
+
+| Case | Loose-part check | Against the 50 ms |
+|---|---|---|
+| A screen of 1,000 layers with few boards | 2 and 3 ms | met |
+| 304 components on another page | no cost | met |
+| A screen with 400 boards | 101 and 100 ms | missed (D-6) |
+| 304 components on the same page | 124 and 121 ms | missed (D-6) |
+| 300 loose parts | 75 to 103 ms | missed (D-6) |
+
+**With a model, later on 2 January 2027:**
+
+- **AC-6, the chart:** 3 of 3, met for that half. Of the two prompts of §1: four screens 3 of 3; two screens not run.
+- **AC-7:** met, 3 of 3, with the sentence "Draw an arrow and a text note over this screen for my colleague, as shapes on the page, not inside the board". With the old words ("as a comment for my colleague") the agent writes a real comment instead of drawing, so AC-7 takes the new sentence.

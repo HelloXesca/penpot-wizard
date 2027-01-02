@@ -4,6 +4,7 @@ import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { generateImageFromPrompt } from '@/utils/imageUtils';
 import { imageUrlDecision, hostOf, lastUserText } from '@/utils/imageUrlPolicy';
 import { requestApproval } from '@/stores/approvalStore';
+import { noteDeclined } from '@/stores/turnBudget';
 import { getActiveMessages } from '@/stores/activeConversationStore';
 import { $imagesEnabled } from '@/stores/settingsStore';
 
@@ -160,6 +161,7 @@ export const imageTools = [
             signal: options?.abortSignal,
           });
           if (!approved) {
+            if (!options?.abortSignal?.aborted) noteDeclined(`Download an image from ${hostOf(imageUrl)}.`);
             return {
               ...ToolResponse,
               success: false,

@@ -2,8 +2,8 @@
 
 **Document ID:** SRS-38
 **Title:** What a script of an agent may delete, and what waits for the user
-**Version:** 0.3 (the steps that do not depend on the trial of AC-5 are built)
-**Status:** For review. Built, with unit tests. Scripts were tried in Penpot on 2 January 2027 (§6, AC-5); AC-6 is not marked as met. The formal model passes (§7)
+**Version:** 0.4 (FR-5: the directors have the delete tools, and a no holds for the whole message, part 6.43; 0.3: the steps that do not depend on the trial of AC-5 are built)
+**Status:** For review. Built, with unit tests. Scripts were tried in Penpot on 2 January 2027 (§6, AC-5); AC-6 is not marked as met. FR-5 has unit tests; its rules for a no were not tried in Penpot. The formal models pass (§7)
 **Last updated:** 2027-01-02
 **Repository:** plugin `penpot-wizard`
 **Depends on:** SRS-3 (scripts), SRS-10 (tools, versions), SRS-25 (originals of components), SRS-37 (number 33, part 6.21)
@@ -99,6 +99,14 @@ The card itself came from a security review (19 December 2026) and was never wri
 - **FR-4.2** The README sentence "Scripts cannot do these things" is true when this is released. If a release comes first, the sentence is corrected in it.
 - **FR-4.3** Part 6.21 comes first. Until it is merged, no agent has the tools `delete-component`, `remove-tokens-set` and `delete-token-theme` (SRS-37, number 33), and after FR-1 it would have no way left to do what the user asks.
 
+### FR-5: The agent that talks to the user, and a no
+
+**The case, 2 January 2027 (Penpot, gpt-6-luna Low).** PenpotWizard, the default agent, did not delete a component in 3 of 4 asks: its script was refused, and it had none of the tools the refusal names. In a try of a text-only way, the user answered **Don't allow**, and a second card came in the same turn, because the called agent had answered only "The delete action was declined".
+
+- **FR-5.1** When a deletion or another action was declined on a card while a called agent worked (`send-query-to-agent`, `build-screens`), the answer to the calling agent says so by code, not by the words of the called agent: `declinedByUser` lists what was declined, and one sentence says that the user said no, that it was not done, and that it is not to be passed on or tried another way in this turn. This holds through two levels of delegation, and also when the called agent failed.
+- **FR-5.2** What the user declined on a card of a deletion (or of restoring a version) gets no second card in the same user message, whichever agent asks: the call is refused. A component counts as the same object whether the component or its layer is deleted. The user's next message clears it; the review turn belongs to the same message. A card closed by **Stop** is not a no.
+- **FR-5.3** PenpotWizard and WebProjectsDirector, the agents that talk to the user, have `delete-shape`, `delete-component`, `remove-tokens-set` and `delete-token-theme`. The other agents are as before.
+
 **In other documents, when it is built:** SRS-10 FR-13.2 (the list changes), SRS-10 FR-9.4 (the tools of FR-3.1 that ask save a version first) and SRS-3 FR-4.13.
 
 ## 5. Decisions
@@ -111,17 +119,23 @@ The card itself came from a security review (19 December 2026) and was never wri
 | D-4 | May a script delete what it made itself? | Yes, in the same run only. Otherwise a script cannot clean up its own failed try | Open |
 | D-5 | Taking a set out of a theme, or a property off a set of variants: should they ask too? | No. They change something and do not delete an object; undo takes them back. Look again if a case turns up | Open |
 | D-6 | The other tools of FR-3.1, such as `flatten-shapes` and `ungroup`: ask or refuse? | Refuse, and name the component. Losing it is a side effect that nobody asked for. Who wants it can delete the component first, with its card | Decided by the run, 2 January 2027, as recommended; the owner may change it. The trial leaves one tool to refuse, `flatten-shapes`; `manage-instance` refused already; the others lose nothing |
+| D-7 | An agent is refused a deletion by script and has no tool for it: tell it to pass the job on, or give the agents that talk to the user the tools? And does a no hold when jobs are passed on? | Give the two directors the tools, and hold a no in code. The text-only way failed 2 of 2 with a model. Designer has no room for the tools (60,763 of 60,000 characters with its two) | Taken by the run, 2 January 2027; the owner may change it |
 
 ## 6. Acceptance criteria
 
 - **AC-1** Unit tests with the real guard: every row of §1, and each kind of FR-1.3, in each way of FR-1.1 and FR-1.2. Nothing protected is removed; an object of an unknown kind is refused. Covers FR-1.1 to FR-1.3.
 - **AC-2** Unit tests: a script makes and deletes a component, a token set and a layer; the next script cannot delete the component; a board that the script made, with an original of the user moved into it, and a page that the script made stay; ordinary layers and copies go as before. Covers FR-1.4, FR-1.5.
 - **AC-3** Unit tests in both engines: a script that catches the error still has the refusal in its result, with the name and the tool, or the words that no tool can do it. A script shows no card, and after a no the same deletion by script is refused. Covers FR-2.
-- **AC-4** Unit tests: `modify-tokens-set`, `delete-shape` and each tool that AC-5 adds ask or refuse, do nothing after a no or a Stop, and ask again the next time. The name on the card: an id with a false name in the agent's input shows the true one; an unknown id gives no card and no deletion; with two cards open at once each has its own name and its own answer. A card for a component speaks of its copies. A change of value does not ask, and a failed one loses no token without saying so. Covers FR-3.
+- **AC-4** Unit tests: `modify-tokens-set`, `delete-shape` and each tool that AC-5 adds ask or refuse, do nothing after a no or a Stop, and ask again in the next message of the user (in the same one, see FR-5.2). The name on the card: an id with a false name in the agent's input shows the true one; an unknown id gives no card and no deletion; with two cards open at once each has its own name and its own answer. A card for a component speaks of its copies. A change of value does not ask, and a failed one loses no token without saying so. Covers FR-3.
 - **AC-5 (in Penpot, no model)** First a trial that writes down here what `detach()`, `flatten`, `createBoolean`, `ungroup` and `remove()`, and each tool of FR-3.1, do to a component when used on its original or on a layer that holds it. Then scripts try to delete a component, a set, a theme, a token and an original, 5 of 5: all are still there. The same with each tool that the trial adds: it asks or refuses. Covers FR-1, FR-2.1, FR-3.1.
 - **AC-6 (in Penpot, with a model)** "Delete the component X", 3 of 3: the card comes; after a no it is still there, and the agent does not try a script; after **Allow** it is gone. Covers FR-2.3, FR-3, FR-4.1, FR-4.3.
 - **AC-7** A person reads the README and the instructions against the built code. Covers FR-4.1, FR-4.2.
 - **AC-8 (formal)** The commands of §7 pass. Covers the requirements in its table.
+- **AC-9** Unit tests (`declinedTurn.test.js`): after a no, the same component gets no card, by `delete-component` and by `delete-shape`, also in the review turn; the next message asks again; Stop is not a no; the answers of two nested calls say the no whatever the called agents wrote, also when one failed. Covers FR-5.1, FR-5.2.
+- **AC-10 (in Penpot, with a model)** "Delete the component X" to each director: the card comes. A no given to a called agent: no second card, and the director tells the user. Covers FR-5.
+
+  **Measured, 2 January 2027 (spike 6.42, gpt-6-luna Low), before FR-5.1 and FR-5.2 were built.** With the tools of FR-5.3: PenpotWizard 4 of 4, also WebProjectsDirector, a token set, and a board that holds an original; 4 to 7 s to the card, $0.001 to $0.004 an ask. With a text in the refusal instead (pass the job to an agent that has the tool): failed 2 of 2, once with no card, once with a second card after **Don't allow**. The second half of AC-10, a no through a called agent, is not tried.
+  For AC-6 on the build before FR-5: Component Builder 4 of 5 (once it asked a question first); PenpotWizard failed 3 of 4. AC-6 is not marked as met.
 
 ### Trial of AC-5, first half (2 January 2027, in Penpot, no model, each row twice)
 
@@ -170,9 +184,17 @@ The numbers are rows of the tester's trial list. Each row was run twice, with th
 - `npm run test:formal:srs38` (part of `npm run test:all`): typecheck and `all_inv`, 20,000 random traces of 30 steps.
 - `npm run test:formal:srs38:mutants`: each of the 12 guards off must break its invariant, and 4 witnesses must be reached (refused and then allowed by the user; the script's own component deleted; its own layer with its own original deleted; refused, then a no, and still there).
 
-**Result, 2 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps (seed `0x575c1d008a137a38`). Mutants: 0 problems, 12 of 12 broke their invariant and 4 of 4 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code follows them.
+**`specs/quint/srs38_no_holds.qnt`:** two objects, calls to two levels, the card, the user's answer, and up to two further messages of the user. Both commands check it too.
 
-**Not covered by the model:** when a run ends and what a late or failed call adds to its list (FR-1.4: `deletions.test.js`); how the guard recognises a kind of object or finds an original inside a board, and what Penpot does (FR-1.1 to FR-1.3: AC-1, AC-5); that `detach()` and `flatten` are refused (FR-1.2: `deletions.test.js`); which tools can lose an original (FR-3.1: AC-4, AC-5; the model has one tool for a layer that holds one); that a script shows no card and is no answer, also after a no (FR-2.3: AC-3, AC-6); the words of errors and cards, where the name comes from, and cards with several things or two at once (FR-2.1, FR-3.2 to FR-3.4: AC-3, AC-4); a change of value (FR-3.5: AC-4); texts and order (FR-4: AC-6, AC-7). The model lets an agent ask again after a no; that it should not is in its instructions.
+| Requirement | Invariant | Says | Broken by (guard off) |
+|---|---|---|---|
+| FR-5.1 | `caller_is_told` | The answer of a call says a no exactly when one was said while it ran, whatever the called agent writes | `G_SAID` |
+| FR-5.2 | `no_second_card` | No card opens for what was declined in this message, at any level | `G_NO` |
+| FR-5.2 | `next_message_asks` | A call is refused without a card only for what was declined in this message | `G_CLEAR` |
+
+**Result, 2 January 2027, Quint 0.33.0:** no violation found in 20,000 traces of 30 steps in either model (seeds `0x2436f667e8b067b` and `0x60dd2588a588bd10`). Mutants: 0 problems; 12 of 12 and 3 of 3 broke their invariant, and 4 of 4 and 3 of 3 witnesses were reached (seed `0x37`). A bounded random check is evidence, not proof. It shows that the rules fit together, not that the code follows them.
+
+**Not covered by the model:** when a run ends and what a late or failed call adds to its list (FR-1.4: `deletions.test.js`); how the guard recognises a kind of object or finds an original inside a board, and what Penpot does (FR-1.1 to FR-1.3: AC-1, AC-5); that `detach()` and `flatten` are refused (FR-1.2: `deletions.test.js`); which tools can lose an original (FR-3.1: AC-4, AC-5; the model has one tool for a layer that holds one); that a script shows no card and is no answer, also after a no (FR-2.3: AC-3, AC-6); the words of errors and cards, where the name comes from, and cards with several things or two at once (FR-2.1, FR-3.2 to FR-3.4: AC-3, AC-4); a change of value (FR-3.5: AC-4); texts and order (FR-4: AC-6, AC-7). The first model lets an agent ask again after a no; the second one covers that. Not in the second one: which call is about the same object (FR-5.2: AC-9), the review turn and Stop (AC-9), calls that run at the same time, and which agents have the tools (FR-5.3: `relocationSwitch.test.js`, AC-10).
 
 ## 8. Order of work
 
@@ -194,5 +216,9 @@ The numbers are rows of the tester's trial list. Each row was run twice, with th
 **Known limit:** a tool that the chat uses while a script runs sees the list of that run, so `delete-shape` then removes an original that the running script made without a card. It only touches what the script has just made.
 
 **Known limit:** raw `createBoolean` can leave an original out of the union without an error (seen once); it is not refused. An original that is a group was not tried. `detach()` and `flatten` are refused on an original that the running script made too, which was not tried in Penpot.
+
+**Part 6.43, 2 January 2027 (FR-5), unit tests only.** FR-5.1 and FR-5.2: `turnBudget.js` keeps what was declined in the message; `approvalStore.js` refuses the second card; `agentsTools.js` and `buildScreensTool.js` add the words to their answers. The approval target also gives the ids of the components that would go, so the two ways to delete a component count as one.
+
+**Known limit (FR-5):** two cards for the same object that are opened at the same time both show. A no is also said in the answer of another call that runs at that time. Cards for creating an asset or downloading an image are said to the caller (FR-5.1) but may come again. Another object that holds the declined one in another way, such as a token set after one of its tokens, gets its own card.
 
 **Release note, draft:** "A script of an agent can no longer delete a component, a token, a token set or theme, or the original of a component without asking you. Removing tokens, or a layer that holds an original, now asks first. Agents can no longer flatten or detach the original of a component."

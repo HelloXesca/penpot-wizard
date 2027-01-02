@@ -66,7 +66,7 @@ For web project planning:
     'create-page',
     'modify-page',
     'delete-page',
-    // SRS-38 FR-2.1: a script is refused these; the agent the user talks to asks on the card itself
+    // SRS-38 FR-5.3: a script is refused these; the agent the user talks to asks on the card itself
     'delete-shape',
     'delete-component',
     'remove-tokens-set',

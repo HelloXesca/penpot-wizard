@@ -6,6 +6,7 @@ import { atom } from 'nanostores';
 import { ASKS_SOMETIMES, needsApproval } from '@/assets/tools/approvalTools';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
+import { declinedBefore, noteDeclined } from './turnBudget';
 
 /** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel?, alwaysLabel? }. */
 export const $pendingApprovals = atom([]);
@@ -19,6 +20,18 @@ let seq = 0;
 const DECLINED_MESSAGE =
   'The user declined this action, so nothing was changed. Do not try it again in another way; ' +
   'tell the user what you wanted to do and ask how to continue.';
+const DECLINED_BEFORE_MESSAGE =
+  'The user already declined this in this turn, so they were not asked again and nothing was changed. ' +
+  'Do not try another way and do not pass it to another agent; tell the user and ask how to continue.';
+
+/** What a card is about. A component goes by its id, whether the component or its layer is deleted. */
+function declineKeys(toolId, input, target) {
+  const held = (target.componentIds ?? []).map((id) => `component:${id}`);
+  if (toolId === 'modify-tokens-set') return input.tokensToRemove.map((n) => `token:${input.setId}:${n}`);
+  if (toolId === 'delete-component') return held;
+  const id = input.pageId ?? input.setId ?? input.themeId ?? input.shapeId ?? input.seqNumber ?? target.createdAt;
+  return [`${toolId}:${id}`, ...held];
+}
 
 function settle(id, approved) {
   const resolve = resolvers.get(id);
@@ -128,14 +141,24 @@ export function withApproval(toolId, execute) {
       return { success: false, message, payload: { error: message } };
     }
     if (sometimes && !payload.list.length && !payload.over) return execute(input, options);
+    const summary = summarizeToolCall(toolId, payload);
+    const keys = declineKeys(toolId, input, payload);
+    // SRS-38 FR-5.2: a no is not asked about again, whichever agent tries
+    if (declinedBefore(keys)) {
+      noteDeclined(summary, keys);
+      return { success: false, message: DECLINED_BEFORE_MESSAGE, payload: { declined: true } };
+    }
     const approved = await requestApproval({
       toolId,
       toolCallId: options?.toolCallId,
-      summary: summarizeToolCall(toolId, payload),
+      summary,
       input,
       signal: options?.abortSignal,
     });
-    if (!approved) return { success: false, message: DECLINED_MESSAGE, payload: { declined: true } };
+    if (!approved) {
+      if (!options?.abortSignal?.aborted) noteDeclined(summary, keys); // Stop is not a no
+      return { success: false, message: DECLINED_MESSAGE, payload: { declined: true } };
+    }
     return execute(sometimes ? { ...input, approved: true } : input, options);
   };
 }
