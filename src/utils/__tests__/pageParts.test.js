@@ -294,12 +294,13 @@ describe('a layer as it goes to a model', () => {
 
   it('a colour text passed on to a writing tool as it stands is refused, and the message names libraryColorId', () => {
     for (const [schema, key] of [[Fill, 'fillColor'], [Stroke, 'strokeColor']]) {
-      for (const bad of [`#64748b ${LIB}`, '#64748b 1 inner', 'red', '64748b']) {
+      for (const bad of [`#64748b ${LIB}`, '#64748b 1 inner', 'red', '64748b', '#FFFF', '#64748', '#64748bf', '#64748bff']) {
         const out = schema.safeParse({ [key]: bad })
         expect(out.success).toBe(false)
         expect(out.error.issues[0].message).toContain('libraryColorId')
+        expect(out.error.issues[0].message).toContain(`see-through goes into ${key.replace('Color', 'Opacity')}`)
       }
-      for (const good of ['#64748b', '#FFF', '#64748bff']) expect(schema.safeParse({ [key]: good }).success).toBe(true)
+      for (const good of ['#64748b', '#FFF']) expect(schema.safeParse({ [key]: good }).success).toBe(true)
       // beside libraryColorId the raw colour is not used, so it is not judged
       expect(schema.safeParse({ [key]: `#64748b ${LIB}`, libraryColorId: LIB }).success).toBe(true)
     }
