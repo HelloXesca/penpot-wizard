@@ -94,6 +94,14 @@ describe('SRS-38 FR-5.4: the agent is told that the no was the user\'s, in the w
   })
 })
 
+describe('SRS-38 FR-5.4: the card for an image address', () => {
+  it('says whose no it was', async () => {
+    const answer = await declineOne('set-image-from-url', { shapeId: main, imageUrl: 'https://example.org/a.png' })
+    expect(answer.payload).toEqual({ declined: true })
+    expect(answer.message).toContain('"I did not do it, because you chose Don’t allow."')
+  })
+})
+
 describe('SRS-38 FR-5.2: only what was declined is held', () => {
   const answerCard = async (toolId, input) => {
     const answer = call(toolId, input)
@@ -129,6 +137,7 @@ describe('SRS-38 FR-5.2: only what was declined is held', () => {
     const message = await refused(...tokens('b', 'c'))
     expect(message).toContain('already declined "b" in this turn')
     expect(message).toContain('Not declined: "c"')
+    expect(message.indexOf('not Penpot')).toBeLessThan(message.indexOf('Not declined'))
     expect(said({ message: '' }).declinedByUser).toEqual(['Delete the tokens "a", "b" from set "s".'])
     expect(await answerCard(...tokens('c'))).toBe('Delete the tokens "c" from set "s".')
   })

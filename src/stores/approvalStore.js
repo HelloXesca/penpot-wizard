@@ -6,7 +6,7 @@ import { atom } from 'nanostores';
 import { ASKS_SOMETIMES, needsApproval } from '@/assets/tools/approvalTools';
 import { sendMessageToPlugin } from '@/utils/pluginUtils';
 import { ClientQueryType } from '@/types/types';
-import { declinedBefore, noteDeclined } from './turnBudget';
+import { declinedBefore, noteDeclined, sayWhoseNo } from './turnBudget';
 
 /** Pending requests, oldest first: { id, toolId, summary, input, title?, approveLabel?, denyLabel?, alwaysLabel? }. */
 export const $pendingApprovals = atom([]);
@@ -17,10 +17,7 @@ const stoppedWaiting = new Set();
 export const wasStoppedWaiting = (toolCallId) => stoppedWaiting.has(toolCallId);
 let seq = 0;
 
-// SRS-38 FR-5.4: or the agent tells the user that Penpot declined it. The words of the button are the card's.
-const SAY_WHOSE_NO =
-  'It was the user who said no, with the Don’t allow button of the card, not Penpot. ' +
-  'Tell them, in their language: "I did not do it, because you chose Don’t allow."';
+const SAY_WHOSE_NO = sayWhoseNo();
 const DECLINED_MESSAGE =
   'The user declined this action, so nothing was changed. Do not try it again in another way. ' +
   `${SAY_WHOSE_NO} Then ask how to continue.`;
@@ -28,7 +25,8 @@ const DECLINED_MESSAGE =
 const declinedBeforeMessage = (no, others) =>
   `The user already declined ${no.map(quote).join(', ')} in this turn, so they were not asked and nothing was changed. ` +
   'Do not ask for it again, try another way or pass it to another agent. ' +
-  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone. ${SAY_WHOSE_NO}` : `${SAY_WHOSE_NO} Then ask how to continue.`);
+  `${SAY_WHOSE_NO} ` +
+  (others.length ? `Not declined: ${others.map(quote).join(', ')}. You may ask for that alone.` : 'Then ask how to continue.');
 
 // what tells two objects of a tool apart; delete-comment has a pageId too, which is not it
 const ID_OF = {

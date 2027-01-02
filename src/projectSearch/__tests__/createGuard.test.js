@@ -83,6 +83,8 @@ describe('SRS-23 FR-2.12: the three answers', () => {
     const out = await running
     expect(out).toMatchObject({ success: false, payload: { declined: true } })
     expect(out.message).toContain('Tell the user what you left out')
+    // SRS-38 FR-5.4: in the words of this card's button
+    expect(out.message).toContain('"I did not do it, because you chose Do not create."')
     expect(run).not.toHaveBeenCalled()
   })
 
