@@ -596,6 +596,32 @@ describe('SRS-10 FR-4.4: replace-color and a library colour on text', () => {
     expect(raw(t).fills).toEqual([{ fillColor: '#101010', fillOpacity: 1 }])
   })
 
+  it('a fill without an opacity and one with opacity 1 are both linked, and nothing is skipped', async () => {
+    const c = colour('#2F7D73')
+    const t = mixed([[{ fillColor: HEX }], [{ fillColor: HEX }], [{ fillColor: HEX, fillOpacity: 1 }], [{ fillColor: HEX, fillOpacity: 1 }]])
+    expect(fake.penpot.shapesColors([t])).toHaveLength(2)
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.success, r.message).toBe(true)
+    expect(r.payload.changed).toBe(1)
+    expect(r.payload.skipped).toBeUndefined()
+    expect(raw(t).charFills.map(linkOf)).toEqual([[c.id], [c.id], [c.id], [c.id]])
+  })
+
+  it('a fill of a library that is not connected stays, with that reason', async () => {
+    const c = colour('#2F7D73')
+    const gone = { fillColor: HEX, fillOpacity: 1, fillColorRefId: 'x', fillColorRefFile: 'gone' }
+    const alone = text([{ ...gone }])
+    const beside = mixed([[{ ...gone }], [{ ...gone }], [{ fillColor: HEX, fillOpacity: 1 }], [{ fillColor: HEX, fillOpacity: 1 }]])
+    const box = Object.assign(fake.penpot.createRectangle(), { fills: [{ ...gone }] })
+    const r = await call({ hex: HEX }, { libraryColorId: c.id })
+    expect(r.payload.changed).toBe(1)
+    expect(r.payload.skipped.map((x) => [x.shapeId, x.reason])).toEqual([alone, beside, box]
+      .map((x) => [x.id, 'it is linked to a library that is not connected']))
+    expect(raw(alone).fills).toEqual([gone])
+    expect(raw(box).fills).toEqual([gone])
+    expect(raw(beside).charFills.map(linkOf)).toEqual([['x'], ['x'], [c.id], [c.id]])
+  })
+
   it('a write that Penpot ignores on a text is reported', async () => {
     const c = colour('#2F7D73')
     const t = text([{ fillColor: HEX }])

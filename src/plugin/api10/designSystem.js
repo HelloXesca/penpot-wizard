@@ -226,6 +226,18 @@ function stillHolds(paint, property, entry) {
     && (entry.gradient ? !!value('ColorGradient') : !value('ColorGradient') && (!entry.color || normalizeHex(value('Color')) === entry.color));
 }
 
+/**
+ * Whether the paint is one of the entry's that is linked to a library that is gone: Penpot lists it without its link,
+ * as a raw colour.
+ */
+function orphaned(paint, property, entry) {
+  const file = paint[`${property}ColorRefFile`];
+  if (entry.libraryColorId || !file) return false;
+  const { local, connected } = pp().library;
+  return ![local, ...Array.from(connected ?? [])].some((l) => l?.id === file)
+    && stillHolds({ ...paint, [`${property}ColorRefId`]: null }, property, entry);
+}
+
 /** How see-through a fill or stroke is: one value, or one for each stop of its gradient. */
 function opacities(paint, property) {
   const all = paint[`${property}Opacity`] ?? 1;
@@ -239,6 +251,8 @@ const sameOpacity = (before, after, property) => opacities(before, property)
 
 const OTHER_OPACITY = 'its opacity would change';
 const CANNOT_CHANGE = 'this colour property cannot be changed by the tool';
+const CHANGED_MEANWHILE = 'its colour was changed while the tool ran';
+const ORPHANED = 'it is linked to a library that is not connected';
 const opacitySentence = (skipped) => {
   const n = skipped.filter((s) => s.reason === OTHER_OPACITY).length;
   return n ? `${n} fill(s) or stroke(s) were not changed: their opacity is not that of the new colour, and it would change.` : '';
@@ -254,15 +268,20 @@ function rewriteText(shape, entries, { fill, check }, reread) {
   if (!whole && typeof shape.getRange !== 'function') return { written: [], skipped: entries.map((e) => [e, CANNOT_CHANGE]) };
   const found = new Set();
   const seeThrough = new Set();
+  const orphans = new Set();
   const written = new Set();
   const writes = [];
   for (const run of whole ? [{ fills: shape.fills }] : textRuns(shape)) {
     const fills = Array.from(run.fills ?? []).map((f) => ({ ...f }));
     const here = [];
     for (const [index, paint] of fills.entries()) {
-      const entry = entries.find((e) => stillHolds(paint, 'fill', e));
+      // Penpot lists a fill without an opacity and one with opacity 1 apart, and a fill is both
+      const matches = entries.filter((e) => stillHolds(paint, 'fill', e));
+      const gone = matches.length ? [] : entries.filter((e) => orphaned(paint, 'fill', e));
+      for (const e of [...matches, ...gone]) found.add(e);
+      if (gone.length) orphans.add(gone[0]);
+      const entry = matches[0];
       if (!entry) continue;
-      found.add(entry);
       const next = fill(paint, entry);
       if (!sameOpacity(paint, next, 'fill')) {
         seeThrough.add(entry);
@@ -270,7 +289,7 @@ function rewriteText(shape, entries, { fill, check }, reread) {
       }
       fills[index] = next;
       here.push({ index, entry });
-      written.add(entry);
+      for (const e of matches) written.add(e);
     }
     if (!here.length) continue;
     if (whole) shape.fills = fills;
@@ -287,7 +306,8 @@ function rewriteText(shape, entries, { fill, check }, reread) {
   return {
     written: [...written],
     skipped: [
-      ...entries.filter((e) => !found.has(e)).map((e) => [e, 'its colour was changed while the tool ran']),
+      ...entries.filter((e) => !found.has(e)).map((e) => [e, CHANGED_MEANWHILE]),
+      ...[...orphans].map((e) => [e, ORPHANED]),
       ...[...seeThrough].map((e) => [e, OTHER_OPACITY]),
     ],
   };
@@ -337,7 +357,7 @@ async function rewriteEntries(entries, { fill, stroke, check }, { next, wrote } 
         continue;
       }
       if (!stillHolds(paint, i.property, i.entry)) {
-        skip(i, 'its colour was changed while the tool ran');
+        skip(i, orphaned(paint, i.property, i.entry) ? ORPHANED : CHANGED_MEANWHILE);
         continue;
       }
       const next = (i.property === 'fill' ? fill : stroke)(paint, i.entry);

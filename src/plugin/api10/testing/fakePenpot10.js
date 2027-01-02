@@ -1105,6 +1105,9 @@ export function createFakePenpot10(options = {}) {
     },
     shapesColors(shapes) {
       const map = new Map();
+      // as real Penpot: grouped by the raw values (an unset opacity is not 1), and without the link of a library
+      // that is not connected
+      const known = (file) => !file || file === localLibId || connected.some((c) => c.id === file);
       walk(shapes, (r) => {
         // as real Penpot: the fills of a text are "content", once for each stretch, numbered inside it
         const stretches = r.charFills
@@ -1118,14 +1121,16 @@ export function createFakePenpot10(options = {}) {
             map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
           }
           if (!f.fillColor) return;
-          const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity ?? 1}|${f.fillColorRefId ?? ''}`;
-          if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(f.fillColorRefId ? { id: f.fillColorRefId, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
+          const ref = known(f.fillColorRefFile) ? f.fillColorRefId : undefined;
+          const key = `${f.fillColor.toUpperCase()}|${f.fillOpacity}|${ref ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: f.fillColor, opacity: f.fillOpacity ?? 1, ...(ref ? { id: ref, fileId: f.fillColorRefFile } : {}), shapesInfo: [] });
           map.get(key).shapesInfo.push({ property, index, shapeId: r.id });
         });
         (r.strokes ?? []).forEach((s, index) => {
           if (!s.strokeColor) return;
-          const key = `${s.strokeColor.toUpperCase()}|${s.strokeOpacity ?? 1}|${s.strokeColorRefId ?? ''}`;
-          if (!map.has(key)) map.set(key, { color: s.strokeColor, opacity: s.strokeOpacity ?? 1, ...(s.strokeColorRefId ? { id: s.strokeColorRefId, fileId: s.strokeColorRefFile } : {}), shapesInfo: [] });
+          const ref = known(s.strokeColorRefFile) ? s.strokeColorRefId : undefined;
+          const key = `${s.strokeColor.toUpperCase()}|${s.strokeOpacity}|${ref ?? ''}`;
+          if (!map.has(key)) map.set(key, { color: s.strokeColor, opacity: s.strokeOpacity ?? 1, ...(ref ? { id: ref, fileId: s.strokeColorRefFile } : {}), shapesInfo: [] });
           map.get(key).shapesInfo.push({ property: 'stroke', index, shapeId: r.id });
         });
       });
