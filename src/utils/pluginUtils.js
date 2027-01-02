@@ -90,7 +90,8 @@ export const sendMessageToPlugin = async (type, payload, { timeoutMs } = {}) => 
         ) {
           clearTimeout(timeout);
           window.removeEventListener('message', handleMessage);
-          resolve(withPlaceNote(response, payload));
+          // a script's engine reads `place` itself, and runScript makes the words
+          resolve(/^SCRIPT_/.test(type) ? response : withPlaceNote(response, payload));
         }
       };
       const timeout = setTimeout(() => {
